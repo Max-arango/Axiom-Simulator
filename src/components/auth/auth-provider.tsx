@@ -70,15 +70,8 @@ function getSupabaseClient() {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [supabase] = useState<ReturnType<typeof createClient> | null>(() => getSupabaseClient());
   const [user, setUser] = useState<ClientUser | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [configError, setConfigError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!supabase) {
-      setConfigError("Supabase no configurado: faltan NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY");
-      setLoading(false);
-    }
-  }, [supabase]);
+  // No client means there is nothing to load; skip the loading flash.
+  const [loading, setLoading] = useState(() => supabase !== null);
 
   const buildUser = useCallback(async (): Promise<ClientUser | null> => {
     if (!supabase) return null;
@@ -123,11 +116,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!supabase) return;
-    void refresh();
+    let cancelled = false;
+    // Supabase emits INITIAL_SESSION inside onAuthStateChange while it holds its
+    // auth lock, so the first getUser() runs on a later turn instead of inside
+    // that callback. Later auth events still refresh from the subscription.
+    const kick = () => {
+      if (!cancelled) void refresh();
+    };
+    const timer = window.setTimeout(kick, 0);
     const { data: sub } = supabase.auth.onAuthStateChange(() => {
-      void refresh();
+      kick();
     });
-    return () => sub.subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      sub.subscription.unsubscribe();
+    };
   }, [supabase, refresh]);
 
   const login = useCallback(

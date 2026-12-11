@@ -5,7 +5,7 @@ import { derivative } from "../../mathlab/calculus/derivative.ts";
 import { gradient, hessian, laplacian } from "../../mathlab/calculus/vectorCalculus.ts";
 import { compile1 } from "../../mathlab/core/eval.ts";
 import { findRoots } from "../../mathlab/analysis/roots.ts";
-import { type InspectionResult, type Section, type Relation, type Capability, prop, section } from "../types.ts";
+import { type InspectionResult, type Section, type Relation, type Capability, type Property, prop, section } from "../types.ts";
 
 interface Struct { nodes: number; depth: number; ops: Set<string>; funcs: Set<string>; vars: Set<string>; consts: Set<string> }
 
@@ -81,7 +81,7 @@ export function inspectExpression(source: string): InspectionResult {
   ]));
 
   // --- Classification ---
-  const classProps = [];
+  const classProps: Property[] = [];
   if (nVars <= 1) {
     const v = vars[0] ?? "x";
     const deg = polyDegree(ast, v);

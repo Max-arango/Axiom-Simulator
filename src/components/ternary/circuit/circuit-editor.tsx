@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   GATE_ARITY,
   MAX_CIRCUIT_EDGES,
   MAX_CIRCUIT_NODES,
+  deserializeCircuit,
+  isPersistableName,
+  nextNodeSerial,
+  retargetCircuit,
+  serializeCircuit,
   simulate,
   simulateSteps,
   tritValues,
@@ -33,6 +38,40 @@ import { TritCell } from "../trit-cell";
 const GATE_NAMES = Object.keys(GATE_ARITY) as GateName[];
 const NONE = "__none__"; // Radix Select can't hold value="" — sentinel to clear a wire.
 const STORE_PREFIX = "axiom.circuit."; // localStorage key namespace for saved circuits.
+const EMPTY_SAVED: string[] = [];
+const savedListeners = new Set<() => void>();
+let savedCache: { key: string; names: string[] } | null = null;
+
+function readSavedNames(): string[] {
+  if (typeof window === "undefined") return EMPTY_SAVED;
+  const names: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k?.startsWith(STORE_PREFIX)) names.push(k.slice(STORE_PREFIX.length));
+  }
+  names.sort();
+  const key = names.join("\0");
+  if (savedCache && savedCache.key === key) return savedCache.names;
+  savedCache = { key, names };
+  return savedCache.names;
+}
+
+function subscribeSaved(onChange: () => void) {
+  savedListeners.add(onChange);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key.startsWith(STORE_PREFIX)) onChange();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    savedListeners.delete(onChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function notifySaved() {
+  savedCache = null;
+  for (const listener of savedListeners) listener();
+}
 
 /** Required input ports: input=0, output=1, gate=its arity. */
 function portsOf(n: CircuitNode): number {
@@ -109,7 +148,7 @@ type StepState = {
 export function CircuitEditor({ system }: { system: System }) {
   const [circuit, setCircuit] = useState<Circuit>(() => halfAdderSeed(system));
   // Next auto id counter — deterministic (no Math.random). Seed used n1..n6.
-  const [nextId, setNextId] = useState(7);
+  const [nextId, setNextId] = useState(() => nextNodeSerial(halfAdderSeed(system).nodes));
   const [gateToAdd, setGateToAdd] = useState<GateName>("AND");
   // Seed shows correct values on first paint; edits/Reset clear back to null.
   const [values, setValues] = useState<Record<string, Trit> | null>(() => {
@@ -121,26 +160,27 @@ export function CircuitEditor({ system }: { system: System }) {
   });
   const [step, setStep] = useState<StepState | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
-  // Save/Load (localStorage only; DB deferred).
+  // Which system the current run was computed in. A lab-level system change
+  // conjugates the circuit below; stale trit values must not be shown against
+  // the new alphabet.
+  const [computedFor, setComputedFor] = useState<System>(system);
+  // Save/Load: versioned localStorage document. DB persistence stays out of this editor.
   const [saveName, setSaveName] = useState("my-circuit");
-  const [saved, setSaved] = useState<string[]>([]);
+  const saved = useSyncExternalStore(subscribeSaved, readSavedNames, () => EMPTY_SAVED);
   const [loadName, setLoadName] = useState<string>("");
+  const [persistError, setPersistError] = useState<string | null>(null);
 
-  const refreshSaved = () => {
-    if (typeof window === "undefined") return;
-    const names: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k?.startsWith(STORE_PREFIX)) names.push(k.slice(STORE_PREFIX.length));
-    }
-    names.sort();
-    setSaved(names);
-  };
-  useEffect(refreshSaved, []);
+  // The lab toggle is the alphabet the user is looking at. Stored circuits keep
+  // the system they were built in until an edit or a load writes the conjugate.
+  const aligned = circuit.system === system ? circuit : retargetCircuit(circuit, system);
+  const live = computedFor === system;
+  const shownValues = live ? values : null;
+  const shownStep = live ? step : null;
+  const shownHighlight = live ? highlight : null;
 
-  const v = validate(circuit);
-  const atNodeCap = circuit.nodes.length >= MAX_CIRCUIT_NODES;
-  const atEdgeCap = circuit.edges.length >= MAX_CIRCUIT_EDGES;
+  const v = validate(aligned);
+  const atNodeCap = aligned.nodes.length >= MAX_CIRCUIT_NODES;
+  const atEdgeCap = aligned.edges.length >= MAX_CIRCUIT_EDGES;
 
   const clearRun = () => {
     setValues(null);
@@ -149,7 +189,7 @@ export function CircuitEditor({ system }: { system: System }) {
   };
   // Any structural edit invalidates prior sim output.
   const edit = (fn: (c: Circuit) => Circuit) => {
-    setCircuit(fn);
+    setCircuit((c) => fn(c.system === system ? c : retargetCircuit(c, system)));
     clearRun();
   };
 
@@ -203,7 +243,8 @@ export function CircuitEditor({ system }: { system: System }) {
 
   function run() {
     try {
-      setValues(simulate(circuit).values);
+      setValues(simulate(aligned).values);
+      setComputedFor(system);
       setStep(null);
       setHighlight(null);
     } catch {
@@ -213,17 +254,20 @@ export function CircuitEditor({ system }: { system: System }) {
 
   function stepOnce() {
     try {
-      if (!step) {
-        const { order, frames } = simulateSteps(circuit);
+      const current = live ? step : null;
+      if (!current) {
+        const { order, frames } = simulateSteps(aligned);
         if (!frames.length) return;
         setStep({ order, frames, index: 0 });
+        setComputedFor(system);
         setValues(frames[0]);
         setHighlight(order[0]);
       } else {
-        const index = Math.min(step.index + 1, step.frames.length - 1);
-        setStep({ ...step, index });
-        setValues(step.frames[index]);
-        setHighlight(step.order[index]);
+        const index = Math.min(current.index + 1, current.frames.length - 1);
+        setStep({ ...current, index });
+        setComputedFor(system);
+        setValues(current.frames[index]);
+        setHighlight(current.order[index]);
       }
     } catch {
       /* disabled while invalid */
@@ -233,12 +277,16 @@ export function CircuitEditor({ system }: { system: System }) {
   function save() {
     if (typeof window === "undefined") return;
     const name = saveName.trim();
-    if (!name) return;
+    if (!isPersistableName(name)) {
+      setPersistError("Choose a name of 1–64 characters, without control characters.");
+      return;
+    }
     try {
-      localStorage.setItem(STORE_PREFIX + name, JSON.stringify(circuit));
-      refreshSaved();
+      localStorage.setItem(STORE_PREFIX + name, serializeCircuit(aligned));
+      setPersistError(null);
+      notifySaved();
     } catch {
-      /* quota / disabled storage — nothing to do but skip */
+      setPersistError("Could not save this circuit.");
     }
   }
 
@@ -246,28 +294,33 @@ export function CircuitEditor({ system }: { system: System }) {
     if (typeof window === "undefined" || !name) return;
     const raw = localStorage.getItem(STORE_PREFIX + name);
     if (!raw) return;
+    const parsed = deserializeCircuit(raw);
+    if (!parsed.ok) {
+      setPersistError(parsed.errors.join("; "));
+      return;
+    }
     try {
-      const parsed = JSON.parse(raw) as Circuit;
-      if (!parsed || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges))
-        return; // guard malformed JSON
-      setCircuit(parsed);
+      const next = parsed.circuit.system === system ? parsed.circuit : retargetCircuit(parsed.circuit, system);
+      setCircuit(next);
+      setNextId(nextNodeSerial(next.nodes));
+      setPersistError(null);
       clearRun();
     } catch {
-      /* corrupt entry — ignore */
+      setPersistError("Saved circuit could not be opened in this system.");
     }
   }
 
-  const depths = computeDepths(circuit);
-  const maxDepth = circuit.nodes.reduce(
+  const depths = computeDepths(aligned);
+  const maxDepth = aligned.nodes.reduce(
     (m, n) => Math.max(m, depths[n.id] ?? 0),
     0,
   );
   const columns: CircuitNode[][] = [];
   for (let d = 0; d <= maxDepth; d++)
-    columns.push(circuit.nodes.filter((n) => (depths[n.id] ?? 0) === d));
+    columns.push(aligned.nodes.filter((n) => (depths[n.id] ?? 0) === d));
 
-  const stepLabel = step
-    ? `Step ${step.index + 1}/${step.frames.length}`
+  const stepLabel = shownStep
+    ? `Step ${shownStep.index + 1}/${shownStep.frames.length}`
     : "Step";
 
   return (
@@ -327,8 +380,8 @@ export function CircuitEditor({ system }: { system: System }) {
           </Button>
         </div>
         <span className="text-muted-foreground font-mono text-xs">
-          {circuit.nodes.length}/{MAX_CIRCUIT_NODES} nodes ·{" "}
-          {circuit.edges.length}/{MAX_CIRCUIT_EDGES} edges
+          {aligned.nodes.length}/{MAX_CIRCUIT_NODES} nodes ·{" "}
+          {aligned.edges.length}/{MAX_CIRCUIT_EDGES} edges
         </span>
       </div>
       {(atNodeCap || atEdgeCap) && (
@@ -375,13 +428,13 @@ export function CircuitEditor({ system }: { system: System }) {
               depth {d}
             </div>
             {col.map((n) => {
-              const val = values?.[n.id];
+              const val = shownValues?.[n.id];
               const ports = portsOf(n);
               return (
                 <Card
                   key={n.id}
                   className={
-                    highlight === n.id
+                    shownHighlight === n.id
                       ? "gap-3 py-3 ring-2 ring-primary"
                       : "gap-3 py-3"
                   }
@@ -412,7 +465,7 @@ export function CircuitEditor({ system }: { system: System }) {
                           type="single"
                           variant="outline"
                           size="sm"
-                          value={String(circuit.inputs[n.id] ?? 0)}
+                          value={String(aligned.inputs[n.id] ?? 0)}
                           onValueChange={(x) =>
                             x && setInputValue(n.id, Number(x) as Trit)
                           }
@@ -432,7 +485,7 @@ export function CircuitEditor({ system }: { system: System }) {
 
                     {ports > 0 &&
                       Array.from({ length: ports }, (_, port) => {
-                        const wired = circuit.edges.find(
+                        const wired = aligned.edges.find(
                           (e) => e.to === n.id && e.port === port,
                         );
                         return (
@@ -451,7 +504,7 @@ export function CircuitEditor({ system }: { system: System }) {
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value={NONE}>—</SelectItem>
-                                {circuit.nodes
+                                {aligned.nodes
                                   .filter((s) => s.id !== n.id)
                                   .map((s) => (
                                     <SelectItem
@@ -486,7 +539,7 @@ export function CircuitEditor({ system }: { system: System }) {
 
       <Separator />
 
-      {/* Save / Load (localStorage only) */}
+      {/* Save / Load (versioned localStorage document) */}
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor="circuit-name" className="text-xs">
@@ -534,6 +587,11 @@ export function CircuitEditor({ system }: { system: System }) {
           </div>
         </div>
       </div>
+      {persistError ? (
+        <p role="status" className="text-destructive text-xs">
+          {persistError}
+        </p>
+      ) : null}
     </div>
   );
 }

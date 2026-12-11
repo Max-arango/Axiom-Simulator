@@ -8,6 +8,7 @@ import {
   type FiniteSpace,
   type FMap,
 } from "../../topo/core/finiteSpace";
+import { derivedSnapshot } from "../../topo/core/pointSet";
 
 // ---------------------------------------------------------------------------
 // Input adapter (FINDING-013-UI / abstract topology): parses the user JSON and
@@ -187,6 +188,7 @@ export function FiniteSpacePanel() {
           return { skipped: false as const, error: (e as Error).message };
         }
       })(),
+      derived: derivedSnapshot(X, Y),
     };
   }, [parsed]);
 
@@ -273,6 +275,10 @@ export function FiniteSpacePanel() {
               <span>inverse continuous: <YesNo v={computed.hom.inverseContinuous} /></span>
             </div>
           </div>
+
+          <ul data-testid="derived-spaces" className="mt-2 space-y-0.5 rounded bg-white/5 px-2 py-1.5 text-[11px] leading-relaxed text-stone-400">
+            {computed.derived.lines.map((line, i) => <li key={i}>{line}</li>)}
+          </ul>
 
           <div className="mt-2 rounded bg-white/5 px-2 py-1.5 text-xs text-stone-300">
             {computed.pre.skipped ? (

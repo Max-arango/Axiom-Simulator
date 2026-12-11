@@ -6,9 +6,44 @@ import { buildGrid } from "@/simulator/mathlab/pde/grid.ts";
 import type { Grid1D } from "@/simulator/mathlab/pde/types.ts";
 import { computeDerivedFields } from "@/simulator/mathlab/pde/derivedFields";
 import { NumericalInstabilityError, InvalidInputError, ResourceLimitError } from "@/simulator/mathlab/core/errors.ts";
+import { compileThermalField, sampleThermalField } from "@/thermal/field.ts";
+import { defaultIsothermLevels, extractIsotherms, isothermCanvasPoint, type Isotherm } from "@/thermal/isotherms.ts";
+import { MATERIAL_PRESETS, materialById } from "@/thermal/materials.ts";
+import { PLAYBACK_FRAME_MS, createPlayback, nextPlaybackIndex, type PlaybackClock } from "@/thermal/playback.ts";
+import { constantRate, gaussianRate } from "@/thermal/sources.ts";
+import { adiabaticBox, solveThermal, type ThermalBoundary, type ThermalInvariants } from "@/thermal/solver.ts";
 
-type VisualizationMode = 'temperature' | 'gradient' | 'heatFlux';
-type InitialPreset = 'hot-center' | 'hot-edge' | 'uniform';
+type VisualizationMode = "temperature" | "gradient" | "heatFlux";
+type BuiltinPreset = "hot-center" | "hot-edge" | "uniform";
+type InitialPreset = BuiltinPreset | "expression";
+type SourcePreset = "none" | "center" | "sink";
+type BoundaryMode = "dirichlet" | "adiabatic";
+
+type WorkspaceResult = Heat2DResult & { invariants?: ThermalInvariants };
+
+const browserClock: PlaybackClock = {
+  request: (callback) => window.requestAnimationFrame(callback),
+  cancel: (id) => window.cancelAnimationFrame(id),
+};
+
+const CENTER_SOURCE = gaussianRate(0.4);
+const SINK_SOURCE = constantRate(-0.02);
+
+function sourceRate(preset: SourcePreset): ((x: number, y: number, t: number) => number) | undefined {
+  if (preset === "center") return CENTER_SOURCE;
+  if (preset === "sink") return SINK_SOURCE;
+  return undefined;
+}
+
+function thermalBoundary(params: Heat2DParams, mode: BoundaryMode): ThermalBoundary {
+  if (mode === "adiabatic") return adiabaticBox();
+  return {
+    left: { kind: "dirichlet", value: params.boundary.left },
+    right: { kind: "dirichlet", value: params.boundary.right },
+    bottom: { kind: "dirichlet", value: params.boundary.bottom },
+    top: { kind: "dirichlet", value: params.boundary.top },
+  };
+}
 
 export function computeGridIndex(
   coord: number,
@@ -117,7 +152,7 @@ const DEFAULT_STEPS = 50;
 
 /** Initial-condition presets selectable in the panel. Pure functions of (x, y);
  * 'hot-edge' is pinned to the left edge of the (fixed) default domain [-5, 5]. */
-const initialPresetFns: Record<InitialPreset, (x: number, y: number) => number> = {
+const initialPresetFns: Record<BuiltinPreset, (x: number, y: number) => number> = {
   'hot-center': (x, y) => Math.exp(-(x * x + y * y) / 2), // Gaussian hotspot at the domain center
   'hot-edge': (x) => Math.exp(-((x + 5) * (x + 5)) / 2), // Gaussian against the left edge
   uniform: () => 1, // flat interior; Dirichlet boundary stays 0
@@ -148,14 +183,35 @@ export function ThermalWorkspace() {
   const [simParams, setSimParams] = useState<Heat2DParams>(defaultSimParams);
   const [playing, setPlaying] = useState(false);
   const [currentTimeIndex, setCurrentTimeIndex] = useState(0);
-  const [visualizationMode, setVisualizationMode] = useState<VisualizationMode>('temperature');
-  const [initialPreset, setInitialPreset] = useState<InitialPreset>('hot-center');
+  const [visualizationMode, setVisualizationMode] = useState<VisualizationMode>("temperature");
+  const [initialPreset, setInitialPreset] = useState<InitialPreset>("hot-center");
   const [probePosition, setProbePosition] = useState<{ x: number; y: number } | null>(null);
+  const [materialId, setMaterialId] = useState("lab");
+  const [sourcePreset, setSourcePreset] = useState<SourcePreset>("none");
+  const [boundaryMode, setBoundaryMode] = useState<BoundaryMode>("dirichlet");
+  const [showIsotherms, setShowIsotherms] = useState(false);
+  const [expressionText, setExpressionText] = useState("exp(-(x^2+y^2)/2)");
+  const [expressionError, setExpressionError] = useState<string | null>(null);
 
-  // Memoize simulation result (no side effects)
+  // Memoize simulation result (no side effects). The default Dirichlet problem
+  // with no source stays on heat2d so the P0 field is unchanged. Sources and
+  // adiabatic faces use the thermal solver, which checks CFL, finiteness, the
+  // maximum principle, and adiabatic energy.
   const simulationData = useMemo(() => {
     try {
-      const res = heat2d(simParams);
+      const extended = boundaryMode !== "dirichlet" || sourcePreset !== "none";
+      const res: WorkspaceResult = extended
+        ? solveThermal({
+            gridX: simParams.gridX,
+            gridY: simParams.gridY,
+            alpha: simParams.alpha,
+            dt: simParams.dt,
+            steps: simParams.steps,
+            initial: simParams.initial,
+            boundary: thermalBoundary(simParams, boundaryMode),
+            source: sourceRate(sourcePreset),
+          })
+        : heat2d(simParams);
       // Compute global min and max over all time steps and grid points
       let globalMin = Infinity;
       let globalMax = -Infinity;
@@ -180,13 +236,13 @@ export function ThermalWorkspace() {
     } catch (e) {
       const err = e as Error;
       return {
-        result: null as Heat2DResult | null,
+        result: null as WorkspaceResult | null,
         globalMin: 0,
         globalMax: 1,
         error: err
       };
     }
-  }, [simParams]);
+  }, [simParams, boundaryMode, sourcePreset]);
 
   const { result, globalMin, globalMax, error } = simulationData;
 
@@ -254,44 +310,124 @@ export function ThermalWorkspace() {
     return { temperature, gradX, gradY, gradMag, heatFluxX, heatFluxY, heatFluxMag };
   }, [probePosition, result, clampedTimeIndex, derivedFields]);
 
-  // Animation controls for time
-  const animationFrameRef = useRef<number | null>(null);
+  const isotherms = useMemo(() => {
+    if (!showIsotherms || !result) return [] as Isotherm[];
+    const slice = result.u[clampedTimeIndex];
+    if (!slice) return [] as Isotherm[];
+    let min = Infinity;
+    let max = -Infinity;
+    for (const row of slice) {
+      for (const value of row) {
+        if (!Number.isFinite(value)) return [] as Isotherm[];
+        if (value < min) min = value;
+        if (value > max) max = value;
+      }
+    }
+    try {
+      return extractIsotherms(slice, result.x, result.y, defaultIsothermLevels(min, max, 4));
+    } catch {
+      return [] as Isotherm[];
+    }
+  }, [showIsotherms, result, clampedTimeIndex]);
+
+  // Playback reads the frame index from refs. The old effect scheduled one
+  // timeout and never chained another, so Play advanced a single frame and a
+  // later reset could not cancel a frame that was no longer running. The loop
+  // keeps requesting animation frames until pause, reset, step, unmount, or the
+  // last frame. It must not depend on the frame index: that dependency would
+  // tear the clock down on every step.
+  const playingRef = useRef(false);
+  const resultRef = useRef<WorkspaceResult | null>(null);
+  const timeRef = useRef(0);
+  const cancelPlaybackRef = useRef<(() => void) | null>(null);
+
+  const haltPlayback = useCallback(() => {
+    playingRef.current = false;
+    cancelPlaybackRef.current?.();
+    cancelPlaybackRef.current = null;
+    setPlaying(false);
+  }, []);
+
+  useEffect(() => {
+    resultRef.current = result;
+  }, [result]);
 
   useEffect(() => {
     if (!playing || !result) return;
-    const step = () => {
-      setCurrentTimeIndex((prev) => {
-        const clampedPrev = Math.min(prev, result.t.length - 1);
-        const next = clampedPrev + 1;
-        if (next >= result.t.length) {
-          setPlaying(false);
-          return result.t.length - 1; // Stay on last frame
-        }
-        return next;
-      });
-    };
-    const delay = 100; // ms between frames
-    const id = window.setTimeout(step, delay);
-    animationFrameRef.current = id;
+    playingRef.current = true;
+    resultRef.current = result;
+    const playback = createPlayback({
+      clock: browserClock,
+      frameMs: PLAYBACK_FRAME_MS,
+      frameCount: () => resultRef.current?.t.length ?? 0,
+      getIndex: () => timeRef.current,
+      setIndex: (index) => {
+        timeRef.current = index;
+        setCurrentTimeIndex(index);
+      },
+      onFinish: () => {
+        playingRef.current = false;
+        setPlaying(false);
+      },
+    });
+    cancelPlaybackRef.current = () => playback.cancel();
     return () => {
-      if (animationFrameRef.current !== null) {
-        window.clearTimeout(animationFrameRef.current);
-      }
+      playback.cancel();
+      if (cancelPlaybackRef.current) cancelPlaybackRef.current = null;
     };
   }, [playing, result]);
+
+  const togglePlay = useCallback(() => {
+    if (!resultRef.current) return;
+    if (playingRef.current) {
+      haltPlayback();
+      return;
+    }
+    playingRef.current = true;
+    setPlaying(true);
+  }, [haltPlayback]);
+
+  const stepFrames = useCallback((delta: 1 | -1) => {
+    const frames = resultRef.current;
+    if (!frames) return;
+    haltPlayback();
+    const count = frames.t.length;
+    if (delta < 0) {
+      const current = timeRef.current;
+      const clamped = Number.isInteger(current) && current >= 0 && current < count ? current : 0;
+      const next = Math.max(0, clamped - 1);
+      timeRef.current = next;
+      setCurrentTimeIndex(next);
+      return;
+    }
+    try {
+      const step = nextPlaybackIndex(timeRef.current, count);
+      timeRef.current = step.index;
+      setCurrentTimeIndex(step.index);
+    } catch {
+      timeRef.current = 0;
+      setCurrentTimeIndex(0);
+    }
+  }, [haltPlayback]);
+
+  const resetTime = useCallback(() => {
+    haltPlayback();
+    timeRef.current = 0;
+    setCurrentTimeIndex(0);
+  }, [haltPlayback]);
 
   // Keyboard controls: space to play/pause, arrow keys to step
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+      if (el && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName)) return;
       if (e.key === " ") {
         e.preventDefault();
-        setPlaying((p) => !p);
-      } else if (e.key === "ArrowRight" && result) {
-        setCurrentTimeIndex((prev) => Math.min(Math.min(prev, result.t.length - 1) + 1, result.t.length - 1));
-      } else if (e.key === "ArrowLeft" && result) {
-        setCurrentTimeIndex((prev) => Math.max(Math.min(prev, result.t.length - 1) - 1, 0));
+        togglePlay();
+      } else if (e.key === "ArrowRight") {
+        stepFrames(1);
+      } else if (e.key === "ArrowLeft") {
+        stepFrames(-1);
       } else if (e.key === "Escape") {
         setUiHidden(false);
       } else if (e.key === "h" || e.key === "H") {
@@ -300,7 +436,7 @@ export function ThermalWorkspace() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [result]);
+  }, [togglePlay, stepFrames]);
 
   // Handle canvas click for probe functionality
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -329,13 +465,31 @@ export function ThermalWorkspace() {
   // Handler for parameter updates that accepts both direct values and updater functions
   const handleParamsChange = useCallback(
     (update: Heat2DParams | ((prev: Heat2DParams) => Heat2DParams)) => {
+      haltPlayback();
+      timeRef.current = 0;
       setSimParams(update);
-      // Reset time index when parameters change
       setCurrentTimeIndex(0);
-      // Stop playback when parameters change
-      setPlaying(false);
     },
-    []
+    [haltPlayback]
+  );
+
+  const applyExpression = useCallback(
+    (source: string) => {
+      try {
+        const field = compileThermalField(source, ["x", "y"]);
+        const xs = buildGrid(simParams.gridX);
+        const ys = buildGrid(simParams.gridY);
+        sampleThermalField(field, xs, ys, 0);
+        setExpressionError(null);
+        handleParamsChange((prev) => ({
+          ...prev,
+          initial: (x: number, y: number) => field.evaluate(x, y),
+        }));
+      } catch (err) {
+        setExpressionError(err instanceof Error ? err.message : "Invalid temperature field");
+      }
+    },
+    [handleParamsChange, simParams.gridX, simParams.gridY]
   );
 
   // Selecting a preset updates both the selector state and the actual initial
@@ -343,21 +497,71 @@ export function ThermalWorkspace() {
   const handleInitialPresetChange = useCallback(
     (preset: InitialPreset) => {
       setInitialPreset(preset);
+      if (preset === "expression") {
+        applyExpression(expressionText);
+        return;
+      }
+      setExpressionError(null);
       handleParamsChange((prev) => ({ ...prev, initial: initialPresetFns[preset] }));
     },
+    [applyExpression, expressionText, handleParamsChange]
+  );
+
+  const handleMaterialChange = useCallback(
+    (id: string) => {
+      const material = materialById(id);
+      if (!material) return;
+      setMaterialId(id);
+      handleParamsChange((prev) => ({ ...prev, alpha: material.diffusivity }));
+    },
     [handleParamsChange]
+  );
+
+  const handleAlphaChange = useCallback(
+    (alpha: number) => {
+      setMaterialId("custom");
+      handleParamsChange((prev) => ({ ...prev, alpha }));
+    },
+    [handleParamsChange]
+  );
+
+  const handleSourceChange = useCallback(
+    (preset: SourcePreset) => {
+      haltPlayback();
+      timeRef.current = 0;
+      setSourcePreset(preset);
+      setCurrentTimeIndex(0);
+    },
+    [haltPlayback]
+  );
+
+  const handleBoundaryModeChange = useCallback(
+    (mode: BoundaryMode) => {
+      haltPlayback();
+      timeRef.current = 0;
+      setBoundaryMode(mode);
+      setCurrentTimeIndex(0);
+    },
+    [haltPlayback]
   );
 
   // Full reset: restore default parameters (hot-center initial), preset selector,
   // time index, playback and visualization mode. Lives here because it touches
   // several state atoms the toolbar does not own.
   const handleResetAll = useCallback(() => {
+    haltPlayback();
+    timeRef.current = 0;
     setSimParams(defaultSimParams);
-    setInitialPreset('hot-center');
+    setInitialPreset("hot-center");
     setCurrentTimeIndex(0);
-    setPlaying(false);
-    setVisualizationMode('temperature');
-  }, []);
+    setVisualizationMode("temperature");
+    setMaterialId("lab");
+    setSourcePreset("none");
+    setBoundaryMode("dirichlet");
+    setShowIsotherms(false);
+    setExpressionText("exp(-(x^2+y^2)/2)");
+    setExpressionError(null);
+  }, [haltPlayback]);
 
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -372,6 +576,7 @@ export function ThermalWorkspace() {
             globalMax={globalMax}
             derivedFields={derivedFields}
             visualizationMode={visualizationMode}
+            isotherms={isotherms}
             onCanvasClick={handleCanvasClick}
           />
         ) : (
@@ -388,21 +593,38 @@ export function ThermalWorkspace() {
             result={result}
             currentTimeIndex={clampedTimeIndex}
             playing={playing}
-            onPlayPause={() => setPlaying((p) => !p)}
-            onResetTime={() => setCurrentTimeIndex(0)}
+            onPlayPause={togglePlay}
+            onStep={() => stepFrames(1)}
+            onResetTime={resetTime}
             onResetAll={handleResetAll}
+            onAlphaChange={handleAlphaChange}
             onSimulationParamsChange={handleParamsChange}
             simulationError={simulationError}
             visualizationMode={visualizationMode}
             onVisualizationModeChange={setVisualizationMode}
+            showIsotherms={showIsotherms}
+            onToggleIsotherms={() => setShowIsotherms((value) => !value)}
           />
 
-          <div className="absolute left-3 top-[68px] z-20 w-[300px]">
+          <div className="absolute left-3 top-[68px] z-20 max-h-[calc(100%-150px)] w-[300px] overflow-y-auto">
             <ThermalPanel
               simParams={simParams}
               initialPreset={initialPreset}
               onInitialPresetChange={handleInitialPresetChange}
               onChange={handleParamsChange}
+              materialId={materialId}
+              onMaterialChange={handleMaterialChange}
+              sourcePreset={sourcePreset}
+              onSourceChange={handleSourceChange}
+              boundaryMode={boundaryMode}
+              onBoundaryModeChange={handleBoundaryModeChange}
+              expressionText={expressionText}
+              expressionError={expressionError}
+              onExpressionTextChange={(text) => {
+                setExpressionText(text);
+                if (initialPreset === "expression") applyExpression(text);
+              }}
+              invariants={result?.invariants ?? null}
             />
           </div>
 
@@ -469,6 +691,7 @@ function ThermalCanvas({
   globalMax,
   derivedFields,
   visualizationMode,
+  isotherms,
   onCanvasClick,
 }: {
   result: Heat2DResult;
@@ -484,6 +707,7 @@ function ThermalCanvas({
     heatFluxY: number[][];
   } | null;
   visualizationMode: VisualizationMode;
+  isotherms: readonly Isotherm[];
   onCanvasClick: (e: React.MouseEvent<HTMLCanvasElement>) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -568,6 +792,40 @@ function ThermalCanvas({
       ctx.moveTo(0, yPos);
       ctx.lineTo(width, yPos);
       ctx.stroke();
+    }
+
+    if (isotherms.length > 0) {
+      const xMin = x[0];
+      const xMax = x[nx - 1];
+      const yMin = y[0];
+      const yMax = y[ny - 1];
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 220, 90, 0.95)";
+      ctx.lineWidth = 1.5;
+      ctx.lineJoin = "round";
+      for (const iso of isotherms) {
+        for (const line of iso.lines) {
+          if (line.points.length < 2) continue;
+          ctx.beginPath();
+          for (let k = 0; k < line.points.length; k++) {
+            const mapped = isothermCanvasPoint(
+              line.points[k].x,
+              line.points[k].y,
+              xMin,
+              xMax,
+              yMin,
+              yMax,
+              width,
+              height,
+            );
+            if (k === 0) ctx.moveTo(mapped.x, mapped.y);
+            else ctx.lineTo(mapped.x, mapped.y);
+          }
+          if (line.closed) ctx.closePath();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
     }
 
     // Draw coordinate axes with labels
@@ -736,7 +994,7 @@ function ThermalCanvas({
       ctx.textBaseline = "top";
       ctx.fillText(globalMax.toFixed(2), legendX - 5, legendY - 5);
     }
-  }, [result, timeIndex, globalMin, globalMax, canvasSize, derivedFields, visualizationMode]);
+  }, [result, timeIndex, globalMin, globalMax, canvasSize, derivedFields, visualizationMode, isotherms]);
 
   return (
     <canvas
@@ -758,29 +1016,37 @@ function ThermalToolbar({
   currentTimeIndex,
   playing,
   onPlayPause,
+  onStep,
   onResetTime,
   onResetAll,
+  onAlphaChange,
   onSimulationParamsChange,
   simulationError,
   visualizationMode,
   onVisualizationModeChange,
+  showIsotherms,
+  onToggleIsotherms,
 }: {
   simParams: Heat2DParams;
   result: Heat2DResult | null;
   currentTimeIndex: number;
   playing: boolean;
   onPlayPause: () => void;
+  onStep: () => void;
   onResetTime: () => void;
   onResetAll: () => void;
+  onAlphaChange: (alpha: number) => void;
   onSimulationParamsChange: (update: Heat2DParams | ((prev: Heat2DParams) => Heat2DParams)) => void;
   simulationError: Error | null;
   visualizationMode: VisualizationMode;
   onVisualizationModeChange: (mode: VisualizationMode) => void;
+  showIsotherms: boolean;
+  onToggleIsotherms: () => void;
 }) {
   const handleAlphaChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = parseFiniteInput(e.target.value);
     if (value === null) return;
-    onSimulationParamsChange((prev) => ({ ...prev, alpha: value }));
+    onAlphaChange(value);
   };
 
   const handleDtChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -815,7 +1081,7 @@ function ThermalToolbar({
         <label className="text-xs text-graphite">α (diffusivity)</label>
         <input
           type="number"
-          min={0.01}
+          min={0.0000001}
           max={5}
           step={0.01}
           value={simParams.alpha}
@@ -860,6 +1126,15 @@ function ThermalToolbar({
           {playing ? "❚❚" : "▶"}
         </button>
         <button
+          onClick={onStep}
+          disabled={!result || simulationError !== null}
+          aria-label="Step"
+          title="Step one frame"
+          className="flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[13px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          +1
+        </button>
+        <button
           onClick={onResetTime}
           disabled={!result}
           aria-label="Reset time"
@@ -878,7 +1153,7 @@ function ThermalToolbar({
       {result && (
         <div className="flex flex-col gap-1 text-xs text-graphite">
           <div>Time: {result.t[currentTimeIndex].toFixed(3)} s</div>
-          <div>Step: {currentTimeIndex + 1}/{result.t.length}</div>
+          <div data-testid="thermal-step">Step: {currentTimeIndex + 1}/{result.t.length}</div>
           <div className={stabilityRatio > 0.95 ? "text-yellow-400" : "text-green-400"}>
             <div>rx: {rx.toFixed(4)}</div>
             <div>ry: {ry.toFixed(4)}</div>
@@ -916,6 +1191,14 @@ function ThermalToolbar({
             >
               q
             </button>
+            <button
+              onClick={onToggleIsotherms}
+              className={showIsotherms ? "flex h-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 px-2 text-[12px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200" : "flex h-9 items-center justify-center rounded-lg border border-line bg-void-soft/50 px-2 text-[12px] leading-none text-graphite shadow-sm"}
+              aria-pressed={showIsotherms}
+              title="Isotherms"
+            >
+              iso
+            </button>
           </div>
           <div className="text-[10px] text-stone-500">
             Temperature (blue→red) vs Gradient (green) vs Heat Flux (red)
@@ -936,11 +1219,31 @@ function ThermalPanel({
   initialPreset,
   onInitialPresetChange,
   onChange,
+  materialId,
+  onMaterialChange,
+  sourcePreset,
+  onSourceChange,
+  boundaryMode,
+  onBoundaryModeChange,
+  expressionText,
+  expressionError,
+  onExpressionTextChange,
+  invariants,
 }: {
   simParams: Heat2DParams;
   initialPreset: InitialPreset;
   onInitialPresetChange: (preset: InitialPreset) => void;
   onChange: (update: Heat2DParams | ((prev: Heat2DParams) => Heat2DParams)) => void;
+  materialId: string;
+  onMaterialChange: (id: string) => void;
+  sourcePreset: SourcePreset;
+  onSourceChange: (preset: SourcePreset) => void;
+  boundaryMode: BoundaryMode;
+  onBoundaryModeChange: (mode: BoundaryMode) => void;
+  expressionText: string;
+  expressionError: string | null;
+  onExpressionTextChange: (text: string) => void;
+  invariants: ThermalInvariants | null;
 }) {
   const handleInitialPresetChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const preset = e.target.value as InitialPreset;
@@ -1001,12 +1304,34 @@ function ThermalPanel({
           </span>
         </div>
         <div>
-          <label className="mr-2">Boundary condition:</label>
-          <span>All sides fixed at 0</span>
+          <div className="mb-1">Boundary</div>
+          <div className="flex flex-wrap gap-x-2 gap-y-1" role="radiogroup" aria-label="Boundary mode">
+            <label>
+              <input
+                type="radio"
+                name="thermal-boundary"
+                value="dirichlet"
+                checked={boundaryMode === "dirichlet"}
+                onChange={() => onBoundaryModeChange("dirichlet")}
+              />{" "}
+              Dirichlet
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="thermal-boundary"
+                value="adiabatic"
+                checked={boundaryMode === "adiabatic"}
+                onChange={() => onBoundaryModeChange("adiabatic")}
+              />{" "}
+              Adiabatic
+            </label>
+          </div>
         </div>
         <div>
           <label className="mr-2">Initial condition:</label>
           <select
+            aria-label="Initial condition"
             value={initialPreset}
             onChange={handleInitialPresetChange}
             className="w-24 rounded border border-line bg-white/20 text-xs text-white focus:border-vermilion-400 focus:ring-vermilion-400"
@@ -1014,8 +1339,72 @@ function ThermalPanel({
             <option value="hot-center">Hot Center</option>
             <option value="hot-edge">Hot Edge</option>
             <option value="uniform">Uniform</option>
+            <option value="expression">Expression</option>
           </select>
         </div>
+        {initialPreset === "expression" ? (
+          <div>
+            <label className="mb-1 block" htmlFor="thermal-expression">Initial temperature expression</label>
+            <input
+              id="thermal-expression"
+              data-testid="thermal-expression"
+              aria-label="Initial temperature expression"
+              value={expressionText}
+              onChange={(event) => onExpressionTextChange(event.target.value)}
+              className="w-full rounded border border-line bg-white/20 text-xs text-white focus:border-vermilion-400 focus:ring-vermilion-400"
+            />
+            {expressionError ? <div className="mt-1 text-red-300">{expressionError}</div> : null}
+          </div>
+        ) : null}
+        <div>
+          <div className="mb-1">Material</div>
+          <div className="flex flex-wrap gap-x-2 gap-y-1" role="radiogroup" aria-label="Material">
+            {MATERIAL_PRESETS.map((material) => (
+              <label key={material.id}>
+                <input
+                  type="radio"
+                  name="thermal-material"
+                  value={material.id}
+                  checked={materialId === material.id}
+                  onChange={() => onMaterialChange(material.id)}
+                />{" "}
+                {material.name}
+              </label>
+            ))}
+          </div>
+          {materialById(materialId) ? (
+            <div data-testid="thermal-material-properties" className="mt-1 text-[10px] text-stone-400">
+              k={materialById(materialId)?.conductivity} W/(m·K) · c={materialById(materialId)?.specificHeat} J/(kg·K) · α=
+              {materialById(materialId)?.diffusivity.toExponential(4)} m²/s
+            </div>
+          ) : (
+            <div className="mt-1 text-[10px] text-stone-400">custom diffusivity</div>
+          )}
+        </div>
+        <div>
+          <div className="mb-1">Heat source</div>
+          <div className="flex flex-wrap gap-x-2 gap-y-1" role="radiogroup" aria-label="Heat source">
+            <label>
+              <input type="radio" name="thermal-source" value="none" checked={sourcePreset === "none"} onChange={() => onSourceChange("none")} />{" "}
+              None
+            </label>
+            <label>
+              <input type="radio" name="thermal-source" value="center" checked={sourcePreset === "center"} onChange={() => onSourceChange("center")} />{" "}
+              Center source
+            </label>
+            <label>
+              <input type="radio" name="thermal-source" value="sink" checked={sourcePreset === "sink"} onChange={() => onSourceChange("sink")} />{" "}
+              Uniform sink
+            </label>
+          </div>
+        </div>
+        {invariants ? (
+          <div data-testid="thermal-invariants" className="text-[10px] text-stone-400">
+            CFL {invariants.cfl.sum.toFixed(4)} ≤ 0.5
+            {invariants.maximumPrinciple.held ? " · maximum principle held" : ""}
+            {invariants.energy.applicable && invariants.energy.held ? " · energy conserved" : ""}
+          </div>
+        ) : null}
       </div>
     </div>
   );

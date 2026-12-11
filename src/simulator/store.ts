@@ -18,7 +18,25 @@ export interface AnimState {
   dir: 1 | -1;
 }
 
-export type AppMode = "home" | "calculator" | "fractal" | "bloch" | "quantum" | "fourd" | "topo" | "dynamics" | "dynamics3d" | "inspector" | "notebook" | "docs" | "life" | "thermal";
+/** Launcher plus the 13 routed workspaces. Order matches `ModeNav`. */
+export const APP_MODES = [
+  "home",
+  "calculator",
+  "fractal",
+  "bloch",
+  "quantum",
+  "fourd",
+  "topo",
+  "dynamics",
+  "dynamics3d",
+  "life",
+  "inspector",
+  "notebook",
+  "docs",
+  "thermal",
+] as const;
+
+export type AppMode = (typeof APP_MODES)[number];
 
 interface State {
   appMode: AppMode;

@@ -1,3 +1,4 @@
+import { genus2Mesh } from "./constructions.ts";
 import { RANGE, type Surface, type Vec3, type Domain } from "./surfaces.ts";
 
 export interface Bump { u: number; v: number; amp: number; sigma: number }
@@ -16,6 +17,93 @@ export interface TopoMesh {
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
+function bumpDisplacement(u: number, v: number, bumps: Bump[], vMax: number): number {
+  let d = 0;
+  for (const b of bumps) {
+    const du = wrap(u, b.u, 2 * Math.PI);
+    const dv = wrap(v, b.v, vMax);
+    d += b.amp * Math.exp(-(du * du + dv * dv) / (2 * b.sigma * b.sigma));
+  }
+  return d;
+}
+
+function vertexNormals(pos: Float32Array, indices: Uint32Array): Float32Array {
+  const V = pos.length / 3;
+  const nrm = new Float32Array(V * 3);
+  for (let t = 0; t < indices.length; t += 3) {
+    const ia = indices[t], ib = indices[t + 1], ic = indices[t + 2];
+    const ax = pos[ia * 3], ay = pos[ia * 3 + 1], az = pos[ia * 3 + 2];
+    const e1x = pos[ib * 3] - ax, e1y = pos[ib * 3 + 1] - ay, e1z = pos[ib * 3 + 2] - az;
+    const e2x = pos[ic * 3] - ax, e2y = pos[ic * 3 + 1] - ay, e2z = pos[ic * 3 + 2] - az;
+    const fx = e1y * e2z - e1z * e2y, fy = e1z * e2x - e1x * e2z, fz = e1x * e2y - e1y * e2x;
+    nrm[ia * 3] += fx; nrm[ia * 3 + 1] += fy; nrm[ia * 3 + 2] += fz;
+    nrm[ib * 3] += fx; nrm[ib * 3 + 1] += fy; nrm[ib * 3 + 2] += fz;
+    nrm[ic * 3] += fx; nrm[ic * 3 + 1] += fy; nrm[ic * 3 + 2] += fz;
+  }
+  for (let i = 0; i < V; i++) {
+    const l = Math.hypot(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1;
+    nrm[i * 3] /= l; nrm[i * 3 + 1] /= l; nrm[i * 3 + 2] /= l;
+  }
+  return nrm;
+}
+
+function packMesh(pos: Float32Array, indices: Uint32Array, gu: Float32Array, gv: Float32Array, n: number): TopoMesh {
+  const nrm = vertexNormals(pos, indices);
+  const V = pos.length / 3;
+  const interleaved = new Float32Array(V * 6);
+  for (let k = 0; k < V; k++) {
+    interleaved[k * 6] = pos[k * 3];
+    interleaved[k * 6 + 1] = pos[k * 3 + 1];
+    interleaved[k * 6 + 2] = pos[k * 3 + 2];
+    interleaved[k * 6 + 3] = nrm[k * 3];
+    interleaved[k * 6 + 4] = nrm[k * 3 + 1];
+    interleaved[k * 6 + 5] = nrm[k * 3 + 2];
+  }
+  return { interleaved, indices, gridPos: pos, gu, gv, n };
+}
+
+/**
+ * Genus 2 is not a rectangular fundamental domain. Two profiles at the same
+ * resolution share the connected-sum combinatorics, so the morph is a
+ * vertex-wise interpolation. Inflate, twist, and bumps are normal displacements
+ * and do not change that combinatorics.
+ */
+function buildGenus2Mesh(src: Surface, dst: Surface | null, t: number, bumps: Bump[], res: number, opts: DeformOpts): TopoMesh {
+  const profile = src.genus2 ?? { major: 1.05, minor: 0.32, gap: 0.05 };
+  const base = genus2Mesh(res, profile);
+  const morph = dst && dst.domain === "genus2" && dst.genus2 ? smooth(t) : 0;
+  const pos = base.gridPos.slice();
+  if (morph > 0 && dst?.genus2) {
+    const other = genus2Mesh(res, dst.genus2);
+    if (other.gridPos.length === pos.length) {
+      for (let i = 0; i < pos.length; i++) pos[i] = base.gridPos[i] + (other.gridPos[i] - base.gridPos[i]) * morph;
+    }
+  }
+  const twist = opts.twist ?? 0;
+  if (twist) {
+    for (let i = 0; i < pos.length; i += 3) {
+      const z = pos[i + 2];
+      const a = twist * z, c = Math.cos(a), s = Math.sin(a);
+      const x = pos[i], y = pos[i + 1];
+      pos[i] = x * c - y * s;
+      pos[i + 1] = x * s + y * c;
+    }
+  }
+  const inflate = opts.inflate ?? 0;
+  if (inflate || bumps.length) {
+    const nrm = vertexNormals(pos, base.indices);
+    const vMax = RANGE.genus2.vMax;
+    for (let k = 0; k < pos.length / 3; k++) {
+      const disp = inflate + (bumps.length ? bumpDisplacement(base.gu[k], base.gv[k], bumps, vMax) : 0);
+      if (!disp) continue;
+      pos[k * 3] += nrm[k * 3] * disp;
+      pos[k * 3 + 1] += nrm[k * 3 + 1] * disp;
+      pos[k * 3 + 2] += nrm[k * 3 + 2] * disp;
+    }
+  }
+  return packMesh(pos, base.indices, base.gu, base.gv, res);
+}
+
 // Shortest distance between angles a,b on a period-P circle.
 function wrap(a: number, b: number, period: number): number {
   let d = Math.abs(a - b) % period;
@@ -30,6 +118,7 @@ function wrap(a: number, b: number, period: number): number {
  * continuous self-deformation.
  */
 export function buildTopoMesh(src: Surface, dst: Surface | null, t: number, bumps: Bump[], res: number, opts: DeformOpts = {}): TopoMesh {
+  if (src.domain === "genus2") return buildGenus2Mesh(src, dst, t, bumps, res, opts);
   const inflate = opts.inflate ?? 0;
   const twist = opts.twist ?? 0;
   const domain: Domain = src.domain;
@@ -57,15 +146,7 @@ export function buildTopoMesh(src: Surface, dst: Surface | null, t: number, bump
     return [nx / l, ny / l, nz / l];
   };
 
-  const displacement = (u: number, v: number): number => {
-    let d = 0;
-    for (const b of bumps) {
-      const du = wrap(u, b.u, 2 * Math.PI); // u periodic for torus; harmless on sphere
-      const dv = wrap(v, b.v, vMax);
-      d += b.amp * Math.exp(-(du * du + dv * dv) / (2 * b.sigma * b.sigma));
-    }
-    return d;
-  };
+  const displacement = (u: number, v: number): number => bumpDisplacement(u, v, bumps, vMax);
 
   const n = res;
   const w = n + 1;

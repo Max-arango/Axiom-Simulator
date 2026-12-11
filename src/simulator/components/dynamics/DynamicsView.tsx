@@ -2,7 +2,7 @@
 // systems ẋ=f(x,y), ẏ=g(x,y). The view is a pure React + canvas layer over
 // mathlab/dynamics/*; no parsing, evaluation, integration or eigensolving
 // happens here — those are the math core's job.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceShell } from "../workspace/WorkspaceShell.tsx";
 import { makeSystem, evalField, jacobianField, type DynamicalSystem } from "../../mathlab/dynamics/system.ts";
 import { findEquilibria } from "../../mathlab/dynamics/equilibria.ts";
@@ -126,6 +126,18 @@ type Mode = "launch" | "probe" | "compare";
 // domain is where trajectories are physically clipped.
 interface Rect { xMin: number; xMax: number; yMin: number; yMax: number; }
 
+
+function trajReadout(list: TrajectoryState[]): { running: number; ended: number; total: number; elapsed: number } {
+  let running = 0;
+  for (const t of list) if (t.status === "running") running++;
+  let elapsed = list[0]?.elapsedTime ?? 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const t = list[i];
+    if (t.status !== "running" && t.status !== "paused") { elapsed = t.elapsedTime; break; }
+  }
+  return { running, ended: list.length - running, total: list.length, elapsed };
+}
+
 // ─── component ────────────────────────────────────────────────────────────────
 export function DynamicsView() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -133,7 +145,6 @@ export function DynamicsView() {
   // System definition.
   const [fx, setFx] = useState("y");
   const [fy, setFy] = useState("-x - 0.3*y");
-  const [error, setError] = useState<string | null>(null);
 
   // Camera.
   const [view, setView] = useState<View>({ cx: 0, cy: 0, span: 12 });
@@ -177,16 +188,17 @@ export function DynamicsView() {
   // Probe readout.
   const [probe, setProbe] = useState<{ x: number; y: number; F: [number, number]; mag: number } | null>(null);
 
-  // Track the latest frame's render side-info to feed the sidebar without
-  // re-rendering on every animation tick (sampled at a low cadence).
-  const [, forceSidebar] = useState(0);
-
   // Parse + classify the system. Memoized on (fx,fy) — a separate cached layer
-  // from the animation state.
-  const sys = useMemo<DynamicalSystem | null>(() => {
-    try { setError(null); return makeSystem(["x", "y"], [fx, fy]); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); return null; }
+  // from the animation state. The error is derived with the system.
+  const parsed = useMemo(() => {
+    try {
+      return { sys: makeSystem(["x", "y"], [fx, fy]), error: null as string | null };
+    } catch (e) {
+      return { sys: null as DynamicalSystem | null, error: e instanceof Error ? e.message : String(e) };
+    }
   }, [fx, fy]);
+  const sys = parsed.sys;
+  const error = parsed.error;
 
   const equilibria = useMemo(() => {
     if (!sys) return [];
@@ -253,32 +265,60 @@ export function DynamicsView() {
   );
 
   // Refs so the rAF loop reads live values without re-subscribing.
-  const sysRef = useRef(sys); sysRef.current = sys;
-  const eqRef = useRef(equilibria); eqRef.current = equilibria;
-  const viewRef = useRef(view); viewRef.current = view;
-  const playRef = useRef(playing); playRef.current = playing;
-  const speedRef = useRef(speed); speedRef.current = speed;
-  const trailLenRef = useRef(trailLen); trailLenRef.current = trailLen;
-  const showTrailsRef = useRef(showTrails); showTrailsRef.current = showTrails;
-  const layersRef = useRef(layers); layersRef.current = layers;
-  const nullclinesRef = useRef(nullclinesData); nullclinesRef.current = nullclinesData;
-  const probeRef = useRef(probe); probeRef.current = probe;
-  const modeRef = useRef(mode); modeRef.current = mode;
-  const domainRef = useRef(domain); domainRef.current = domain;
-  const enforceDomainRef = useRef(enforceDomain); enforceDomainRef.current = enforceDomain;
+  // Mirrors are written in layout, not during render.
+  const sysRef = useRef(sys);
+  const eqRef = useRef(equilibria);
+  const viewRef = useRef(view);
+  const playRef = useRef(playing);
+  const speedRef = useRef(speed);
+  const trailLenRef = useRef(trailLen);
+  const showTrailsRef = useRef(showTrails);
+  const layersRef = useRef(layers);
+  const nullclinesRef = useRef(nullclinesData);
+  const probeRef = useRef(probe);
+  const modeRef = useRef(mode);
+  const domainRef = useRef(domain);
+  const enforceDomainRef = useRef(enforceDomain);
   const trajectories = useRef<TrajectoryState[]>([]);
   // Analysis overlays read by the (once-captured) draw loop — refs, not state.
-  const selectedEqRef = useRef(selectedEq); selectedEqRef.current = selectedEq;
-  const selectedLinRef = useRef(selectedLin); selectedLinRef.current = selectedLin;
-  const showManifoldsRef = useRef(showManifolds); showManifoldsRef.current = showManifolds;
-  const manifoldsRef = useRef(manifoldsData); manifoldsRef.current = manifoldsData;
-  const showBasinsRef = useRef(showBasins); showBasinsRef.current = showBasins;
+  const selectedEqRef = useRef(selectedEq);
+  const selectedLinRef = useRef(selectedLin);
+  const showManifoldsRef = useRef(showManifolds);
+  const manifoldsRef = useRef(manifoldsData);
+  const showBasinsRef = useRef(showBasins);
   const basinGridRef = useRef<BasinGrid | null>(null);
   const basinSamplerRef = useRef<BasinSampler | null>(null);
-  const comparePtsRef = useRef(comparePts); comparePtsRef.current = comparePts;
-  const compareDataRef = useRef(compareData); compareDataRef.current = compareData;
-  const directionRef = useRef(direction); directionRef.current = direction;
-  const bidirectionalRef = useRef(bidirectional); bidirectionalRef.current = bidirectional;
+  const comparePtsRef = useRef(comparePts);
+  const compareDataRef = useRef(compareData);
+  const directionRef = useRef(direction);
+  const bidirectionalRef = useRef(bidirectional);
+  const [traj, setTraj] = useState(() => trajReadout([]));
+  const publishTraj = () => setTraj(trajReadout(trajectories.current));
+
+  useLayoutEffect(() => {
+    sysRef.current = sys;
+    eqRef.current = equilibria;
+    viewRef.current = view;
+    playRef.current = playing;
+    speedRef.current = speed;
+    trailLenRef.current = trailLen;
+    showTrailsRef.current = showTrails;
+    layersRef.current = layers;
+    nullclinesRef.current = nullclinesData;
+    probeRef.current = probe;
+    modeRef.current = mode;
+    domainRef.current = domain;
+    enforceDomainRef.current = enforceDomain;
+    selectedEqRef.current = selectedEq;
+    selectedLinRef.current = selectedLin;
+    showManifoldsRef.current = showManifolds;
+    manifoldsRef.current = manifoldsData;
+    showBasinsRef.current = showBasins;
+    comparePtsRef.current = comparePts;
+    compareDataRef.current = compareData;
+    directionRef.current = direction;
+    bidirectionalRef.current = bidirectional;
+  });
   // Vector-field reference magnitude — same cache pattern as grCache/mfCache in
   // Dynamics3DView: recomputed only when the system or grid/viewport key changes,
   // never on a camera-only (or paused) frame.
@@ -288,30 +328,47 @@ export function DynamicsView() {
 
   // Reset camera / simulation. Keep these distinct so they never get conflated.
   const resetView = () => setView({ cx: 0, cy: 0, span: 12 });
-  const resetSimulation = () => { trajectories.current = []; };
+  const resetSimulation = () => { trajectories.current = []; publishTraj(); };
 
   // ── Basins (§4–6): build a sampler over the CURRENT viewport + attractors.
   //    The rAF loop drives it incrementally; draw() paints the grid. ──────────
-  const startBasins = (res: BasinResolution = basinRes) => {
+  const armBasins = (res: BasinResolution = basinRes) => {
     const s = sysRef.current, canvas = ref.current;
-    if (!s || !canvas) return;
+    if (!s || !canvas) return null;
     const b = viewBounds(viewRef.current, canvas.clientWidth, canvas.clientHeight);
     const eqs = eqRef.current.map((e) => e.point);
     const attractors = identifyAttractors(s, { equilibria: eqs });
     const sampler = createBasinSampler(s, b, attractors, eqs, { resolution: res });
     basinSamplerRef.current = sampler;
     basinGridRef.current = sampler.grid;
-    setBasinInfo({ done: 0, total: sampler.total });
+    return { done: 0, total: sampler.total };
+  };
+  const startBasins = (res: BasinResolution = basinRes) => {
+    const info = armBasins(res);
+    if (info) setBasinInfo(info);
   };
   const clearBasins = () => {
     basinSamplerRef.current = null;
     basinGridRef.current = null;
     setBasinInfo(null);
   };
+  // Drop a stale progress bar as soon as the system identity changes. The effect
+  // below only retargets the sampler (an external grid); the rAF loop republishes
+  // progress. Doing the setState here, conditional on the system change, avoids
+  // a synchronous setState inside that effect.
+  const [trackedBasinSys, setTrackedBasinSys] = useState(sys);
+  if (trackedBasinSys !== sys) {
+    setTrackedBasinSys(sys);
+    setBasinInfo(null);
+  }
   // A stale basin (from another system) must never linger over a new field —
-  // recompute for the new system if the layer is on, else clear.
+  // recompute for the new system if the layer is on, else clear the sampler.
   useEffect(() => {
-    if (showBasins) startBasins(); else clearBasins();
+    if (showBasins) armBasins();
+    else {
+      basinSamplerRef.current = null;
+      basinGridRef.current = null;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sys]);
 
@@ -642,7 +699,7 @@ export function DynamicsView() {
           trimTrail(tr, trailLenRef.current);
         }
         // Sidebar readout throttled to ~10 Hz to avoid thrash.
-        if (now - lastSidebar > 100) { forceSidebar((n) => n + 1); lastSidebar = now; }
+        if (now - lastSidebar > 100) { publishTraj(); lastSidebar = now; }
       }
       // Incremental basin sampling (§5, §18) — independent of play/pause; a few
       // cells per frame, progress reported at ~10 Hz (and once on completion).
@@ -729,6 +786,7 @@ export function DynamicsView() {
     } else {
       trajectories.current.push(createTrajectory(s, start, 0.02, directionRef.current));
     }
+    publishTraj();
   };
   const onPointerLeave = () => { if (modeRef.current === "probe") setProbe(null); };
 
@@ -747,9 +805,8 @@ export function DynamicsView() {
   };
 
   // ── stats for the sidebar readout. ─────────────────────────────────────────
-  const running = trajectories.current.filter((t) => t.status === "running").length;
-  const ended = trajectories.current.length - running;
-  const lastTerminated = [...trajectories.current].reverse().find((t) => t.status !== "running" && t.status !== "paused");
+  const running = traj.running;
+  const ended = traj.ended;
 
   // ── render ────────────────────────────────────────────────────────────────
   const inputCls = "flex-1 rounded bg-stone-800/80 px-2 py-1 font-mono text-sm text-vermilion-100 outline-none focus:ring-1 focus:ring-vermilion-400";
@@ -774,7 +831,7 @@ export function DynamicsView() {
           <h3 className="mb-1 text-[10px] uppercase tracking-wide text-stone-500">Presets</h3>
           <div className="flex flex-wrap gap-1">
             {PRESETS.map((p) => (
-              <button key={p.name} onClick={() => { setFx(p.fx); setFy(p.fy); trajectories.current = []; setSelectedEq(null); }}
+              <button key={p.name} onClick={() => { setFx(p.fx); setFy(p.fy); trajectories.current = []; publishTraj(); setSelectedEq(null); }}
                 className="rounded bg-white/5 px-1.5 py-0.5 text-[11px] text-stone-400 hover:bg-white/10 hover:text-vermilion-200">
                 {p.name}
               </button>
@@ -802,7 +859,7 @@ export function DynamicsView() {
             <span className="w-10 text-right font-mono">{trailLen}</span>
           </label>
           <p className="mt-1 text-[10px] text-stone-500">
-            {running} running · {ended} ended · {trajectories.current.length} total
+            {running} running · {ended} ended · {traj.total} total
           </p>
         </div>
 
@@ -998,7 +1055,7 @@ export function DynamicsView() {
           onWheel={onWheel}
         />
         <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-lg border border-line bg-void-soft/75 px-2.5 py-1 font-mono text-[10px] text-stone-400 backdrop-blur-md">
-          t = {(lastTerminated?.elapsedTime ?? trajectories.current[0]?.elapsedTime ?? 0).toFixed(2)} ·
+          t = {traj.elapsed.toFixed(2)} ·
           {" "}dt = 0.02 · span = {view.span.toFixed(2)}
         </div>
     </WorkspaceShell>

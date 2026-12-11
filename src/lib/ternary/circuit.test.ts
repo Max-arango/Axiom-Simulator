@@ -225,4 +225,30 @@ describe("validation", () => {
     expect(validate(halfAdder("balanced", 0, 0)).ok).toBe(true);
     expect(validate(halfAdder("unbalanced", 2, 2)).ok).toBe(true);
   });
+
+  it("rejects an input trit that is illegal for the system", () => {
+    const c = halfAdder("balanced", 1, 1);
+    c.inputs.A = 2;
+    const v = validate(c);
+    expect(v.ok).toBe(false);
+    expect(v.errors.some((e) => /illegal/.test(e))).toBe(true);
+    expect(() => simulate(c)).toThrow(/illegal/);
+  });
+
+  it("rejects an unknown system instead of evaluating it", () => {
+    const c = halfAdder("balanced", 0, 0);
+    const bag: { system: string } = c;
+    bag.system = "nope";
+    expect(validate(c).ok).toBe(false);
+    expect(() => simulate(c)).toThrow(/unknown system/);
+  });
+
+  it("rejects an unknown gate name", () => {
+    const c = halfAdder("balanced", 0, 0);
+    const gateNode = c.nodes.find((n) => n.kind === "gate");
+    if (!gateNode) throw new Error("fixture missing a gate");
+    const bag: { gate?: string } = gateNode;
+    bag.gate = "NOPE";
+    expect(validate(c).errors.some((e) => /unknown gate/.test(e))).toBe(true);
+  });
 });

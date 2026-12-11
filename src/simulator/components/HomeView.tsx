@@ -29,7 +29,7 @@ function G({ children }: { children: React.ReactNode }) {
   );
 }
 
-const WORKSPACES: Workspace[] = [
+export const HOME_WORKSPACES: Workspace[] = [
   {
     id: "calculator",
     name: "Calculator",
@@ -89,7 +89,7 @@ const WORKSPACES: Workspace[] = [
   },
   {
     id: "fourd",
-    name: "4D Geometry",
+    name: "4D",
     blurb: "Rotate tesseracts & polytopes.",
     glyph: () => (
       <G>
@@ -132,6 +132,19 @@ const WORKSPACES: Workspace[] = [
     ),
   },
   {
+    id: "dynamics3d",
+    name: "Dynamics 3D",
+    blurb: "Gravity, orbits & spacetime.",
+    glyph: () => (
+      <G>
+        <ellipse cx="32" cy="32" rx="22" ry="9" stroke="currentColor" strokeWidth="1.5" opacity="0.5" transform="rotate(-20 32 32)" />
+        <circle cx="32" cy="32" r="6" fill={V} />
+        <circle cx="12" cy="38" r="3" fill="currentColor" opacity="0.8" />
+        <circle cx="52" cy="26" r="2.5" fill="currentColor" opacity="0.8" />
+      </G>
+    ),
+  },
+  {
     id: "life",
     name: "Game of Life",
     blurb: "Conway's cellular automaton.",
@@ -146,19 +159,6 @@ const WORKSPACES: Workspace[] = [
         <rect x="14" y="38" width="8" height="8" fill={V} opacity="0.9" rx="1" />
         <rect x="26" y="38" width="8" height="8" fill={V} opacity="0.25" rx="1" />
         <rect x="38" y="38" width="8" height="8" fill={V} opacity="0.9" rx="1" />
-      </G>
-    ),
-  },
-  {
-    id: "dynamics3d",
-    name: "Dynamics 3D",
-    blurb: "Gravity, orbits & spacetime.",
-    glyph: () => (
-      <G>
-        <ellipse cx="32" cy="32" rx="22" ry="9" stroke="currentColor" strokeWidth="1.5" opacity="0.5" transform="rotate(-20 32 32)" />
-        <circle cx="32" cy="32" r="6" fill={V} />
-        <circle cx="12" cy="38" r="3" fill="currentColor" opacity="0.8" />
-        <circle cx="52" cy="26" r="2.5" fill="currentColor" opacity="0.8" />
       </G>
     ),
   },
@@ -191,12 +191,26 @@ const WORKSPACES: Workspace[] = [
   },
   {
     id: "docs",
-    name: "Documentation",
+    name: "Docs",
     blurb: "The math behind it all.",
     glyph: () => (
       <G>
         <path d="M32 16 C 26 12, 16 12, 14 14 L 14 48 C 16 46, 26 46, 32 50" stroke="currentColor" strokeWidth="1.5" opacity="0.55" />
         <path d="M32 16 C 38 12, 48 12, 50 14 L 50 48 C 48 46, 38 46, 32 50" stroke={V} strokeWidth="2.5" />
+      </G>
+    ),
+  },
+  {
+    id: "thermal",
+    name: "Thermal Lab",
+    blurb: "Heat, gradients & probes.",
+    glyph: () => (
+      <G>
+        <circle cx="30" cy="32" r="16" stroke="currentColor" strokeWidth="1.5" opacity="0.35" />
+        <circle cx="30" cy="32" r="10" stroke={V} strokeWidth="1.75" opacity="0.7" />
+        <circle cx="30" cy="32" r="4" fill={V} />
+        <line x1="42" y1="22" x2="50" y2="14" stroke="currentColor" strokeWidth="1.5" opacity="0.7" />
+        <circle cx="40" cy="24" r="2.4" stroke={V} strokeWidth="1.75" />
       </G>
     ),
   },
@@ -282,7 +296,7 @@ export function HomeView() {
         {/* Tools */}
         <p className="mono-label mt-12 mb-3 text-graphite">All workspaces</p>
         <div className="relative z-0 grid gap-3 pb-14 sm:grid-cols-2">
-          {WORKSPACES.map((ws, i) => (
+          {HOME_WORKSPACES.map((ws, i) => (
             <button
               key={ws.id}
               onClick={() => navigateTo(ws.id)}

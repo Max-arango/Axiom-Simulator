@@ -24,7 +24,11 @@ export function applyMat(m: Mat, s: State): State {
 }
 
 export function normalize(s: State): State {
-  const n = Math.sqrt(cabs2(s[0]) + cabs2(s[1])) || 1;
+  if (!Number.isFinite(s[0].re) || !Number.isFinite(s[0].im) || !Number.isFinite(s[1].re) || !Number.isFinite(s[1].im)) {
+    throw new Error("state amplitudes are not finite");
+  }
+  const n = Math.sqrt(cabs2(s[0]) + cabs2(s[1]));
+  if (n === 0) return [{ re: 0, im: 0 }, { re: 0, im: 0 }];
   return [{ re: s[0].re / n, im: s[0].im / n }, { re: s[1].re / n, im: s[1].im / n }];
 }
 
@@ -59,11 +63,19 @@ export function angles(s: State): { theta: number; phi: number } {
  * Bloch vector: P = (1 ± component)/2. Z = computational basis {|0⟩,|1⟩}.
  */
 export function probabilities(s: State) {
-  const [x, y, z] = blochVector(s);
+  const n2 = cabs2(s[0]) + cabs2(s[1]);
+  if (!Number.isFinite(n2) || !(n2 > 0)) {
+    throw new Error("probabilities require a non-zero finite state");
+  }
+  // Born rule of the ray. An unnormalized ket is scaled first so a component
+  // cannot leave [-1, 1] and produce a probability outside [0, 1].
+  const [x, y, z] = blochVector(normalize(s));
+  const clamp = (v: number) => (v > 1 ? 1 : v < -1 ? -1 : v);
+  const xc = clamp(x), yc = clamp(y), zc = clamp(z);
   return {
-    z0: (1 + z) / 2, z1: (1 - z) / 2,
-    xPlus: (1 + x) / 2, xMinus: (1 - x) / 2,
-    yPlus: (1 + y) / 2, yMinus: (1 - y) / 2,
+    z0: (1 + zc) / 2, z1: (1 - zc) / 2,
+    xPlus: (1 + xc) / 2, xMinus: (1 - xc) / 2,
+    yPlus: (1 + yc) / 2, yMinus: (1 - yc) / 2,
   };
 }
 
@@ -104,6 +116,9 @@ export function arc(s: State, axis: Vec3, angle: number, steps = 32): Vec3[] {
  * by angle √(Ω²+Δ²)·t. On resonance (Δ=0) a φ=0 pulse rotates about +x.
  */
 export function pulseAxisAngle(rabi: number, detuning: number, phase: number, duration: number): { axis: Vec3; angle: number } {
+  if (!Number.isFinite(rabi) || !Number.isFinite(detuning) || !Number.isFinite(phase) || !Number.isFinite(duration)) {
+    throw new Error("pulse parameters must be finite");
+  }
   const wx = rabi * Math.cos(phase), wy = rabi * Math.sin(phase), wz = detuning;
   const omega = Math.hypot(rabi, detuning);
   const axis: Vec3 = omega > 1e-9 ? [wx / omega, wy / omega, wz / omega] : [0, 0, 1];

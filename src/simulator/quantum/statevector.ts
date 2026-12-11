@@ -18,6 +18,22 @@ function assertIndex(q: number, n: number, role: string): void {
   if (!Number.isInteger(q) || q < 0 || q >= n) throw new Error(`${role} qubit ${q} out of range [0,${n})`);
 }
 
+function assertFiniteAmplitudes(state: StateVector): void {
+  for (let i = 0; i < state.length; i++) {
+    const z = state[i];
+    if (!z || !Number.isFinite(z.re) || !Number.isFinite(z.im)) {
+      throw new Error(`state amplitude ${i} is not finite`);
+    }
+  }
+}
+
+/** Length is exactly 2^n and every amplitude is finite. */
+export function assertStateShape(state: StateVector, n: number): void {
+  assertN(n);
+  if (state.length !== 1 << n) throw new Error(`state length ${state.length} != 2^${n}`);
+  assertFiniteAmplitudes(state);
+}
+
 /** |0…0⟩ for n qubits: amplitude 1 at index 0, else 0. */
 export function zeroState(n: number): StateVector {
   assertN(n);
@@ -30,7 +46,7 @@ export function zeroState(n: number): StateVector {
 
 /** Apply a 2×2 matrix to `target` across every basis pair differing only in that bit. */
 export function applyMat2(state: StateVector, m: Mat2, target: number, n: number): StateVector {
-  assertN(n);
+  assertStateShape(state, n);
   assertIndex(target, n, "target");
   const dim = 1 << n;
   const out = state.slice();
@@ -52,7 +68,7 @@ export function applyMat2(state: StateVector, m: Mat2, target: number, n: number
 export function applyControlled(
   state: StateVector, m: Mat2, controls: number[], target: number, n: number, open: number[] = [],
 ): StateVector {
-  assertN(n);
+  assertStateShape(state, n);
   assertIndex(target, n, "target");
   let onMask = 0; // these control bits must be 1
   let offMask = 0; // these control bits must be 0 (anti-controls)
@@ -81,7 +97,7 @@ export function applyControlled(
 export function applyTwoQubit(
   state: StateVector, m: Mat4, qA: number, qB: number, n: number,
 ): StateVector {
-  assertN(n);
+  assertStateShape(state, n);
   assertIndex(qA, n, "qA");
   assertIndex(qB, n, "qB");
   if (qA === qB) throw new Error(`two-qubit gate needs distinct qubits, got ${qA},${qB}`);
@@ -103,7 +119,7 @@ export function applyTwoQubit(
 
 /** Swap qubits a and b by permuting amplitudes. */
 export function applySwap(state: StateVector, a: number, b: number, n: number): StateVector {
-  assertN(n);
+  assertStateShape(state, n);
   assertIndex(a, n, "swap-a");
   assertIndex(b, n, "swap-b");
   const dim = 1 << n;
@@ -121,6 +137,7 @@ export function applySwap(state: StateVector, a: number, b: number, n: number): 
 
 /** Dispatch one operation by its gate kind. Measurement is a NO-OP here. */
 export function applyOperation(state: StateVector, op: Operation, n: number): StateVector {
+  assertStateShape(state, n);
   const spec = GATES[op.gate];
   switch (spec.kind) {
     case "single":
@@ -155,9 +172,17 @@ export function norm2(state: StateVector): number {
   return s;
 }
 
-/** Divide by √norm2; if the norm is ~0, return the state unchanged (copied). */
+/**
+ * Divide by √(Σ|aᵢ|²). A vector whose norm is below 1e-15 is left unchanged:
+ * there is no ray to normalize, and dividing would amplify roundoff into a
+ * fake state. Any larger finite norm, including a tiny but genuine projection,
+ * is scaled onto the unit sphere. Non-finite amplitudes throw.
+ */
 export function normalize(state: StateVector): StateVector {
-  const nrm = Math.sqrt(norm2(state));
+  assertFiniteAmplitudes(state);
+  const n2 = norm2(state);
+  if (!Number.isFinite(n2)) throw new Error("state norm is not finite");
+  const nrm = Math.sqrt(n2);
   if (nrm < 1e-15) return state.slice();
   const inv = 1 / nrm;
   return state.map((z) => scale(z, inv));

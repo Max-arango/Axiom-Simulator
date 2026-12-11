@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TopoSurface } from "./TopoSurface.tsx";
 import { FiniteSpacePanel } from "./FiniteSpacePanel";
 import { WorkspaceShell } from "../workspace/WorkspaceShell.tsx";
@@ -26,6 +26,23 @@ const STATUS_LABEL: Record<HomeoStatus, string> = {
 export function TopoView() {
   const s = useTopo();
   const [tab, setTab] = useState<"geometric" | "abstract">("geometric");
+  const panelTop = useRef<HTMLDivElement>(null);
+  // The shell scroller keeps its offset across tabs. Extra geometric rows leave
+  // it parked low, and the abstract example chips then sit under the chrome
+  // when a later click scrolls them. Put the new tab at the top of the panel.
+  useEffect(() => {
+    const node = panelTop.current;
+    if (!node) return;
+    let parent = node.parentElement;
+    while (parent) {
+      const overflow = getComputedStyle(parent).overflowY;
+      if (overflow === "auto" || overflow === "scroll") {
+        parent.scrollTop = 0;
+        break;
+      }
+      parent = parent.parentElement;
+    }
+  }, [tab]);
   const src = SURFACE_BY_ID[s.sourceId];
   const dst = SURFACE_BY_ID[s.targetId];
   // Metrics follow the resolution shown on screen (cache is keyed id@res).
@@ -44,7 +61,7 @@ export function TopoView() {
       title="Topology"
       panelWidth={320}
       panel={
-        <div className="flex flex-col">
+        <div ref={panelTop} className="flex flex-col [overflow-anchor:none]">
           <div className="flex gap-1 px-4 pt-3">
             {(["geometric", "abstract"] as const).map((t) => (
               <button
@@ -103,7 +120,8 @@ export function TopoView() {
                     <p className="mt-1 text-[10px] text-stone-600">
                       The animation is a visualization guided by the verdict — it is NOT a proof of an
                       embedding, an isotopy, or of the homeomorphism itself. The proof is the computed
-                      invariants (equal χ for closed, connected, orientable 2-manifolds).
+                      classification: equal χ for closed connected orientable surfaces, or equal
+                      crosscap number when both are non-orientable.
                     </p>
                     <div className="mt-1 flex items-center gap-2">
                       <button onClick={s.togglePlay} className={`flex-1 rounded py-1.5 text-xs font-medium ${s.playing ? "bg-fuchsia-500/20 text-fuchsia-200 ring-1 ring-fuchsia-400/50" : "bg-vermilion-500/15 text-vermilion-200"}`}>
@@ -126,9 +144,10 @@ export function TopoView() {
               <Section title="Invariants (computed from mesh)">
                 <InvariantsTable a={a} b={b} />
                 <p className="mt-1.5 text-[10px] text-stone-600">
-                  Homeomorphic ⇔ equal χ under ALL hypotheses: closed (no boundary, every edge in exactly
-                  2 faces), connected (1 component), 2-manifold (every vertex link a single cycle) and
-                  orientable. If any fails → cannot classify, and nothing is asserted.
+                  Closed connected surfaces are classified by orientability together with χ:
+                  orientable ones by genus g with χ = 2 − 2g, non-orientable ones by the crosscap
+                  number k with χ = 2 − k. A boundary, a pinched vertex, a non-manifold edge, an
+                  isolated vertex, or a contradictory winding blocks the verdict.
                 </p>
               </Section>
 
@@ -221,11 +240,15 @@ function InvariantsTable({ a, b }: { a: MeshInvariants; b: MeshInvariants }) {
           {row("F (faces)", (m) => m.F, "F")}
           {row("Euler χ = V − E + F", (m) => m.euler, "euler")}
           {row("genus g = (2 − χ)/2", (m) => m.genus ?? "—", "genus")}
+          {row("crosscap k = 2 − χ", (m) => m.crosscapNumber ?? "—", "crosscap")}
+          {row("boundary cycles", (m) => m.boundaryComponents ?? "—", "boundary")}
           {row("components", (m) => m.components, "components")}
           {row("closed manifold", (m) => yn(m.closedManifold), "closed")}
           {row("edges all ×2", (m) => yn(m.edgeManifold), "edgeManifold")}
           {row("vertex link 1 cycle", (m) => yn(m.vertexLinkManifold), "link")}
           {row("orientable", (m) => yn(m.orientable), "orientable")}
+          {row("admits orientation", (m) => (m.intrinsicallyOrientable === null ? "—" : yn(m.intrinsicallyOrientable)), "intrinsic")}
+          {row("oriented boundary", (m) => yn(m.orientedBoundary), "orientedBoundary")}
         </tbody>
       </table>
       {[["source", a], ["target", b]].map(([side, m]) => {

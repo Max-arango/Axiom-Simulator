@@ -635,6 +635,62 @@ function DocsVisual() {
   );
 }
 
+function QuantumVisual() {
+  return (
+    <svg viewBox="0 0 200 120" className="h-full w-full" aria-hidden="true">
+      <line x1="28" y1="42" x2="172" y2="42" stroke="#1b1a16" strokeOpacity="0.25" strokeWidth="1.4" />
+      <line x1="28" y1="78" x2="172" y2="78" stroke="#1b1a16" strokeOpacity="0.25" strokeWidth="1.4" />
+      <rect x="58" y="28" width="28" height="28" rx="3" fill="#ffffff" stroke="#c2451d" strokeWidth="1.8" />
+      <text x="72" y="47" textAnchor="middle" fontSize="14" fontFamily="ui-monospace, monospace" fill="#c2451d">H</text>
+      <circle cx="128" cy="42" r="4" fill="#c2451d" />
+      <line x1="128" y1="42" x2="128" y2="78" stroke="#c2451d" strokeWidth="1.6" />
+      <circle cx="128" cy="78" r="8" fill="none" stroke="#c2451d" strokeWidth="1.8" />
+      <line x1="122" y1="78" x2="134" y2="78" stroke="#c2451d" strokeWidth="1.4" />
+      <line x1="128" y1="72" x2="128" y2="84" stroke="#c2451d" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+function Dynamics3DVisual() {
+  return (
+    <svg viewBox="0 0 200 120" className="h-full w-full" aria-hidden="true">
+      <ellipse cx="100" cy="62" rx="62" ry="22" fill="none" stroke="#1b1a16" strokeOpacity="0.28" strokeWidth="1.3" transform="rotate(-18 100 62)" />
+      <ellipse cx="100" cy="62" rx="40" ry="14" fill="none" stroke="#1b1a16" strokeOpacity="0.18" strokeWidth="1.2" transform="rotate(24 100 62)" />
+      <circle cx="100" cy="62" r="8" fill="#c2451d" />
+      <circle cx="46" cy="74" r="3.2" fill="#1b1a16" opacity="0.75" />
+      <circle cx="154" cy="48" r="2.6" fill="#2e7d6e" />
+    </svg>
+  );
+}
+
+function ThermalVisual() {
+  // Isotherms of a hot-center Gaussian, the Thermal Lab's default preset shape.
+  const sigma = 28;
+  const levels = [0.15, 0.35, 0.6, 0.82];
+  return (
+    <svg viewBox="0 0 200 120" className="h-full w-full" aria-hidden="true">
+      {levels.map((t) => {
+        const radius = sigma * Math.sqrt(-2 * Math.log(t));
+        return (
+          <circle
+            key={t}
+            cx="100"
+            cy="60"
+            r={radius}
+            fill="none"
+            stroke="#c2451d"
+            strokeOpacity={0.25 + t * 0.6}
+            strokeWidth="1.4"
+          />
+        );
+      })}
+      <circle cx="100" cy="60" r="3.2" fill="#c2451d" />
+      <circle cx="124" cy="48" r="2.4" fill="none" stroke="#1b1a16" strokeOpacity="0.55" strokeWidth="1.2" />
+      <line x1="128" y1="44" x2="138" y2="34" stroke="#1b1a16" strokeOpacity="0.45" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
 /* ---------- dispatcher ---------- */
 
 export function WorkspaceVisual({ id }: { id: WorkspaceId }) {
@@ -645,12 +701,16 @@ export function WorkspaceVisual({ id }: { id: WorkspaceId }) {
       return <FractalMini />;
     case "bloch_sphere":
       return <BlochVisual />;
+    case "quantum_lab":
+      return <QuantumVisual />;
     case "four_d":
       return <TesseractMini />;
     case "topology":
       return <TopologyVisual />;
     case "dynamics":
       return <DynamicsVisual />;
+    case "dynamics_3d":
+      return <Dynamics3DVisual />;
     case "game_of_life":
       return <LifeMini />;
     case "inspector":
@@ -659,5 +719,7 @@ export function WorkspaceVisual({ id }: { id: WorkspaceId }) {
       return <NotebookVisual />;
     case "docs":
       return <DocsVisual />;
+    case "thermal_lab":
+      return <ThermalVisual />;
   }
 }

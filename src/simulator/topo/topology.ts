@@ -53,14 +53,38 @@ export interface RawMesh {
   indices: Uint32Array;
 }
 
-const classifiable = (m: MeshInvariants) =>
-  m.closedManifold && m.components === 1 && m.orientable && m.genus !== null && m.genus >= 0;
+/**
+ * Closed connected surfaces fall into two classes:
+ *   orientable, χ = 2 − 2g for an integer genus g ≥ 0, and the submitted
+ *     winding is already coherent (a flipped face is not repaired);
+ *   non-orientable, χ = 2 − k for an integer crosscap number k ≥ 1.
+ * Same χ in different classes (torus and Klein bottle, both χ = 0) are not
+ * homeomorphic. A boundary, a pinch, or a contradictory winding on an
+ * orientable surface is not a class.
+ */
+type ClosedClass =
+  | { kind: "orientable"; genus: number; euler: number }
+  | { kind: "nonorientable"; crosscap: number; euler: number };
+
+function closedClass(m: MeshInvariants): ClosedClass | null {
+  if (!m.closedManifold || m.components !== 1) return null;
+  if (m.orientable && m.genus !== null && m.genus >= 0)
+    return { kind: "orientable", genus: m.genus, euler: m.euler };
+  if (m.intrinsicallyOrientable === false && m.crosscapNumber !== null && m.crosscapNumber >= 1)
+    return { kind: "nonorientable", crosscap: m.crosscapNumber, euler: m.euler };
+  return null;
+}
+
+const describeClass = (c: ClosedClass): string =>
+  c.kind === "orientable" ? `orientable genus ${c.genus}` : `non-orientable crosscap ${c.crosscap}`;
 
 const whyUnclassifiable = (m: MeshInvariants): string => {
   const problems: string[] = [];
   if (!m.closedManifold) {
     if (!m.edgeManifold)
-      problems.push(m.maxEdgeMultiplicity > 2 ? "an edge is shared by more than 2 faces" : `it has ${m.boundaryEdges} boundary edge(s)`);
+      problems.push(m.maxEdgeMultiplicity > 2
+        ? `an edge is shared by more than 2 faces (${m.nonManifoldEdges} non-manifold edge(s))`
+        : `it has ${m.boundaryEdges} boundary edge(s)`);
     else if (m.isolatedVertices > 0)
       problems.push(m.isolatedVertices === 1
         ? "1 isolated vertex is not incident to any face (not a pure 2-manifold)"
@@ -68,10 +92,17 @@ const whyUnclassifiable = (m: MeshInvariants): string => {
     else problems.push("a vertex link is not a single cycle (pinched / non-manifold vertex)");
   }
   if (m.components !== 1) problems.push(`it has ${m.components} connected components`);
-  // `orientable: false` on a non-closed mesh means "no closed coherent orientation
-  // was established", not "this surface is non-orientable". Only say the latter
-  // when the mesh actually is a closed manifold with a contradictory winding.
-  if (!m.orientable && m.closedManifold) problems.push("it is not orientable");
+  // A boundary mesh is not called non-orientable. A closed mesh whose submitted
+  // winding disagrees, but which still admits an orientation, is not given a
+  // crosscap number: the winding is contradictory, and it is not repaired.
+  if (!m.orientable && m.closedManifold) {
+    if (m.intrinsicallyOrientable === true)
+      problems.push("its submitted winding is not a coherent orientation");
+    else if (m.intrinsicallyOrientable === false && m.crosscapNumber === null)
+      problems.push(`it is not orientable and χ = ${m.euler} is not 2 − k for an integer crosscap number k ≥ 1`);
+    else if (m.intrinsicallyOrientable !== false)
+      problems.push("it is not orientable");
+  }
   if (m.closedManifold && m.components === 1 && m.orientable && (m.genus === null || m.genus < 0))
     problems.push(`Euler characteristic χ = ${m.euler} is not 2 − 2g for an integer genus g ≥ 0`);
   return problems.join("; ");
@@ -82,36 +113,52 @@ function verdictFromInvariants(ia: MeshInvariants, ib: MeshInvariants): HomeoVer
     const bad = !ia.valid ? `mesh A: ${ia.invalid_reason}` : `mesh B: ${ib.invalid_reason}`;
     return { homeomorphic: null, status: "invalid_input", reason: `invalid input: ${bad}`, a: ia, b: ib };
   }
-  const okA = classifiable(ia);
-  const okB = classifiable(ib);
-  if (!okA || !okB) {
-    const why = !okA ? `mesh A: ${whyUnclassifiable(ia)}` : `mesh B: ${whyUnclassifiable(ib)}`;
+  const ca = closedClass(ia);
+  const cb = closedClass(ib);
+  if (!ca || !cb) {
+    const why = !ca ? `mesh A: ${whyUnclassifiable(ia)}` : `mesh B: ${whyUnclassifiable(ib)}`;
     return {
       homeomorphic: null,
       status: "cannot_classify",
-      reason: `cannot classify: ${why} — the classification theorem requires closed, connected, orientable surfaces`,
+      reason: `cannot classify: ${why} — the classification theorem requires a closed connected surface (orientable, χ = 2 − 2g, or non-orientable, χ = 2 − k)`,
       a: ia,
       b: ib,
     };
   }
-  const homeomorphic = ia.euler === ib.euler;
+  const sameClass = ca.kind === cb.kind && ca.euler === cb.euler;
+  if (!sameClass && ca.kind !== cb.kind) {
+    return {
+      homeomorphic: false,
+      status: "not_homeomorphic",
+      reason: `different orientability class (${describeClass(ca)} vs ${describeClass(cb)}, χ = ${ca.euler} vs ${cb.euler}) ⇒ not homeomorphic`,
+      a: ia,
+      b: ib,
+    };
+  }
+  const homeomorphic = sameClass;
   return {
     homeomorphic,
     status: homeomorphic ? "homeomorphic" : "not_homeomorphic",
     reason: homeomorphic
-      ? `equal Euler characteristic (χ = ${ia.euler}) ⇒ homeomorphic`
-      : `different Euler characteristic (χ = ${ia.euler} vs ${ib.euler}) ⇒ not homeomorphic`,
+      ? ca.kind === "orientable"
+        ? `equal Euler characteristic (χ = ${ca.euler}) ⇒ homeomorphic`
+        : `equal Euler characteristic (χ = ${ca.euler} = 2 − k, crosscap k = ${ca.crosscap}) ⇒ homeomorphic`
+      : `different Euler characteristic (χ = ${ca.euler} vs ${cb.euler}) ⇒ not homeomorphic`,
     a: ia,
     b: ib,
   };
 }
 
 /**
- * Classification theorem of closed surfaces over raw meshes: two CLOSED,
- * CONNECTED, ORIENTABLE 2-manifolds are homeomorphic iff they have equal Euler
- * characteristic (equivalently equal genus). The verdict is derived entirely
- * from COMPUTED invariants — no declared flag. Invalid or unclassifiable
- * meshes yield status invalid_input / cannot_classify with homeomorphic:null.
+ * Classification theorem of closed surfaces over raw meshes. Two closed
+ * connected surfaces are homeomorphic iff they are both orientable of equal
+ * genus (χ = 2 − 2g) or both non-orientable of equal crosscap number
+ * (χ = 2 − k). Equal χ is not enough: the torus and the Klein bottle both
+ * have χ = 0 and are not homeomorphic. The orientable class requires the
+ * submitted winding to be coherent — a flipped face is not repaired. The
+ * verdict is derived entirely from COMPUTED invariants. Invalid or
+ * unclassifiable meshes yield status invalid_input / cannot_classify with
+ * homeomorphic:null.
  */
 export function homeomorphicMeshes(a: RawMesh, b: RawMesh, tol = 1e-4): HomeoVerdict {
   const ia = meshInvariants(a.gridPos, a.indices, tol);

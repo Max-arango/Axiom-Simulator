@@ -10,7 +10,7 @@
 
 import { C } from "../mathlab/complex/complex.ts";
 import type { Rng } from "../mathlab/core/rng.ts";
-import { normalize, probabilities } from "./statevector.ts";
+import { assertStateShape, normalize, probabilities } from "./statevector.ts";
 import { MAX_QUBITS, type StateVector } from "./types.ts";
 
 function assertN(n: number): void {
@@ -30,20 +30,34 @@ export function bitstring(index: number, n: number): string {
   return s;
 }
 
-/** Draw one basis index from a probability distribution by cumulative sum. */
+/**
+ * Draw one basis index from |amp|². The draw is the Born rule of the ray:
+ * `r` is uniform in [0, total), so leftover mass from an unnormalized vector
+ * is NOT dumped on the last basis state. A zero vector has no distribution.
+ * The final scan only breaks a floating-point tie exactly at the top of the
+ * last positive bin.
+ */
 function sampleIndex(probs: number[], rng: Rng): number {
-  const r = rng.next();
+  let total = 0;
+  for (let i = 0; i < probs.length; i++) {
+    const p = probs[i];
+    if (!Number.isFinite(p) || p < 0) throw new Error(`probability ${i} is not a finite non-negative number`);
+    total += p;
+  }
+  if (!(total > 0)) throw new Error("cannot sample a zero state");
+  const r = rng.next() * total;
   let acc = 0;
   for (let i = 0; i < probs.length; i++) {
     acc += probs[i];
     if (r < acc) return i;
   }
-  return probs.length - 1; // rounding fallback: r fell past the last edge
+  for (let i = probs.length - 1; i >= 0; i--) if (probs[i] > 0) return i;
+  throw new Error("cannot sample a zero state");
 }
 
 /** P(qubit == value) = Σ |amp|² over basis states whose `qubit` bit equals value. */
 export function probabilityOfOutcome(state: StateVector, qubit: number, value: 0 | 1, n: number): number {
-  assertN(n);
+  assertStateShape(state, n);
   assertQubit(qubit, n);
   const probs = probabilities(state);
   let p = 0;
@@ -60,10 +74,13 @@ export function probabilityOfOutcome(state: StateVector, qubit: number, value: 0
 export function measureQubit(
   state: StateVector, qubit: number, n: number, rng: Rng,
 ): { outcome: 0 | 1; state: StateVector } {
-  assertN(n);
+  assertStateShape(state, n);
   assertQubit(qubit, n);
   const p0 = probabilityOfOutcome(state, qubit, 0, n);
-  const outcome: 0 | 1 = rng.next() < p0 ? 0 : 1;
+  const p1 = probabilityOfOutcome(state, qubit, 1, n);
+  const total = p0 + p1;
+  if (!(total > 0) || !Number.isFinite(total)) throw new Error("cannot measure a zero or non-finite state");
+  const outcome: 0 | 1 = rng.next() * total < p0 ? 0 : 1;
   const collapsed = state.map((z, i) => (((i >> qubit) & 1) === outcome ? z : C(0)));
   return { outcome, state: normalize(collapsed) };
 }
@@ -75,7 +92,7 @@ export function measureQubit(
 export function measureAll(
   state: StateVector, n: number, rng: Rng,
 ): { index: number; bits: number[]; bitstring: string } {
-  assertN(n);
+  assertStateShape(state, n);
   const index = sampleIndex(probabilities(state), rng);
   const bits: number[] = [];
   for (let q = 0; q < n; q++) bits.push((index >> q) & 1);
@@ -90,7 +107,7 @@ export function measureAll(
 export function sampleShots(
   state: StateVector, n: number, shots: number, rng: Rng,
 ): Record<string, number> {
-  assertN(n);
+  assertStateShape(state, n);
   if (!Number.isInteger(shots) || shots < 0) throw new Error(`shots must be a non-negative integer, got ${shots}`);
   const probs = probabilities(state);
   const counts: Record<string, number> = {};
