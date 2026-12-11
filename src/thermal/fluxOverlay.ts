@@ -79,10 +79,13 @@ export function sampleHeatFlux(
   const samples: FluxSample[] = [];
   for (let i = 1; i < nx - 1; i += stride) {
     const dx = (x[i + 1] - x[i - 1]) / 2;
+    const prev = temperature[i - 1];
+    const row = temperature[i];
+    const next = temperature[i + 1];
     for (let j = 1; j < ny - 1; j += stride) {
       const dy = (y[j + 1] - y[j - 1]) / 2;
-      const gx = (temperature[i + 1][j] - temperature[i - 1][j]) / (2 * dx);
-      const gy = (temperature[i][j + 1] - temperature[i][j - 1]) / (2 * dy);
+      const gx = (next[j] - prev[j]) / (2 * dx);
+      const gy = (row[j + 1] - row[j - 1]) / (2 * dy);
       const vx = sign * conductivity * gx;
       const vy = sign * conductivity * gy;
       samples.push({

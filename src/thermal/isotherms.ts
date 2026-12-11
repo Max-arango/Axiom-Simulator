@@ -52,15 +52,17 @@ function edgePoint(
   level: number,
   v0: number,
   v1: number,
-  p0: ThermalPoint,
-  p1: ThermalPoint,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
 ): ThermalPoint {
-  if (v0 === level) return { x: p0.x, y: p0.y };
-  if (v1 === level) return { x: p1.x, y: p1.y };
+  if (v0 === level) return { x: x0, y: y0 };
+  if (v1 === level) return { x: x1, y: y1 };
   const t = (level - v0) / (v1 - v0);
   return {
-    x: p0.x + t * (p1.x - p0.x),
-    y: p0.y + t * (p1.y - p0.y),
+    x: x0 + t * (x1 - x0),
+    y: y0 + t * (y1 - y0),
   };
 }
 
@@ -97,7 +99,16 @@ export function isothermCanvasPoint(
   width: number,
   height: number,
 ): ThermalPoint {
-  if (![x, y, xMin, xMax, yMin, yMax, width, height].every(Number.isFinite)) {
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(xMin) ||
+    !Number.isFinite(xMax) ||
+    !Number.isFinite(yMin) ||
+    !Number.isFinite(yMax) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height)
+  ) {
     throw new InvalidInputError("isotherm canvas mapping received a non-finite value");
   }
   if (!(xMax > xMin) || !(yMax > yMin) || !(width > 0) || !(height > 0)) {
@@ -154,9 +165,17 @@ function contoursAt(
 
   const inside = (value: number) => value >= level;
 
-  const crossing = (key: string, v0: number, v1: number, p0: ThermalPoint, p1: ThermalPoint): string | null => {
+  const crossing = (
+    key: string,
+    v0: number,
+    v1: number,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): string | null => {
     if (inside(v0) === inside(v1)) return null;
-    if (!points.has(key)) points.set(key, edgePoint(level, v0, v1, p0, p1));
+    if (!points.has(key)) points.set(key, edgePoint(level, v0, v1, x0, y0, x1, y1));
     return key;
   };
 
@@ -171,16 +190,6 @@ function contoursAt(
       const c10 = u[i + 1][j];
       const c11 = u[i + 1][j + 1];
       const c01 = u[i][j + 1];
-      const p00 = { x: x[i], y: y[j] };
-      const p10 = { x: x[i + 1], y: y[j] };
-      const p11 = { x: x[i + 1], y: y[j + 1] };
-      const p01 = { x: x[i], y: y[j + 1] };
-
-      const bottom = crossing(`h:${i}:${j}`, c00, c10, p00, p10);
-      const right = crossing(`v:${i + 1}:${j}`, c10, c11, p10, p11);
-      const top = crossing(`h:${i}:${j + 1}`, c01, c11, p01, p11);
-      const left = crossing(`v:${i}:${j}`, c00, c01, p00, p01);
-
       let code = 0;
       if (inside(c00)) code |= 1;
       if (inside(c10)) code |= 2;
@@ -188,6 +197,15 @@ function contoursAt(
       if (inside(c01)) code |= 8;
 
       if (code === 0 || code === 15) continue;
+
+      const x0 = x[i];
+      const x1 = x[i + 1];
+      const y0 = y[j];
+      const y1 = y[j + 1];
+      const bottom = crossing(`h:${i}:${j}`, c00, c10, x0, y0, x1, y0);
+      const right = crossing(`v:${i + 1}:${j}`, c10, c11, x1, y0, x1, y1);
+      const top = crossing(`h:${i}:${j + 1}`, c01, c11, x0, y1, x1, y1);
+      const left = crossing(`v:${i}:${j}`, c00, c01, x0, y0, x0, y1);
 
       if (code === 5 || code === 10) {
         const center = (c00 + c10 + c11 + c01) / 4;

@@ -121,3 +121,26 @@ describe("Crank–Nicolson heat equation", () => {
     expect(() => heat2dCrankNicolson({ ...base, initial: () => Number.NaN })).toThrow(InvalidInputError);
   });
 });
+
+describe("Crank–Nicolson monotonicity warning", () => {
+  const params = (dt: number) => ({
+    gridX: unit(11),
+    gridY: unit(11),
+    alpha: 1,
+    dt,
+    steps: 5,
+    initial: (x: number, y: number) => (x === 0.5 && y === 0.5 ? 1 : 0),
+    boundary: { left: 0, right: 0, bottom: 0, top: 0 },
+  });
+
+  it("warns when a large step makes the field leave its initial range", () => {
+    const r = heat2dCrankNicolson(params(0.05)); // rx + ry = 10
+    expect(r.stable).toBe(true);
+    expect(r.warnings.some((w) => w.includes("not monotone"))).toBe(true);
+  });
+
+  it("stays silent when the field stays inside its initial range", () => {
+    const r = heat2dCrankNicolson(params(0.0005));
+    expect(r.warnings).toEqual([]);
+  });
+});

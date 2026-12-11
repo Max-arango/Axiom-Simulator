@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   COLORMAP_IDS,
+  COLORMAP_LUT_SIZE,
   colorbarGradient,
   colormapCss,
+  colormapLut,
   colormapRgb,
   formatTemperature,
   isColormapId,
@@ -73,5 +75,18 @@ describe("temperature colormaps", () => {
     expect(formatTemperature(0.5)).toBe("0.50");
     expect(formatTemperature(0.00012)).toBe("1.20e-4");
     expect(formatTemperature(Number.NaN)).toBe("—");
+  });
+
+  it("caches a 256-entry LUT per colormap that matches colormapRgb", () => {
+    for (const id of COLORMAP_IDS) {
+      const lut = colormapLut(id);
+      expect(lut).toBe(colormapLut(id));
+      expect(lut.length).toBe(COLORMAP_LUT_SIZE * 3);
+      for (const k of [0, 1, 64, 127, 128, 200, 254, 255]) {
+        const { r, g, b } = colormapRgb(id, k / (COLORMAP_LUT_SIZE - 1));
+        expect([lut[k * 3], lut[k * 3 + 1], lut[k * 3 + 2]]).toEqual([r, g, b]);
+      }
+    }
+    expect(colormapLut("inferno")).not.toBe(colormapLut("viridis"));
   });
 });

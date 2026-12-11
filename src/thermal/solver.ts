@@ -31,7 +31,6 @@ import {
   assertFtcsStable,
   assessBounds,
   assessEnergy,
-  cellWeight,
   diffusionNumbers,
   fieldRange,
   integrateField,
@@ -81,6 +80,9 @@ export interface ThermalResult {
   stabilityNumber: number;
   rx: number;
   ry: number;
+  /** Range over every stored frame, initial field and boundaries included. */
+  globalMin: number;
+  globalMax: number;
   warnings: string[];
   invariants: ThermalInvariants;
 }
@@ -147,19 +149,35 @@ export function solveThermal(params: ThermalSolveParams): ThermalResult {
   const top = asFunction(boundary.top, "top");
   const allAdiabatic = left === null && right === null && bottom === null && top === null;
 
-  const fixedTemperature = (i: number, j: number): number | null => {
-    if (i === 0 && left) return left(y[j]);
-    if (i === nx - 1 && right) return right(y[j]);
-    if (j === 0 && bottom) return bottom(x[i]);
-    if (j === ny - 1 && top) return top(x[i]);
-    return null;
-  };
+  // Dirichlet values depend on position only, so sample them once, not per step.
+  const fixedGrid: (number | null)[][] = [];
+  let dirichletMin = Infinity;
+  let dirichletMax = -Infinity;
+  for (let i = 0; i < nx; i++) {
+    const column: (number | null)[] = [];
+    for (let j = 0; j < ny; j++) {
+      let fixed: number | null = null;
+      if (i === 0 && left) fixed = left(y[j]);
+      else if (i === nx - 1 && right) fixed = right(y[j]);
+      else if (j === 0 && bottom) fixed = bottom(x[i]);
+      else if (j === ny - 1 && top) fixed = top(x[i]);
+      if (fixed !== null) {
+        if (fixed < dirichletMin) dirichletMin = fixed;
+        if (fixed > dirichletMax) dirichletMax = fixed;
+      }
+      column.push(fixed);
+    }
+    fixedGrid.push(column);
+  }
+  // Half-cell weights (see invariants.ts); the loop below accumulates energy inline.
+  const weightX = Array.from({ length: nx }, (_, i) => (i === 0 || i === nx - 1 ? 0.5 : 1));
+  const weightY = Array.from({ length: ny }, (_, j) => (j === 0 || j === ny - 1 ? 0.5 : 1));
 
   const u0: number[][] = [];
   for (let i = 0; i < nx; i++) {
     const row: number[] = [];
     for (let j = 0; j < ny; j++) {
-      const fixed = fixedTemperature(i, j);
+      const fixed = fixedGrid[i][j];
       const value = fixed === null ? initial(x[i], y[j]) : fixed;
       if (!Number.isFinite(value)) {
         throw new InvalidInputError("initial or boundary produced a non-finite value");
@@ -172,6 +190,8 @@ export function solveThermal(params: ThermalSolveParams): ThermalResult {
   const initialRange = fieldRange(u0);
   let lower = initialRange.min;
   let upper = initialRange.max;
+  let globalMin = initialRange.min;
+  let globalMax = initialRange.max;
   let envelopeReport = assessBounds(lower, upper, lower, upper, boundTolerance(lower, upper, 0, 0));
 
   const t: number[] = new Array(steps + 1);
@@ -189,17 +209,18 @@ export function solveThermal(params: ThermalSolveParams): ThermalResult {
     let sMax = -Infinity;
     let evolving = 0;
     let sourceIntegral = 0;
-    let dirichletMin = Infinity;
-    let dirichletMax = -Infinity;
+    let observedMin = Infinity;
+    let observedMax = -Infinity;
+    let energySum = 0;
 
     for (let i = 0; i < nx; i++) {
       const row: number[] = [];
       for (let j = 0; j < ny; j++) {
-        const fixed = fixedTemperature(i, j);
+        const fixed = fixedGrid[i][j];
         if (fixed !== null) {
           row.push(fixed);
-          if (fixed < dirichletMin) dirichletMin = fixed;
-          if (fixed > dirichletMax) dirichletMax = fixed;
+          if (fixed < observedMin) observedMin = fixed;
+          if (fixed > observedMax) observedMax = fixed;
           continue;
         }
 
@@ -218,11 +239,15 @@ export function solveThermal(params: ThermalSolveParams): ThermalResult {
         if (rate < sMin) sMin = rate;
         if (rate > sMax) sMax = rate;
         evolving += 1;
-        if (allAdiabatic) sourceIntegral += cellWeight(i, j, nx, ny) * rate;
+        const weight = weightX[i] * weightY[j];
+        if (allAdiabatic) sourceIntegral += weight * rate;
         const updated = center + rx * lapX + ry * lapY + dt * rate;
         if (!Number.isFinite(updated)) {
           throw new InvalidInputError(`temperature became non-finite at (${x[i]}, ${y[j]}, step ${n + 1})`);
         }
+        if (updated < observedMin) observedMin = updated;
+        if (updated > observedMax) observedMax = updated;
+        if (allAdiabatic) energySum += weight * updated;
         row.push(updated);
       }
       next.push(row);
@@ -238,9 +263,8 @@ export function solveThermal(params: ThermalSolveParams): ThermalResult {
     const expandedUpper = upper + dt * sMax;
     const nextLower = dirichletMin < expandedLower ? dirichletMin : expandedLower;
     const nextUpper = dirichletMax > expandedUpper ? dirichletMax : expandedUpper;
-    const observed = fieldRange(next);
     const tolerance = boundTolerance(nextLower, nextUpper, sMin, sMax);
-    envelopeReport = assessBounds(observed.min, observed.max, nextLower, nextUpper, tolerance);
+    envelopeReport = assessBounds(observedMin, observedMax, nextLower, nextUpper, tolerance);
     if (!envelopeReport.held) {
       throw new InvalidInputError(
         `discrete maximum principle failed at step ${n + 1}: excess ${envelopeReport.excess} ` +
@@ -249,9 +273,11 @@ export function solveThermal(params: ThermalSolveParams): ThermalResult {
     }
     lower = nextLower;
     upper = nextUpper;
+    if (observedMin < globalMin) globalMin = observedMin;
+    if (observedMax > globalMax) globalMax = observedMax;
 
     if (allAdiabatic) {
-      const energy = integrateField(next, dx, dy);
+      const energy = energySum * dx * dy;
       expectedEnergy += dt * sourceIntegral;
       const energyTolerance = 1e-9 * (1 + Math.abs(expectedEnergy)) * (n + 2);
       const energyReport = assessEnergy(true, energy0, energy, expectedEnergy, energyTolerance);
@@ -281,6 +307,8 @@ export function solveThermal(params: ThermalSolveParams): ThermalResult {
     stabilityNumber: numbers.sum,
     rx,
     ry,
+    globalMin,
+    globalMax,
     warnings: [],
     invariants: {
       finite: true,

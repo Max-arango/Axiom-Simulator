@@ -35,7 +35,7 @@ export function bilinearTemperature(
   const t10 = row1[j0];
   const t01 = row0[j1];
   const t11 = row1[j1];
-  if (![t00, t10, t01, t11].every(Number.isFinite)) {
+  if (!Number.isFinite(t00) || !Number.isFinite(t10) || !Number.isFinite(t01) || !Number.isFinite(t11)) {
     throw new InvalidInputError("bilinear sample received a non-finite temperature");
   }
   return (1 - tx) * (1 - ty) * t00 + tx * (1 - ty) * t10 + (1 - tx) * ty * t01 + tx * ty * t11;

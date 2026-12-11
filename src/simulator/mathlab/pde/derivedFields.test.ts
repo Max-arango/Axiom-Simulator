@@ -393,3 +393,13 @@ describe("computeDerivedFields — analytical contracts", () => {
     });
   });
 });
+
+describe("computeDerivedFields — gradient magnitude overflow", () => {
+  it("stays finite when the squared components would overflow", () => {
+    const grid = makeGrid1D(0, 1, 4);
+    const field = makeField(grid, grid, (x, y) => 1e200 * (x + y));
+    const { gradMag } = computeDerivedFields(field, grid, grid);
+    expect(Number.isFinite(gradMag[1][1])).toBe(true);
+    expect(gradMag[1][1] / 1e200).toBeCloseTo(Math.SQRT2, 10);
+  });
+});

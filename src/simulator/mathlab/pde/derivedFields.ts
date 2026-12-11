@@ -177,9 +177,7 @@ export function computeDerivedFields(
       gradY[i][j] = gy;
 
       // ----- Gradient magnitude -----
-      const gx2 = gx * gx;
-      const gy2 = gy * gy;
-      gradMag[i][j] = Math.sqrt(gx2 + gy2);
+      gradMag[i][j] = Math.hypot(gx, gy);
 
       // ----- Second derivative d2x -----
       let d2x: number;

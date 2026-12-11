@@ -25,5 +25,6 @@ describe("bilinearTemperature", () => {
     expect(() => bilinearTemperature([[0, 1]], 0, 0)).toThrow(InvalidInputError);
     expect(() => bilinearTemperature(field, Number.NaN, 0)).toThrow(InvalidInputError);
     expect(() => bilinearTemperature([[0, Number.NaN], [1, 1]], 0, 0)).toThrow(InvalidInputError);
+    expect(() => bilinearTemperature([[0, 1], [Number.POSITIVE_INFINITY, 1]], 1, 0)).toThrow(InvalidInputError);
   });
 });
