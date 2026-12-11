@@ -6,6 +6,7 @@ import sitemap from "../app/sitemap.ts";
 import { SECTIONS } from "./components/docs/content.ts";
 import { HOME_WORKSPACES } from "./components/HomeView.tsx";
 import { MODE_TO_SEGMENT, SEGMENT_TO_MODE } from "./routes.ts";
+import { SEARCH_INDEX, searchMath } from "./search/mathSearch.ts";
 import { APP_MODES, type AppMode } from "./store.ts";
 
 const workspaceModes = APP_MODES.filter((mode): mode is Exclude<AppMode, "home"> => mode !== "home");
@@ -131,6 +132,19 @@ describe("workspace catalog sync", () => {
     }
     expect(readme).toMatch(/Vitest 3 \(\d+ tests\)/);
     expect(readme).toContain("13 live workspaces");
+  });
+
+  it("every routed workspace is searchable by its catalog name", () => {
+    const workspaceEntries = SEARCH_INDEX.filter((entry) => entry.kind === "workspace");
+    expect(workspaceEntries.map((entry) => entry.route).sort()).toEqual([...workspaceModes].sort());
+
+    for (const ws of workspaceMetadata) {
+      const mode = SEGMENT_TO_MODE[ws.route.slice(1)];
+      expect(mode, ws.route).toBeDefined();
+      const hits = searchMath(ws.name).filter((entry) => entry.kind === "workspace" && entry.route === mode);
+      expect(hits, ws.name).toHaveLength(1);
+      expect(hits[0]?.title).toBe(ws.name);
+    }
   });
 
   it("landing and Open Graph copy take the count from the catalog", () => {

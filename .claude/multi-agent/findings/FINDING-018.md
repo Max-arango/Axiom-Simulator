@@ -41,14 +41,14 @@ Inventory, in `ModeNav` / `APP_MODES` order (home excluded):
 
 `src/simulator/workspaceCatalog.test.ts` fails if `workspaceMetadata`, `HomeView`, `ModeNav`, or the sitemap drift from that list. `e2e/workspace-catalog.spec.ts` checks the landing cards and the home grid, then opens Thermal Lab, Quantum Lab, and Dynamics 3D.
 
-README development commands are `pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm build`, and `pnpm e2e`. The Vitest line is 1838 tests, from the run below (the previous README figure was 1627).
+README development commands are `pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm build`, and `pnpm e2e`. The Vitest line is 1839 tests, from the run below (the previous README figure was 1627). Home search includes a workspace entry for every routed mode, including Dynamics, Docs, and Thermal Lab.
 
 Commands on this change, in order:
 
 | Command | Result |
 | --- | --- |
 | `pnpm exec eslint` on the touched TS/TSX files | exit 0 |
-| `pnpm exec vitest run` | exit 0. 142 files, 1838 passed, 0 failed |
+| `pnpm exec vitest run` | exit 0. 142 files, 1839 passed, 0 failed |
 | `pnpm build` | exit 0. 22/22 pages. Log still contains `Skipping validation of types` (`ignoreBuildErrors` is FINDING-017, not edited here) |
 | `pnpm e2e` | exit 0. 15 passed |
 

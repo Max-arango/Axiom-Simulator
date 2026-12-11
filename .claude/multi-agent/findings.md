@@ -71,8 +71,8 @@ The 13 workspaces, in tab order: Calculator, Fractal Lab, Bloch Sphere, Quantum 
 | Command | Result |
 | --- | --- |
 | `pnpm exec eslint` on the touched TS/TSX files | exit 0 |
-| `pnpm exec vitest run` | exit 0. 142 files, 1838 passed, 0 failed |
+| `pnpm exec vitest run` | exit 0. 142 files, 1839 passed, 0 failed |
 | `pnpm build` | exit 0. 22/22 pages. `Skipping validation of types` remains (FINDING-017) |
 | `pnpm e2e` | exit 0. 15 passed |
 
-README now documents those `pnpm` scripts and the measured Vitest count (1838). Drift is guarded by `src/simulator/workspaceCatalog.test.ts` and `e2e/workspace-catalog.spec.ts`. Lockfile choice and a `typecheck` script remain P1 tooling, outside this close.
+README now documents those `pnpm` scripts and the measured Vitest count (1839). Drift is guarded by `src/simulator/workspaceCatalog.test.ts` and `e2e/workspace-catalog.spec.ts`. The home search index has one workspace entry per routed mode, and that test requires a search for each catalog name to return that workspace. Lockfile choice and a `typecheck` script remain P1 tooling, outside this close.
