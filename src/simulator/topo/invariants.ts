@@ -30,9 +30,13 @@
  * MANIFOLDNESS (FINDING-007)
  *   - edgeManifold: every undirected edge is used by exactly 2 faces
  *     (maxEdgeMultiplicity reports the worst offender).
- *   - vertexLinkManifold: additionally, the link of EVERY vertex is a single
+ *   - vertexLinkManifold: the link of EVERY canonical vertex is a single
  *     cycle — a wedge of two surfaces at a vertex (or a bow-tie) has all edges
- *     ×2 yet fails this, and is NOT a closed manifold.
+ *     ×2 yet fails this, and is NOT a closed manifold. A canonical vertex that
+ *     lies on no surviving face has an empty link, so it fails too: a sphere
+ *     disjoint from a point is not a closed 2-manifold.
+ *   - components = (face-adjacency components) + (isolated canonical vertices).
+ *     Isolated vertices are not dropped when the mesh also has faces.
  *   - closedManifold = edgeManifold && vertexLinkManifold.
  *   - orientable: on a closed mesh every undirected edge {u,v} is traversed
  *     once as u→v and once as v→u across its two faces; a single contradicted
@@ -45,6 +49,8 @@ export interface MeshInvariants {
   F: number;
   euler: number;
   components: number;
+  /** Canonical vertices that lie on no surviving face. Each is its own component. */
+  isolatedVertices: number;
   boundaryEdges: number;
   closedManifold: boolean;
   orientable: boolean;
@@ -68,7 +74,7 @@ export interface MeshInvariants {
 /** An invalid result with all counters zeroed and an explanatory reason. */
 export function invalidMeshInvariants(reason: string): MeshInvariants {
   return {
-    V: 0, E: 0, F: 0, euler: 0, components: 0, boundaryEdges: 0,
+    V: 0, E: 0, F: 0, euler: 0, components: 0, isolatedVertices: 0, boundaryEdges: 0,
     closedManifold: false, orientable: false, genus: null,
     valid: false, invalid_reason: reason, warnings: [],
     weldCollapses: 0, edgeManifold: false, vertexLinkManifold: false, maxEdgeMultiplicity: 0,
@@ -172,7 +178,16 @@ export function meshInvariants(gridPos: Float32Array, indices: Uint32Array, tol 
   const edgeManifold = F > 0 && maxEdgeMultiplicity === 2 && boundaryEdges === 0;
 
   // --- 4. Euler + connected components via union-find over canonical ids.
+  //        Vertices in no surviving face are isolated components. Counting only
+  //        face roots dropped them, so S² ⊔ {pt} looked connected (χ = 3) and
+  //        was fed to the classification theorem.
   const euler = V - E + F;
+  const usedByFace = new Uint8Array(V);
+  for (const [a, b, c] of tris) { usedByFace[a] = 1; usedByFace[b] = 1; usedByFace[c] = 1; }
+  let isolatedVertices = 0;
+  for (let i = 0; i < V; i++) if (!usedByFace[i]) isolatedVertices++;
+  if (isolatedVertices > 0 && F > 0)
+    warnings.push(`${isolatedVertices} isolated ${isolatedVertices === 1 ? "vertex is" : "vertices are"} not incident to any face; each is its own connected component, so the complex is not a pure 2-manifold`);
   const parent = new Int32Array(V);
   for (let i = 0; i < V; i++) parent[i] = i;
   const find = (x: number): number => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
@@ -180,7 +195,7 @@ export function meshInvariants(gridPos: Float32Array, indices: Uint32Array, tol 
   for (const [a, b, c] of tris) { union(a, b); union(b, c); }
   const roots = new Set<number>();
   for (const [a] of tris) roots.add(find(a));
-  const components = F > 0 ? roots.size : V;
+  const components = roots.size + isolatedVertices;
 
   // --- 5. Vertex link (FINDING-007): with an edge-manifold mesh, the link of
   //        every vertex must be a SINGLE cycle; a wedge/bow-tie pinches it.
@@ -193,11 +208,8 @@ export function meshInvariants(gridPos: Float32Array, indices: Uint32Array, tol 
       link[c].push([a, b]);
     }
     vertexLinkManifold = true;
-    for (const [a, b, c] of tris) {
-      for (const v of [a, b, c]) {
-        if (!linkIsSingleCycle(link[v])) { vertexLinkManifold = false; break; }
-      }
-      if (!vertexLinkManifold) break;
+    for (let v = 0; v < V; v++) {
+      if (!linkIsSingleCycle(link[v])) { vertexLinkManifold = false; break; }
     }
   }
   const closedManifold = edgeManifold && vertexLinkManifold;
@@ -215,12 +227,14 @@ export function meshInvariants(gridPos: Float32Array, indices: Uint32Array, tol 
     }
   }
 
-  // --- 7. Genus only defined for a closed, orientable, connected surface.
+  // --- 7. Genus only for a closed, orientable, connected surface, and only
+  //        when χ = 2 − 2g for an integer g ≥ 0. A negative or fractional
+  //        value is not a genus (χ = 4 was previously reported as g = −1).
   let genus: number | null = null;
   if (closedManifold && orientable && components === 1) {
     const g = (2 - euler) / 2;
-    genus = Number.isInteger(g) ? g : null;
+    genus = Number.isInteger(g) && g >= 0 ? g : null;
   }
 
-  return { V, E, F, euler, components, boundaryEdges, closedManifold, orientable, genus, valid: true, warnings, weldCollapses, edgeManifold, vertexLinkManifold, maxEdgeMultiplicity };
+  return { V, E, F, euler, components, isolatedVertices, boundaryEdges, closedManifold, orientable, genus, valid: true, warnings, weldCollapses, edgeManifold, vertexLinkManifold, maxEdgeMultiplicity };
 }

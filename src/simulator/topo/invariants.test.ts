@@ -289,3 +289,83 @@ describe("V/E/F/χ per known resolution (exact integers)", () => {
     expect(r.boundaryEdges).toBe(0);
   });
 });
+
+describe("isolated vertices are their own components, not a closed surface", () => {
+  const tetPos = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const tetIdx = [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2];
+
+  it("a tetrahedron plus one disjoint point has χ=3, 2 components, and is not a closed manifold", () => {
+    const r = meshInvariants(
+      new Float32Array([...tetPos, 5, 0, 0]),
+      new Uint32Array(tetIdx),
+    );
+    expect(r.valid).toBe(true);
+    expect(r.V).toBe(5);
+    expect(r.E).toBe(6);
+    expect(r.F).toBe(4);
+    expect(r.euler).toBe(3); // χ(S² ⊔ {pt}) = 2 + 1
+    expect(r.isolatedVertices).toBe(1);
+    expect(r.components).toBe(2);
+    expect(r.edgeManifold).toBe(true); // every face-edge is still ×2
+    expect(r.vertexLinkManifold).toBe(false); // the point's link is empty
+    expect(r.closedManifold).toBe(false);
+    expect(r.genus).toBeNull();
+    expect(r.warnings.some((w) => /isolated/i.test(w))).toBe(true);
+  });
+
+  it("two isolated vertices do not yield genus −1 or a single component", () => {
+    const r = meshInvariants(
+      new Float32Array([...tetPos, 5, 0, 0, 6, 0, 0]),
+      new Uint32Array(tetIdx),
+    );
+    expect(r.valid).toBe(true);
+    expect(r.V).toBe(6);
+    expect(r.euler).toBe(4);
+    expect(r.isolatedVertices).toBe(2);
+    expect(r.components).toBe(3);
+    expect(r.closedManifold).toBe(false);
+    expect(r.genus).toBeNull();
+  });
+
+  it("coincident extra vertices weld into one isolated component", () => {
+    const r = meshInvariants(
+      new Float32Array([...tetPos, 5, 0, 0, 5 + 1e-7, 0, 0]),
+      new Uint32Array(tetIdx),
+    );
+    expect(r.valid).toBe(true);
+    expect(r.V).toBe(5);
+    expect(r.isolatedVertices).toBe(1);
+    expect(r.components).toBe(2);
+    expect(r.closedManifold).toBe(false);
+  });
+
+  it("a weld-collapsed sliver that introduces a new cell leaves that cell isolated", () => {
+    const r = meshInvariants(
+      new Float32Array([...tetPos, 5, 0, 0, 5 + 1e-6, 0, 0]),
+      new Uint32Array([...tetIdx, 4, 5, 0]),
+    );
+    expect(r.valid).toBe(true);
+    expect(r.weldCollapses).toBe(1);
+    expect(r.F).toBe(4);
+    expect(r.V).toBe(5);
+    expect(r.isolatedVertices).toBe(1);
+    expect(r.components).toBe(2);
+    expect(r.closedManifold).toBe(false);
+    expect(r.euler).toBe(3);
+    expect(r.genus).toBeNull();
+  });
+
+  it("a triangle plus an isolated vertex counts the boundary and both components", () => {
+    const r = meshInvariants(
+      new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0, 0]),
+      new Uint32Array([0, 1, 2]),
+    );
+    expect(r.valid).toBe(true);
+    expect(r.euler).toBe(2); // χ(D² ⊔ {pt}) = 1 + 1
+    expect(r.boundaryEdges).toBe(3);
+    expect(r.isolatedVertices).toBe(1);
+    expect(r.components).toBe(2);
+    expect(r.closedManifold).toBe(false);
+    expect(r.genus).toBeNull();
+  });
+});
