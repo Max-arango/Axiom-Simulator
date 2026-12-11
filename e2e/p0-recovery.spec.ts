@@ -93,9 +93,13 @@ test("thermal workspace controls, reset, preset, and probe readout", async ({ pa
 
   await expect(page.getByText(/Step: 1\//)).toBeVisible();
   await page.getByRole("button", { name: "Play" }).click();
-  await expect(page.getByText(/Step: 2\//)).toBeVisible();
+  // Play keeps scheduling frames, so the label does not remain on step 2.
+  await expect.poll(async () => {
+    const text = await page.getByTestId("thermal-step").innerText();
+    return Number(/Step: (\d+)\//.exec(text)?.[1] ?? 0);
+  }).toBeGreaterThan(1);
   await page.getByRole("button", { name: "Reset time" }).click();
-  await expect(page.getByText(/Step: 1\//)).toBeVisible();
+  await expect(page.getByTestId("thermal-step")).toHaveText(/Step: 1\//);
 
   // Uniform interior is 1; this point is away from the Dirichlet boundary and the side panel.
   const uniform = await probeAt(page, canvas, 0.55, 0.38);
