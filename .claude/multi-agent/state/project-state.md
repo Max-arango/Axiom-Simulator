@@ -66,4 +66,23 @@ worktree_state_2026_12_07:
 task_status_2026_12_07:
   TASK-002: "Cerrado — Production Decision HUMAN_REQUIRED; humano autorizó TASK-003 el 2026-12-07."
   TASK-003: "IN_PROGRESS iter 1 — P0-01 IMPLEMENTED/PARTIAL; P0-02 QA FAILED (rework); P0-03/07 pendientes; P0-04 RESOLVED; P0-05 RESOLVED engine; P0-06 IMPLEMENTED/PARTIAL (QA PASSED_WITH_WARNINGS, cierre pendiente); P0-08/09 pendientes."
+
+integration_2026_12_11:
+  branch: cursor/axiom-p0-integration-039d
+  base: recovery/axiom-p0 @ 0d186fc
+  merged:
+    - origin/fix/thermal-p0 @ c42f30d
+    - origin/fix/topology-p0 @ 5c90717
+  conflict: handoff_builder_thermal_final.yaml retained both lane documents
+  node: v22.24.0
+  pnpm: 10.33.4
+  install: "pnpm install --frozen-lockfile; node_modules is a real directory"
+  unit: "141 files / 1809 tests PASS"
+  tsc: "exit 2, 1262 errors, 0 new classes (931 TS5097, 288 TS2737, 41 TS2345, 2 TS2307)"
+  eslint: "exit 1, 100 errors, 0 warnings, 0 in P0 files"
+  build: "Next.js 16.3.5 Turbopack PASS; standalone copy PASS; ignoreBuildErrors still true"
+  e2e: "pnpm e2e, 3 passed, Chromium + SwiftShader, against node .next/standalone/server.js"
+  decision: .claude/multi-agent/reports/orchestration/DECISION-TASK-003-ITER-2.md
+  deploy: not authorized and not run
+  merge_to_main: "PR opened; human merges"
 corruption_note: "fsck corrompió handoffs TASK-003, planes/reports, findings, reportes de orquestación y parte de state/. Documentación reconstruida el 2026-12-07 por Builder bajo dirección del Orchestrator; fuentes: planes/00-01, tasks/TASK-002.md, handoffs TASK-002, reportes QA TASK-003 en disco y estado comunicado."

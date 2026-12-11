@@ -64,3 +64,16 @@
 [OPERADOR] Creado reports/orchestration/DECISION-TASK-003-ITER-1.md (HUMAN_REQUIRED, reconstruido solo con evidencia existente).
 [OPERADOR] Planes de planes/ (ignorado por .gitignore) 00/01 y planes/reports/*.md copiados a reports/planes/ para versionarlos.
 [OPERADOR] Siguiente: commit y push de recovery/axiom-p0, fix/thermal-p0, fix/topology-p0 (sin tocar main); luego E2E Playwright y merge.
+
+## TASK-003 — 2026-12-11 (ITER-2: integración + E2E)
+[INTEGRACIÓN] Rama `cursor/axiom-p0-integration-039d` desde `recovery/axiom-p0` @ 0d186fc. Merge `origin/fix/thermal-p0` @ c42f30d (ae50cd2) y `origin/fix/topology-p0` @ 5c90717 (d69c437).
+[INTEGRACIÓN] Único conflicto: `handoff_builder_thermal_final.yaml`. Resolución: ambos documentos literales (`thermal_lane` P0-03A y `topology_lane` P0-08). Ningún historial descartado.
+[ENTORNO] node v22.24.0, pnpm 10.33.4, `pnpm install --frozen-lockfile` (907 paquetes). `node_modules` es directorio real, no symlink. Playwright Chromium 159.0.8154.6 instalado con dependencias del sistema.
+[UNIT] `pnpm test` (vitest 3.2.7): 141 files / 1809 tests PASS, 24.66s. 1809 = base histórica 1648 + thermal (+60, el 1708 reportado) + topology (+101, el 1749 reportado).
+[TSC] `tsc --noEmit --incremental false`: exit 2, 1262 errores (931 TS5097, 288 TS2737, 41 TS2345, 2 TS2307). 0 clases nuevas. Desaparece el TS2304 de ThermalWorkspace (baseline 1263). `e2e/` y `playwright.config.ts` excluidos del tsconfig de la app.
+[LINT] `eslint .`: exit 1, 100 errores, 0 warnings. Todos react-hooks preexistentes (refs 86, set-state-in-effect 9, set-state-in-render 4, immutability 1). 0 en archivos P0. Baseline histórico 101.
+[BUILD] `pnpm build`: Next.js 16.3.5 Turbopack PASS (primer compile 9.4s; el árbol final recompiló en 761ms) y copia standalone exit 0. El panic de symlink no se reproduce. El log dice "Skipping validation of types" porque `ignoreBuildErrors` sigue en true. No se usó el workaround webpack.
+[E2E] `pnpm e2e`: 3 passed, 11.8s, servidor `node .next/standalone/server.js`. Flags SwiftShader. WebGL unmasked renderer `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)`, 52538 muestras iluminadas en canvas 1280×757. Probe: uniform 1.0000, hot-center 0.3959 gradiente (-0.1188, 0.5206), borde 0.0014. Picking deform: vértice 684 y un miss en 4 intentos. Finite space: topología inválida → X "no"; homeomorfismo discreto → "✓ Homeomorphism".
+[E2E] Ajustes para que el browser pudiera ejercer los controles (no se saltó ningún test): el panel térmico dejaba de cubrir Play; el probe se dibuja a la derecha del panel; aria-label en Play/Reset time; TopoSurface publica el índice picado y `preserveDrawingBuffer` para readPixels.
+[DECISIÓN] ITER-2 READY_FOR_HUMAN_MERGE. FINDING-017 y FINDING-018 siguen OPEN. Deploy no ejecutado. Merge a main no ejecutado; queda el PR.
+

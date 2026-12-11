@@ -378,7 +378,7 @@ export function ThermalWorkspace() {
             onVisualizationModeChange={setVisualizationMode}
           />
 
-          <div className="absolute bottom-3 left-3 top-[68px] z-20 w-[300px]">
+          <div className="absolute left-3 top-[68px] z-20 w-[300px]">
             <ThermalPanel
               simParams={simParams}
               initialPreset={initialPreset}
@@ -390,7 +390,7 @@ export function ThermalWorkspace() {
           <CanvasControls />
           {/* Probe display */}
           {probePosition && probeData && (
-            <div className="absolute left-4 top-4 z-20 flex flex-col gap-1 text-xs text-stone-100 bg-stone-900/50 rounded-lg p-2 pointer-events-none">
+            <div data-testid="thermal-probe" className="absolute left-[328px] top-4 z-20 flex flex-col gap-1 text-xs text-stone-100 bg-stone-900/50 rounded-lg p-2 pointer-events-none">
               <div>Position: ({probePosition.x.toFixed(2)}, {probePosition.y.toFixed(2)})</div>
               <div>Temperature: {probeData.temperature.toFixed(4)}</div>
               <div>Gradient: ({probeData.gradX.toFixed(4)}, {probeData.gradY.toFixed(4)})</div>
@@ -724,6 +724,7 @@ function ThermalCanvas({
   return (
     <canvas
       ref={canvasRef}
+      data-testid="thermal-canvas"
       className="w-full h-full border border-white/20"
       style={{ width: "100%", height: "100%" }}
       onClick={onCanvasClick}
@@ -792,7 +793,7 @@ function ThermalToolbar({
   const ry = (simParams.alpha * simParams.dt) / (dy * dy);
 
   return (
-    <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap gap-2 items-end">
+    <div className="absolute bottom-3 left-3 right-3 z-30 flex flex-wrap gap-2 items-end">
       <div className="flex flex-col gap-1">
         <label className="text-xs text-graphite">α (diffusivity)</label>
         <input
@@ -836,6 +837,7 @@ function ThermalToolbar({
         <button
           onClick={onPlayPause}
           disabled={!result || simulationError !== null}
+          aria-label={playing ? "Pause" : "Play"}
           className="flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {playing ? "❚❚" : "▶"}
@@ -843,6 +845,7 @@ function ThermalToolbar({
         <button
           onClick={onResetTime}
           disabled={!result}
+          aria-label="Reset time"
           className="flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           ⟲

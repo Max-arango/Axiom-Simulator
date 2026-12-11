@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { perspective, multiply, orbitView, project, type Mat4 } from "../graph/mat4.ts";
 import { buildTopoMesh } from "../../topo/mesh.ts";
 import { useTopo } from "../../topo/topoStore.ts";
@@ -113,6 +113,10 @@ export function selectVertex(candidates: PickCandidate[], cx: number, cy: number
 
 export function TopoSurface() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const pickSeq = useRef(0);
+  // Last deform-mode pick. null = no click yet; -1 = click missed every vertex
+  // (threshold). Surfaced so a real browser can see the pick, not only the mesh.
+  const [lastPick, setLastPick] = useState<{ seq: number; index: number } | null>(null);
   const cam = useRef({ yaw: 0.7, pitch: 0.4, dist: 6 });
   const drag = useRef<{ x: number; y: number; startY: number; deform: boolean } | null>(null);
   const spinAngle = useRef(0);
@@ -150,7 +154,9 @@ export function TopoSurface() {
 
   useEffect(() => {
     const canvas = ref.current!;
-    const gl = canvas.getContext("webgl", { antialias: true });
+    // preserveDrawingBuffer keeps the presented frame readable (toDataURL / readPixels)
+    // after the browser composites it. The image on screen is unchanged.
+    const gl = canvas.getContext("webgl", { antialias: true, preserveDrawingBuffer: true });
     if (!gl) return;
     const solid = makeProgram(gl, FS), line = makeProgram(gl, LINE_FS);
     gl.enable(gl.DEPTH_TEST);
@@ -295,9 +301,16 @@ export function TopoSurface() {
   }
 
   const onDown = (e: React.PointerEvent) => {
-    ref.current!.setPointerCapture(e.pointerId);
+    // Capture keeps the drag alive if the pointer leaves the canvas. A rejected
+    // pointer id must not swallow the pick that this handler also records.
+    try {
+      ref.current?.setPointerCapture(e.pointerId);
+    } catch {
+      /* picking and button-less moves still run */
+    }
     if (mode === "deform") {
       const k = pick(e.clientX, e.clientY);
+      setLastPick({ seq: ++pickSeq.current, index: k });
       if (k >= 0) {
         const st = useTopo.getState();
         st.addBump({ u: meshRef.current.gu[k], v: meshRef.current.gv[k], amp: 0, sigma: 0.5 });
@@ -325,9 +338,25 @@ export function TopoSurface() {
     render();
   };
 
+  const pickLabel = lastPick === null
+    ? "Pick: idle"
+    : lastPick.index < 0
+      ? "Pick: no vertex"
+      : `Pick: vertex ${lastPick.index}`;
+
   return (
-    <canvas ref={ref} className="absolute inset-0 h-full w-full touch-none"
-      style={{ display: "block", cursor: mode === "deform" ? "crosshair" : "grab" }}
-      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} />
+    <>
+      <canvas ref={ref} data-testid="topo-surface" className="absolute inset-0 h-full w-full touch-none"
+        data-last-pick={lastPick === null ? "" : String(lastPick.index)}
+        data-pick-seq={lastPick === null ? "0" : String(lastPick.seq)}
+        style={{ display: "block", cursor: mode === "deform" ? "crosshair" : "grab" }}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} />
+      <div
+        data-testid="topo-pick-readout"
+        className="pointer-events-none absolute bottom-16 right-4 z-10 rounded-md border border-white/10 bg-black/55 px-2 py-1 font-mono text-[11px] text-stone-200"
+      >
+        {pickLabel}
+      </div>
+    </>
   );
 }

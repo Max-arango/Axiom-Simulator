@@ -16,4 +16,5 @@ Pipeline con `tsc --noEmit` explícito; E2E con navegador cuando el entorno lo p
 ## Historial
 - 2026-12-06: abierto (P0-E del contexto; confirmado por baseline).
 - 2026-12-07: OPEN — depende de P0-07/P0-08/P0-09 y de decisiones sobre configs globales (restringidas).
+- 2026-12-11 (ITER-2): E2E ya existe (`pnpm e2e`, 3/3) y el build Turbopack pasa, pero `ignoreBuildErrors` sigue activo. `tsc --noEmit` exit 2 con 1262 errores (931 TS5097, 288 TS2737, 41 TS2345, 2 TS2307) y `eslint .` exit 1 con 100 errores, todos preexistentes, 0 nuevos. No se retira la excepción. Sigue OPEN.
 - Nota de recuperación: archivo recreado el 2026-12-07 tras pérdida fsck; cifras marcadas REPORTED/HISTORICAL, no logs recuperados.

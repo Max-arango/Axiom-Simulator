@@ -1,38 +1,30 @@
 # TASK-003: Ejecución P0 — recuperación Thermal y Topology
 
-run_status: HUMAN_REQUIRED
-status: IN_REVIEW
-iteration: 1
-pipeline: Implementación y QA por fases COMPLETADAS → Production Decision HUMAN_REQUIRED
+run_status: READY_FOR_HUMAN_MERGE
+status: READY_FOR_REVIEW
+iteration: 2
+pipeline: Integración + unit + build Turbopack + E2E Playwright PASS → merge humano pendiente; deploy NO autorizado
 
 ## Summary
-Implementación estática y QA por fases completadas. Builds webpack y standalones verificados. P0 no se marca COMPLETED porque faltan E2E/browser, integración/merge y decisión sobre la deuda estática preexistente. No hay deploy ni merge.
+`cursor/axiom-p0-integration-039d` integra `recovery/axiom-p0` (`0d186fc`), `fix/thermal-p0` (`c42f30d`) y `fix/topology-p0` (`5c90717`). El único conflicto (`handoff_builder_thermal_final.yaml`) conserva los dos handoffs. Suites, build de producción (Turbopack, node_modules real) y E2E en Chromium con SwiftShader están verdes. `tsc` (1262) y `eslint` (100) siguen en rojo por deuda previa; `ignoreBuildErrors` no se tocó. FINDING-017 y FINDING-018 siguen OPEN. No hay deploy ni merge a `main`.
 
 ## Active task
 - Task Object: `.claude/multi-agent/tasks/TASK-003.md`
-- Production Decision: `.claude/multi-agent/reports/orchestration/DECISION-TASK-003-ITER-1.md`
-- Iteration report: `.claude/multi-agent/reports/orchestration/ITER-001.md`
-- Thermal worktree: `../Axiom-Simulator-thermal`, branch `fix/thermal-p0`, base `94965f6`.
-- Topology worktree: `../Axiom-Simulator-topology`, branch `fix/topology-p0`, base `94965f6`.
+- Production Decision: `.claude/multi-agent/reports/orchestration/DECISION-TASK-003-ITER-2.md`
+- Previous decision: `.claude/multi-agent/reports/orchestration/DECISION-TASK-003-ITER-1.md` (HUMAN_REQUIRED, sustituida por la evidencia de esta iteración)
+- Integration branch: `cursor/axiom-p0-integration-039d`
+- PR target: `main` (`94965f6`). El humano mergea. Deploy no autorizado.
 
-## Completed static work
-- P0-01 Thermal: callback/probe implementado y QA PASSED_WITH_WARNINGS; FINDING-001 FIXED pendiente browser.
-- P0-02 Thermal: derivedFields puro; QA PASSED_WITH_WARNINGS; FINDING-002 RESOLVED.
-- P0-03 Thermal: wiring completo; QA ITER-2 PASSED; FINDING-003/004/005/006 FIXED; FINDING-022 RESOLVED.
-- P0-04 Topology: FiniteSpace validado; QA PASSED; FINDING-008/009/010 RESOLVED.
-- P0-05 Topology: invariantes/clasificación/caché/tolerancia; QA PASSED; FINDING-007/011/012 RESOLVED y FINDING-013 FIXED_ENGINE.
-- P0-06 Topology: UI Geometric/Abstract; QA ITER-2 PASSED_WITH_WARNINGS; FINDING-016 FIXED.
-- P0-08 Topology: índices/picking; QA retry PASSED_WITH_WARNINGS; FINDING-014/015 FIXED.
-- P0-09 gate: suites 1708 Thermal y 1749 Topology verdes; TypeScript/lint sin errores nuevos; ambos builds webpack y standalones verificados.
+## Evidence (2026-12-11, este árbol)
+- `pnpm test`: 141 files / 1809 tests PASS (24.66s). Equivale a base 1648 + thermal (+60) + topology (+101).
+- `tsc --noEmit --incremental false`: exit 2, 1262 errores (931 TS5097, 288 TS2737, 41 TS2345, 2 TS2307). 0 clases nuevas. El TS2304 de ThermalWorkspace ya no está (baseline 1263).
+- `eslint .`: exit 1, 100 errores, 0 warnings, 0 en archivos P0 (baseline 101).
+- `pnpm build`: Next.js 16.3.5 (Turbopack) PASS. El fallo anterior era el symlink de `node_modules` en los worktrees; con install real no se reproduce. Webpack no hizo falta. `ignoreBuildErrors` sigue activo ("Skipping validation of types").
+- `pnpm e2e`: 3 passed (11.8s) contra `node .next/standalone/server.js`. SwiftShader: `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))`. Probe térmico con valores finitos (1.0000 / 0.3959 / 0.0014). Picking: vértice 684 y un miss.
 
-## Blockers
-- P0-07/P0-08 browser y WebGL real: Playwright ausente. E2E no ejecutado.
-- Integración/merge: requiere autorización y reconciliación de `handoff_builder_thermal_final.yaml` entre ramas.
-- Deuda TypeScript/lint preexistente; `ignoreBuildErrors` sigue activo y el gate estático no es verde.
+## Still open
+- FINDING-017 (HIGH): el gate estático absoluto no es verde.
+- FINDING-018 (P1): README/catálogo desincronizados. Fuera de este P0.
 
 ## Required next decision
-1) Autorizar instalación de Playwright/browser y ejecutar E2E en ambos worktrees, después revisar merge; o
-2) conservar diffs en ramas sin mergear y aceptar cierre estático parcial sin aprobación de producción.
-
-Actualización 2026-12-10: el humano (Maximiliano) autorizó respaldo, corrección de docs, push de las ramas a origin, E2E con Playwright y merge a `main`. Deploy NO está autorizado.
-Decisión de producción (reconstruida): `.claude/multi-agent/reports/orchestration/DECISION-TASK-003-ITER-1.md` — sigue HUMAN_REQUIRED hasta tener resultados E2E.
+Merge humano del PR a `main`, o rechazo. No desplegar.
