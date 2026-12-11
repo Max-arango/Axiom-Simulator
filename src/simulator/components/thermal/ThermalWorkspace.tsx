@@ -18,25 +18,56 @@ export function computeGridIndex(
   if (!Number.isFinite(gridSize) || gridSize < 1) return -1;
   // Invalid coordinate: return explicit invalid index
   if (!Number.isFinite(coord)) return -1;
-  // Map canvas coordinate (0..1) to grid index, clamped to valid range
+  if (gridSize === 1) return 0;
+  // Node k lies at k/(gridSize-1), the same placement as indexToCanvasPoint
+  // and the axis. Nearest node, with an exact midpoint given to the higher
+  // index so it matches nodeSpan. round (not floor) is required: (k/(n-1))*(n-1)
+  // can land a ulp under k, and floor then selects k-1.
   const rel = Math.max(0, Math.min(1, coord));
-  return Math.floor(rel * (gridSize - 1));
+  const idx = Math.round(rel * (gridSize - 1));
+  return Math.max(0, Math.min(gridSize - 1, idx));
 }
 
 /**
- * Canonical index → normalized canvas position [0,1] for vertex/node positions.
- * Used for axis labels, vector endpoints, and probe position reporting.
- * This is the mathematical inverse of the bin-mapping used by computeGridIndex:
- *   computeGridIndex(indexToCanvasPoint(k, n), n) ≈ k  (for interior indices),
- * but indexToCanvasPoint uses exact division (not floor), so edge indices can
- * produce values slightly outside [0,1] when rounded back via computeGridIndex.
- * gridSize === 1 always maps to 0.0 (single node at center).
- *
- * NOTES:
- * - Returns value in [0,1] for valid index ∈ [0, gridSize-1].
- * - NOT the same as the "center of bin" semantics used internally by computeGridIndex.
- * - canvas coordinate 0 = left/top, canvas coordinate 1 = right/bottom; Y increases
- *   downward (screen convention, so a larger Y value sits lower on the canvas).
+ * Pixel interval of the nearest-node cell for `index` on a canvas of `size` pixels.
+ * Node k is at k/(count-1). Endpoint cells are half a spacing wide; interior cells
+ * run from midpoint to midpoint. The shared edge belongs to the higher index.
+ */
+export function nodeSpan(
+  index: number,
+  count: number,
+  size: number
+): { start: number; end: number } {
+  if (!Number.isFinite(count) || count < 1 || !Number.isFinite(index) || !Number.isFinite(size)) {
+    return { start: NaN, end: NaN };
+  }
+  if (count === 1) return { start: 0, end: size };
+  const edge = (k: number) => {
+    if (k <= 0) return 0;
+    if (k >= count) return size;
+    return ((k - 0.5) / (count - 1)) * size;
+  };
+  return { start: edge(index), end: edge(index + 1) };
+}
+
+/**
+ * Fraction across the canvas content box. Null when the canvas has no area or
+ * the pointer coordinate is not finite — callers must not invent a probe.
+ * offsetPx is CSS pixels from the padding edge (offsetX/offsetY); clientSize is
+ * clientWidth/clientHeight. The bitmap is stretched to that content box, so the
+ * fraction does not depend on devicePixelRatio or the backing-store size.
+ */
+export function normalizedCanvasCoord(offsetPx: number, clientSize: number): number | null {
+  if (!Number.isFinite(offsetPx) || !Number.isFinite(clientSize) || !(clientSize > 0)) return null;
+  return offsetPx / clientSize;
+}
+
+/**
+ * Normalized canvas position of grid node `index`.
+ * Node k sits at k/(gridSize-1): 0 at the left/top edge, 1 at the right/bottom
+ * edge. Y increases downward (screen convention; a larger physical Y is lower
+ * on the canvas, and the axis labels follow that). computeGridIndex is the
+ * nearest-node inverse. gridSize === 1 maps to 0.
  */
 export function indexToCanvasPoint(index: number, gridSize: number): number {
   if (!Number.isFinite(gridSize) || gridSize < 1) return NaN;
@@ -276,35 +307,23 @@ export function ThermalWorkspace() {
     if (!result || !derivedFields) return;
 
     const canvas = e.currentTarget;
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
+    // Content-box fraction of the bitmap. A zero-area canvas, or a non-finite
+    // pointer, does not probe (an invalid index must not clamp onto node 0).
+    const gridX = normalizedCanvasCoord(e.nativeEvent.offsetX, canvas.clientWidth);
+    const gridY = normalizedCanvasCoord(e.nativeEvent.offsetY, canvas.clientHeight);
+    if (gridX === null || gridY === null) return;
 
-    const canvasX = (e.clientX - rect.left) * scaleX;
-    const canvasY = (e.clientY - rect.top) * scaleY;
-
-    // Convert canvas coordinates to grid coordinates (0 to 1 range)
-    const gridX = canvasX / canvas.width;
-    const gridY = canvasY / canvas.height;
-
-    // Convert grid coordinates to array indices using computeGridIndex (inverse mapping)
-    const nx = result.x.length;
-    const ny = result.y.length;
-    const xIndex = computeGridIndex(gridX, nx);
-    const yIndex = computeGridIndex(gridY, ny);
-
-    // Clamp indices to valid range
-    const clampedXIndex = Math.max(0, Math.min(nx - 1, xIndex));
-    const clampedYIndex = Math.max(0, Math.min(ny - 1, yIndex));
+    const xIndex = computeGridIndex(gridX, result.x.length);
+    const yIndex = computeGridIndex(gridY, result.y.length);
+    if (xIndex < 0 || yIndex < 0) return;
 
     // Guard: the current time slice must exist before probing
     const temperatureSlice = result.u[clampedTimeIndex];
     if (!temperatureSlice) return;
 
-    // Store the probed grid coordinates; the probeData memo derives all displayed
-    // values (temperature, gradient, heat flux) from them. Screen Y increases
-    // downward; the mapping above keeps click ↔ grid indices consistent.
-    setProbePosition({ x: result.x[clampedXIndex], y: result.y[clampedYIndex] });
+    // Store the probed node. Screen Y increases downward, same as the paint
+    // in nodeSpan, so the readout is the cell under the cursor.
+    setProbePosition({ x: result.x[xIndex], y: result.y[yIndex] });
   };
 
   // Handler for parameter updates that accepts both direct values and updater functions
@@ -522,34 +541,32 @@ function ThermalCanvas({
     // Clear canvas
     ctx.clearRect(0, 0, width, height);
 
-    // Draw each cell as a rectangle
-    const cellWidth = width / nx;
-    const cellHeight = height / ny;
+    // Each node owns the pixels closer to it than to its neighbors (nodeSpan).
+    // The same cells are what computeGridIndex selects on click.
     for (let i = 0; i < nx; i++) {
+      const xSpan = nodeSpan(i, nx, width);
       for (let j = 0; j < ny; j++) {
+        const ySpan = nodeSpan(j, ny, height);
         ctx.fillStyle = getColor(tempSlice[i][j]);
-        ctx.fillRect(
-          i * cellWidth,
-          j * cellHeight,
-          cellWidth,
-          cellHeight
-        );
+        ctx.fillRect(xSpan.start, ySpan.start, xSpan.end - xSpan.start, ySpan.end - ySpan.start);
       }
     }
 
-    // Optional: draw grid lines
+    // Grid lines on the cell edges, so the lines outline the probed cells.
     ctx.strokeStyle = "rgba(255,255,255,0.1)";
     ctx.lineWidth = 0.5;
     for (let i = 0; i <= nx; i++) {
+      const xPos = i === 0 ? 0 : i === nx ? width : nodeSpan(i, nx, width).start;
       ctx.beginPath();
-      ctx.moveTo(i * cellWidth, 0);
-      ctx.lineTo(i * cellWidth, height);
+      ctx.moveTo(xPos, 0);
+      ctx.lineTo(xPos, height);
       ctx.stroke();
     }
     for (let j = 0; j <= ny; j++) {
+      const yPos = j === 0 ? 0 : j === ny ? height : nodeSpan(j, ny, height).start;
       ctx.beginPath();
-      ctx.moveTo(0, j * cellHeight);
-      ctx.lineTo(width, j * cellHeight);
+      ctx.moveTo(0, yPos);
+      ctx.lineTo(width, yPos);
       ctx.stroke();
     }
 
