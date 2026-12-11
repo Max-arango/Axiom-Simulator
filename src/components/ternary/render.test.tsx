@@ -59,7 +59,7 @@ describe("Ternary lab renders and integrates the engine", () => {
 
   it("TernaryLab mounts with the three tabs", () => {
     const html = renderToString(<TernaryLab />);
-    expect(html).toContain("Ternary Beta");
+    expect(html).toContain("Ternary Lab");
     expect(html).toContain("Converter");
     expect(html).toContain("Gates");
     expect(html).toContain("Arithmetic");
