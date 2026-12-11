@@ -7,7 +7,7 @@ import { nullspace, columnSpace, conditionNumber } from "../../mathlab/linear/su
 import { type Complex } from "../../mathlab/complex/complex.ts";
 import { type Vec } from "../../mathlab/linear/vector.ts";
 import { ABS_TOL } from "../../mathlab/core/constants.ts";
-import { type InspectionResult, type Capability, type Relation, prop, section } from "../types.ts";
+import { type InspectionResult, type Capability, type Relation, type Property, type Section, prop, section } from "../types.ts";
 
 const approxEq = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
@@ -26,7 +26,7 @@ export function inspectMatrix(data: number[][]): InspectionResult {
   const { rows, cols } = A;
   const square = rows === cols;
   const caps: Capability[] = [];
-  const sections = [];
+  const sections: Section[] = [];
 
   const shapeProps = [
     prop("Dimensions", `${rows} × ${cols}`, "exact"),
@@ -108,7 +108,7 @@ export function inspectMatrix(data: number[][]): InspectionResult {
     if (square) {
       const e = eigen(A);
       e.warnings.forEach((w) => warnings.push(w));
-      const eigProps = [];
+      const eigProps: Property[] = [];
       const realNote = isSymmetric ? "real (symmetric matrix)" : undefined;
       let i = 0, k = 1;
       while (i < e.values.length) {
@@ -146,7 +146,7 @@ export function inspectMatrix(data: number[][]): InspectionResult {
     }
 
     // Decompositions — availability + key structural facts.
-    const decompProps = [];
+    const decompProps: Property[] = [];
     if (square) {
       const dec = M.lu(A);
       decompProps.push(dec

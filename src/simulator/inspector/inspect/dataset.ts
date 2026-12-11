@@ -10,7 +10,7 @@
 import { makeDataset, type Dataset } from "../../mathlab/statistics/dataset.ts";
 import { summary, correlation } from "../../mathlab/statistics/descriptive.ts";
 import { InvalidInputError } from "../../mathlab/core/errors.ts";
-import { type InspectionResult, type Capability, type Property, prop, section } from "../types.ts";
+import { type InspectionResult, type Capability, type Property, type Section, prop, section } from "../types.ts";
 
 export interface DatasetObject {
   columns: string[];
@@ -39,7 +39,7 @@ export function inspectDataset(source: "samples" | "xy" | "matrix", data: number
 
   const warnings: string[] = [];
   const caps: Capability[] = ["graph", "compare"];
-  const sections = [];
+  const sections: Section[] = [];
 
   // ── Schema ────────────────────────────────────────────────────────────────────
   const schemaProps: Property[] = [

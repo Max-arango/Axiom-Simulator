@@ -21,7 +21,7 @@ import { InvalidInputError } from "../../mathlab/core/errors.ts";
 import { print } from "../../mathlab/core/print.ts";
 import { evaluate, type Env } from "../../mathlab/core/eval.ts";
 import { type Complex } from "../../mathlab/complex/complex.ts";
-import { type InspectionResult, type Capability, type Property, prop, section } from "../types.ts";
+import { type InspectionResult, type Capability, type Property, type Section, prop, section } from "../types.ts";
 import type { Vec } from "../../mathlab/linear/vector.ts";
 
 // Stability section is skipped past this state dimension — see dynamicalSystem.ts.
@@ -56,7 +56,7 @@ export function inspectODE(
   const n = vars.length;
   const warnings: string[] = [];
   const caps: Capability[] = ["odeSolve", "trajectory"];
-  const sections = [];
+  const sections: Section[] = [];
 
   // ── Equation ──────────────────────────────────────────────────────────────────────
   const eqProps: Property[] = [

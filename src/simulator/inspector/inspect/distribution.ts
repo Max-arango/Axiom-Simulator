@@ -15,7 +15,7 @@
 // the preview's effective n to avoid stalls on accidentally large `n`.
 import { makeDistribution } from "../../mathlab/probability/distribution.ts";
 import { makeRng } from "../../mathlab/core/rng.ts";
-import { type InspectionResult, type Capability, type Property, prop, section } from "../types.ts";
+import { type InspectionResult, type Capability, type Property, type Section, prop, section } from "../types.ts";
 
 const SAMPLE_PREVIEW = 64;
 const BINOMIAL_PREVIEW_CAP = 1_000_000;
@@ -35,7 +35,7 @@ export function inspectDistribution(name: string, params: Record<string, number>
 
   const warnings: string[] = [];
   const caps: Capability[] = ["graph"];
-  const sections = [];
+  const sections: Section[] = [];
 
   // ── Identity / Parameters ───────────────────────────────────────────────────
   const paramProps: Property[] = [

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   GATE_ARITY,
   MAX_CIRCUIT_EDGES,
@@ -33,6 +33,40 @@ import { TritCell } from "../trit-cell";
 const GATE_NAMES = Object.keys(GATE_ARITY) as GateName[];
 const NONE = "__none__"; // Radix Select can't hold value="" — sentinel to clear a wire.
 const STORE_PREFIX = "axiom.circuit."; // localStorage key namespace for saved circuits.
+const EMPTY_SAVED: string[] = [];
+const savedListeners = new Set<() => void>();
+let savedCache: { key: string; names: string[] } | null = null;
+
+function readSavedNames(): string[] {
+  if (typeof window === "undefined") return EMPTY_SAVED;
+  const names: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k?.startsWith(STORE_PREFIX)) names.push(k.slice(STORE_PREFIX.length));
+  }
+  names.sort();
+  const key = names.join("\0");
+  if (savedCache && savedCache.key === key) return savedCache.names;
+  savedCache = { key, names };
+  return savedCache.names;
+}
+
+function subscribeSaved(onChange: () => void) {
+  savedListeners.add(onChange);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key.startsWith(STORE_PREFIX)) onChange();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    savedListeners.delete(onChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function notifySaved() {
+  savedCache = null;
+  for (const listener of savedListeners) listener();
+}
 
 /** Required input ports: input=0, output=1, gate=its arity. */
 function portsOf(n: CircuitNode): number {
@@ -123,20 +157,8 @@ export function CircuitEditor({ system }: { system: System }) {
   const [highlight, setHighlight] = useState<string | null>(null);
   // Save/Load (localStorage only; DB deferred).
   const [saveName, setSaveName] = useState("my-circuit");
-  const [saved, setSaved] = useState<string[]>([]);
+  const saved = useSyncExternalStore(subscribeSaved, readSavedNames, () => EMPTY_SAVED);
   const [loadName, setLoadName] = useState<string>("");
-
-  const refreshSaved = () => {
-    if (typeof window === "undefined") return;
-    const names: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k?.startsWith(STORE_PREFIX)) names.push(k.slice(STORE_PREFIX.length));
-    }
-    names.sort();
-    setSaved(names);
-  };
-  useEffect(refreshSaved, []);
 
   const v = validate(circuit);
   const atNodeCap = circuit.nodes.length >= MAX_CIRCUIT_NODES;
@@ -236,7 +258,7 @@ export function CircuitEditor({ system }: { system: System }) {
     if (!name) return;
     try {
       localStorage.setItem(STORE_PREFIX + name, JSON.stringify(circuit));
-      refreshSaved();
+      notifySaved();
     } catch {
       /* quota / disabled storage — nothing to do but skip */
     }

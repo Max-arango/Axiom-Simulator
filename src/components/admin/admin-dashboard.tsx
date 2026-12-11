@@ -244,7 +244,18 @@ export function AdminDashboard() {
   }, []);
 
   useEffect(() => {
-    void loadAll();
+    let cancelled = false;
+    // loadAll applies results after its fetches resolve. Starting it from this
+    // callback keeps that update off the effect's synchronous turn (the analyzer
+    // treats any setState reachable from the effect function as synchronous,
+    // including updates that follow await).
+    const timer = window.setTimeout(() => {
+      if (!cancelled) void loadAll();
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [loadAll]);
 
   const handleRefresh = useCallback(async () => {

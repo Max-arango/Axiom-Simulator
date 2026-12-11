@@ -20,6 +20,7 @@ export function Plot2D({ scene, onTrace }: { scene: Scene; onTrace: (t: { x: num
   const [view, setView] = useState<View>({ cx: 0, cy: 0, scale: 60 });
   // drag target: pan, or one of the analysis handles.
   const drag = useRef<{ mode: "pan" | "a" | "b"; x: number; y: number } | null>(null);
+  const [panning, setPanning] = useState(false);
 
   const tool = useGraph((s) => s.tool);
   const a = useGraph((s) => s.a);
@@ -210,6 +211,7 @@ export function Plot2D({ scene, onTrace }: { scene: Scene; onTrace: (t: { x: num
       mode = "a";
     }
     drag.current = { mode, x: e.clientX, y: e.clientY };
+    setPanning(mode === "pan");
     ref.current!.setPointerCapture(e.pointerId);
   };
 
@@ -233,6 +235,7 @@ export function Plot2D({ scene, onTrace }: { scene: Scene; onTrace: (t: { x: num
 
   const onUp = (e: React.PointerEvent) => {
     drag.current = null;
+    setPanning(false);
     if (ref.current!.hasPointerCapture(e.pointerId)) ref.current!.releasePointerCapture(e.pointerId);
   };
 
@@ -240,7 +243,7 @@ export function Plot2D({ scene, onTrace }: { scene: Scene; onTrace: (t: { x: num
     <canvas
       ref={ref}
       className="h-full w-full touch-none"
-      style={{ display: "block", cursor: drag.current?.mode === "pan" ? "grabbing" : "crosshair" }}
+      style={{ display: "block", cursor: panning ? "grabbing" : "crosshair" }}
       onWheel={onWheel}
       onPointerDown={onDown}
       onPointerMove={onMove}
