@@ -52,17 +52,31 @@ export function purity(rho: Density2): number {
 }
 
 /**
+ * Largest Bloch-radius excess still treated as floating-point roundoff.
+ * A physical qubit state has r ≤ 1. An excess in (0, BLOCH_RADIUS_EXCESS]
+ * is projected onto the unit sphere. A larger excess is not a qubit state.
+ */
+export const BLOCH_RADIUS_EXCESS = 1e-9;
+
+/**
  * Entanglement entropy (this qubit vs the rest) in bits.
  * Eigenvalues of a qubit state are (1±r)/2 with Bloch radius r ≤ 1.
  * Roundoff can push r slightly past 1, which makes one eigenvalue exceed 1
- * and the entropy negative. That excess is projected back onto the Bloch ball.
- * 0·log0 is taken to be 0.
+ * and the entropy negative. Only an excess r − 1 ≤ BLOCH_RADIUS_EXCESS is
+ * projected back onto the Bloch ball. A grossly non-physical radius throws
+ * instead of being reported as a pure state (entropy 0). 0·log 0 = 0.
  */
 export function vonNeumannEntropy(rho: Density2): number {
   const [x, y, z] = blochVector(rho);
   const r2 = x * x + y * y + z * z;
   if (!Number.isFinite(r2)) throw new Error("bloch radius is not finite");
-  const r = Math.min(1, Math.sqrt(r2));
+  const rRaw = Math.sqrt(r2);
+  if (rRaw > 1 + BLOCH_RADIUS_EXCESS) {
+    throw new Error(
+      `bloch radius ${rRaw} exceeds 1 + ${BLOCH_RADIUS_EXCESS}; the density is not a physical qubit state`,
+    );
+  }
+  const r = rRaw > 1 ? 1 : rRaw;
   const term = (lambda: number): number => (lambda <= 0 ? 0 : -lambda * Math.log2(lambda));
   return term((1 + r) / 2) + term((1 - r) / 2);
 }

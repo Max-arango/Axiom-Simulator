@@ -24,15 +24,21 @@ cannot see) or for `MathError` at a boundary that has not yet been translated.
 | `domainError` | The input is not in the domain (shape, range, or a predicate the caller stated). | No |
 | `numericalError` | The computation produced a non-finite number or illegal approximation metadata. | No |
 
-`hasValue` is true only for `exact` and `approx`. A top-level number that is
-NaN or ±Infinity is not a value, even on a hand-built object whose `kind` says
-`exact`. `notConverged` stays false when a partial value is present.
+`hasValue` is true only for `exact` and `approx` whose value tree passes the
+same finite walk. A NaN or ±Infinity anywhere in that tree is not a value,
+even on a hand-built object whose `kind` says `exact`. `notConverged` stays
+false when a partial value is present.
 
 ## Finite values
 
-`exact` and `approx` walk the payload (numbers, arrays, and plain objects,
-depth-limited, cycle-safe). The first NaN becomes `numericalError` with reason
-`"<path> is NaN"`. The first ±Infinity becomes `"<path> is not finite (±Infinity)"`.
+`exact`, `approx`, `notConverged`, and `hasValue` walk the payload (numbers,
+arrays, and plain objects) with one cycle-safe scan, `FINITE_SCAN_DEPTH` = 32.
+The first NaN becomes `numericalError` with reason `"<path> is NaN"`. The
+first ±Infinity becomes `"<path> is not finite (±Infinity)"`. Objects and
+arrays are opened only while their depth is strictly less than 32, so a number
+at depth 32 is still inspected. An object or array at depth 32 is not opened:
+the reason is `"<path> exceeds finite-scan depth 32; finiteness is not certified"`,
+and `hasValue` is false. The unseen tail is never treated as finite.
 Strings, booleans, and null are not numbers and are left alone.
 
 `requireFinite(x, what)` is the scalar form of the same rule.

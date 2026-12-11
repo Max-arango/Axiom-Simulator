@@ -118,6 +118,12 @@ describe("topology inspector", () => {
     expect(genusProp.value).toBe("1");
     expect(genusProp.confidence).toBe("inferred"); // genus inferred, not exact
   });
+
+  it("shows simplicial Betti numbers of the torus", () => {
+    const r = inspect({ kind: "topology", surfaceId: "torus" });
+    expect(propVal(r, "Simplicial homology", "β₀, β₁, β₂ over ℤ₂")).toBe("1, 2, 1");
+    expect(propVal(r, "Simplicial homology", "β₀, β₁, β₂ over ℚ")).toBe("1, 2, 1");
+  });
 });
 
 describe("dynamical-system inspector", () => {

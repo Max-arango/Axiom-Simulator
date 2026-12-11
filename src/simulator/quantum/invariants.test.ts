@@ -169,14 +169,25 @@ describe("reduced state and Bloch ball", () => {
     }
   });
 
-  it("does not report a negative entropy when roundoff pushes the Bloch radius past 1", () => {
-    const rho: Density2 = [
-      [C(0.5), C(0.5000001)],
-      [C(0.5000001), C(0.5)],
-    ];
+  it("projects a roundoff Bloch radius in (1, 1+1e-9] onto the pure state", () => {
+    const off = 0.5 + 2.5e-10; // r = 1 + 5e-10, inside the documented excess
+    const rho: Density2 = [[C(0.5), C(off)], [C(off), C(0.5)]];
+    const [x, y, z] = densityBloch(rho);
+    const r = Math.hypot(x, y, z);
+    expect(r).toBeGreaterThan(1);
+    expect(r).toBeLessThanOrEqual(1 + 1e-9);
     const entropy = vonNeumannEntropy(rho);
     expect(entropy).toBeGreaterThanOrEqual(0);
-    expect(entropy).toBeCloseTo(0, 4);
+    expect(entropy).toBeCloseTo(0, 6);
+  });
+
+  it("rejects a grossly non-physical Bloch radius instead of reporting entropy 0", () => {
+    const rho: Density2 = [[C(0.5), C(0.6)], [C(0.6), C(0.5)]];
+    const [x, y, z] = densityBloch(rho);
+    expect(Math.hypot(x, y, z)).toBeGreaterThan(1 + 1e-9);
+    expect(() => vonNeumannEntropy(rho)).toThrow(/not a physical qubit state/);
+    const nanRho: Density2 = [[C(Number.NaN), C(0)], [C(0), C(0)]];
+    expect(() => vonNeumannEntropy(nanRho)).toThrow(/not finite/);
   });
 });
 

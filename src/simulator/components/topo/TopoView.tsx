@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { TopoSurface } from "./TopoSurface.tsx";
 import { FiniteSpacePanel } from "./FiniteSpacePanel";
 import { WorkspaceShell } from "../workspace/WorkspaceShell.tsx";
 import { useTopo } from "../../topo/topoStore.ts";
 import { SURFACES, SURFACE_BY_ID } from "../../topo/surfaces.ts";
 import { homeomorphicSurfaces, type HomeoStatus } from "../../topo/topology.ts";
+import { formatBetti, surfaceHomology, type SurfaceHomology } from "../../topo/homology.ts";
 import type { MeshInvariants } from "../../topo/invariants.ts";
 
 // FINDING-013-UI: the verdict has FOUR states. homeomorphic:null (cannot_classify /
@@ -49,6 +50,8 @@ export function TopoView() {
   const verdict = homeomorphicSurfaces(s.sourceId, s.targetId, s.res);
   const a = verdict.a;
   const b = verdict.b;
+  const homologyA = useMemo(() => surfaceHomology(s.sourceId), [s.sourceId]);
+  const homologyB = useMemo(() => surfaceHomology(s.targetId), [s.targetId]);
 
   // The morph is OFFERED only when the classification theorem actually applies
   // AND the parametric animation machinery can express it.
@@ -142,12 +145,14 @@ export function TopoView() {
               </Section>
 
               <Section title="Invariants (computed from mesh)">
-                <InvariantsTable a={a} b={b} />
+                <InvariantsTable a={a} b={b} homologyA={homologyA} homologyB={homologyB} />
                 <p className="mt-1.5 text-[10px] text-stone-600">
                   Closed connected surfaces are classified by orientability together with χ:
                   orientable ones by genus g with χ = 2 − 2g, non-orientable ones by the crosscap
                   number k with χ = 2 − k. A boundary, a pinched vertex, a non-manifold edge, an
                   isolated vertex, or a contradictory winding blocks the verdict.
+                  Betti numbers are simplicial homology of the resolution-8 triangulation
+                  (ℤ₂ and ℚ agree on these orientable surfaces). χ = β₀ − β₁ + β₂.
                 </p>
               </Section>
 
@@ -213,8 +218,22 @@ export function TopoView() {
   );
 }
 
+function bettiCell(h: SurfaceHomology | null): string {
+  if (!h) return "—";
+  const z2 = formatBetti(h.z2);
+  const q = formatBetti(h.q);
+  return z2 === q ? z2 : `ℤ₂ ${z2} · ℚ ${q}`;
+}
+
 /** Source AND destination invariants side by side, straight from verdict.a/b. */
-function InvariantsTable({ a, b }: { a: MeshInvariants; b: MeshInvariants }) {
+function InvariantsTable({
+  a, b, homologyA, homologyB,
+}: {
+  a: MeshInvariants;
+  b: MeshInvariants;
+  homologyA: SurfaceHomology | null;
+  homologyB: SurfaceHomology | null;
+}) {
   const row = (label: string, cell: (m: MeshInvariants) => React.ReactNode, key: string) => (
     <tr key={key}>
       <td className="text-stone-400">{label}</td>
@@ -239,6 +258,11 @@ function InvariantsTable({ a, b }: { a: MeshInvariants; b: MeshInvariants }) {
           {row("E (edges)", (m) => m.E, "E")}
           {row("F (faces)", (m) => m.F, "F")}
           {row("Euler χ = V − E + F", (m) => m.euler, "euler")}
+          <tr key="betti">
+            <td className="text-stone-400">Betti β₀, β₁, β₂</td>
+            <td className="text-right text-vermilion-200">{bettiCell(homologyA)}</td>
+            <td className="text-right text-vermilion-200">{bettiCell(homologyB)}</td>
+          </tr>
           {row("genus g = (2 − χ)/2", (m) => m.genus ?? "—", "genus")}
           {row("crosscap k = 2 − χ", (m) => m.crosscapNumber ?? "—", "crosscap")}
           {row("boundary cycles", (m) => m.boundaryComponents ?? "—", "boundary")}

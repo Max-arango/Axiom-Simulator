@@ -10,6 +10,12 @@
  *   - embedded, when the only intersections of faces are shared edges and
  *     shared vertices of the complex.
  *
+ * Non-adjacent faces that lie in one plane are tested by a triangle-triangle
+ * intersection in that plane (edge crossings, positive-length edge overlaps,
+ * and a vertex of one triangle inside the other). A crossing whose endpoints
+ * all lie outside the other triangle is still an intersection. Contact only
+ * at a shared vertex of the complex is not.
+ *
  * Theorems used by the tests, not assumed by the checker:
  *   - every closed orientable surface admits some embedding in R³;
  *   - no closed non-orientable surface embeds in R³;
@@ -138,6 +144,90 @@ function onSegment2(a: [number, number], b: [number, number], p: [number, number
     && p[1] >= Math.min(a[1], b[1]) - eps && p[1] <= Math.max(a[1], b[1]) + eps;
 }
 
+type SegContact =
+  | { kind: "none" }
+  | { kind: "cross" }
+  | { kind: "overlap" }
+  | { kind: "point"; at: [number, number] };
+
+/**
+ * Intersection of two closed segments in the plane.
+ * "overlap" is a positive-length collinear intersection. "point" is a single
+ * shared point (an endpoint on the other segment). "cross" is a proper
+ * crossing of the relative interiors.
+ */
+function segmentContact2(
+  a: [number, number], b: [number, number],
+  c: [number, number], d: [number, number],
+  eps: number,
+): SegContact {
+  const o1 = orient2(a, b, c);
+  const o2 = orient2(a, b, d);
+  const o3 = orient2(c, d, a);
+  const o4 = orient2(c, d, b);
+  const scale = Math.max(
+    Math.hypot(b[0] - a[0], b[1] - a[1]),
+    Math.hypot(d[0] - c[0], d[1] - c[1]),
+    1,
+  );
+  const tol = eps * scale;
+  const z = (v: number) => Math.abs(v) <= tol;
+  if (z(o1) && z(o2) && z(o3) && z(o4)) {
+    const useX = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]);
+    const coord = (p: [number, number]) => (useX ? p[0] : p[1]);
+    let a0 = coord(a);
+    let a1 = coord(b);
+    let c0 = coord(c);
+    let c1 = coord(d);
+    if (a0 > a1) { const swap = a0; a0 = a1; a1 = swap; }
+    if (c0 > c1) { const swap = c0; c0 = c1; c1 = swap; }
+    const lo = Math.max(a0, c0);
+    const hi = Math.min(a1, c1);
+    if (hi < lo - eps) return { kind: "none" };
+    if (hi - lo > eps) return { kind: "overlap" };
+    if (onSegment2(a, b, c, eps)) return { kind: "point", at: c };
+    if (onSegment2(a, b, d, eps)) return { kind: "point", at: d };
+    if (onSegment2(c, d, a, eps)) return { kind: "point", at: a };
+    if (onSegment2(c, d, b, eps)) return { kind: "point", at: b };
+    return { kind: "none" };
+  }
+  if (!z(o1) && !z(o2) && o1 * o2 < 0 && !z(o3) && !z(o4) && o3 * o4 < 0) return { kind: "cross" };
+  if (z(o1) && onSegment2(a, b, c, eps)) return { kind: "point", at: c };
+  if (z(o2) && onSegment2(a, b, d, eps)) return { kind: "point", at: d };
+  if (z(o3) && onSegment2(c, d, a, eps)) return { kind: "point", at: a };
+  if (z(o4) && onSegment2(c, d, b, eps)) return { kind: "point", at: b };
+  return { kind: "none" };
+}
+
+function bary2(
+  p: [number, number], a: [number, number], b: [number, number], c: [number, number],
+): [number, number, number] | null {
+  const v0x = b[0] - a[0], v0y = b[1] - a[1];
+  const v1x = c[0] - a[0], v1y = c[1] - a[1];
+  const v2x = p[0] - a[0], v2y = p[1] - a[1];
+  const d00 = v0x * v0x + v0y * v0y;
+  const d01 = v0x * v1x + v0y * v1y;
+  const d11 = v1x * v1x + v1y * v1y;
+  const d20 = v2x * v0x + v2y * v0y;
+  const d21 = v2x * v1x + v2y * v1y;
+  const denom = d00 * d11 - d01 * d01;
+  const scale = Math.max(d00, d11, 1);
+  if (Math.abs(denom) <= 1e-18 * scale * scale) return null;
+  const v = (d11 * d20 - d01 * d21) / denom;
+  const w = (d00 * d21 - d01 * d20) / denom;
+  return [1 - v - w, v, w];
+}
+
+function pointInTriangle2(
+  p: [number, number],
+  tri: [[number, number], [number, number], [number, number]],
+  slack: number,
+): boolean {
+  const bc = bary2(p, tri[0], tri[1], tri[2]);
+  if (!bc) return false;
+  return bc[0] >= -slack && bc[1] >= -slack && bc[2] >= -slack;
+}
+
 type SegHit = "none" | "touch" | "cross" | "overlap";
 
 function segmentClass2(
@@ -187,6 +277,47 @@ function boxesDisjoint(
       if (p[axis] > b1) b1 = p[axis];
     }
     if (a1 < b0 - pad || b1 < a0 - pad) return true;
+  }
+  return false;
+}
+
+type Poly2 = [[number, number], [number, number], [number, number]];
+
+/**
+ * Coplanar non-adjacent triangles. The projection onto the coordinate plane
+ * of largest normal component is injective on their common plane, so a 2D
+ * intersection is a 3D intersection. A positive-area overlap, a boundary
+ * overlap that is not a shared edge, or a vertex of one triangle in the
+ * other is improper. Meeting only at a shared vertex is not.
+ */
+function coplanarFacesImproper(
+  A: [V3, V3, V3],
+  B: [V3, V3, V3],
+  normal: V3,
+  sharedPts: V3[],
+  eps: number,
+): boolean {
+  const axis = projectAxis(normal);
+  const PA: Poly2 = [project(A[0], axis), project(A[1], axis), project(A[2], axis)];
+  const PB: Poly2 = [project(B[0], axis), project(B[1], axis), project(B[2], axis)];
+  const shared2 = sharedPts.map((p) => project(p, axis));
+  const isShared2 = (p: [number, number]) => shared2.some((s) => Math.hypot(p[0] - s[0], p[1] - s[1]) <= eps);
+  const edges = (poly: Poly2): [[number, number], [number, number]][] => [
+    [poly[0], poly[1]], [poly[1], poly[2]], [poly[2], poly[0]],
+  ];
+  for (const [a, b] of edges(PA)) {
+    for (const [c, d] of edges(PB)) {
+      const hit = segmentContact2(a, b, c, d, eps);
+      if (hit.kind === "none") continue;
+      if (hit.kind === "cross" || hit.kind === "overlap") return true;
+      if (!isShared2(hit.at)) return true;
+    }
+  }
+  for (const p of PA) {
+    if (!isShared2(p) && pointInTriangle2(p, PB, 1e-8)) return true;
+  }
+  for (const p of PB) {
+    if (!isShared2(p) && pointInTriangle2(p, PA, 1e-8)) return true;
   }
   return false;
 }
@@ -248,6 +379,17 @@ function classifyPair(
 
   // 0 or 1 shared vertices: a hit that is not exactly that vertex is a self-intersection.
   const sharedPts = shared.map((id) => at(pos, id));
+  let heightB = 0;
+  for (const p of B) {
+    const height = Math.abs(dot(nA, sub(p, A[0])));
+    if (height > heightB) heightB = height;
+  }
+  // All three vertices of B in the plane of A: test the intersection in that plane.
+  // Möller–Trumbore reports no hit for a coplanar edge whose endpoints lie outside
+  // the other triangle, which misses a crossing and a collinear boundary overlap.
+  if (heightB <= eps * (areaA || 1)) {
+    return coplanarFacesImproper(A, B, nA, sharedPts, eps) ? "immersed" : "ok";
+  }
   const isSharedPoint = (p: V3) => sharedPts.some((s) => samePoint(p, s, eps));
   const edgesOf = (ids: [number, number, number]): [number, number][] => [[ids[0], ids[1]], [ids[1], ids[2]], [ids[2], ids[0]]];
   for (const [u, v] of edgesOf(idsA)) {
