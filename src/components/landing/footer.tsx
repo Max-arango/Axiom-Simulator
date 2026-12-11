@@ -1,11 +1,12 @@
-import { Github, ArrowUpRight, BookOpen, Linkedin, Instagram, Mail } from "lucide-react";
+import { Github, ArrowUpRight, BookOpen, Linkedin, Instagram, Mail, ScrollText } from "lucide-react";
 import { Logo } from "@/components/landing/logo";
 import { SITE } from "@/lib/site";
 
 const PROJECT_LINKS = [
   { label: "GitHub", href: SITE.github, external: true, icon: Github },
   { label: "Simulator", href: SITE.simulatorPath, external: false, icon: ArrowUpRight },
-  { label: "Docs", href: SITE.github, external: true, icon: BookOpen },
+  { label: "Docs", href: "/simulator/docs", external: false, icon: BookOpen },
+  { label: "Changelog", href: "/changelog", external: false, icon: ScrollText },
 ] as const;
 
 const AUTHOR_LINKS = [
@@ -16,11 +17,12 @@ const AUTHOR_LINKS = [
 ] as const;
 
 const PAGE_LINKS = [
-  { label: "Workspaces", href: "#workspaces" },
-  { label: "Fractal Lab", href: "#fractals" },
-  { label: "Dynamics", href: "#dynamics" },
-  { label: "Inspector", href: "#inspector" },
-  { label: "Notebook", href: "#notebook" },
+  { label: "Workspaces", href: "/#workspaces" },
+  { label: "Thermal Lab", href: "/#thermal" },
+  { label: "Fractal Lab", href: "/#fractals" },
+  { label: "Dynamics", href: "/#dynamics" },
+  { label: "Inspector", href: "/#inspector" },
+  { label: "Notebook", href: "/#notebook" },
 ] as const;
 
 const LEGAL_LINKS = [
@@ -56,6 +58,7 @@ export function Footer() {
                     {...(link.external
                       ? { target: "_blank", rel: "noopener noreferrer" }
                       : {})}
+                    data-testid={link.label === "Changelog" ? "footer-changelog" : undefined}
                     className="focusable inline-flex items-center gap-2 rounded-sm text-sm font-medium text-ink/80 transition-colors hover:text-vermilion"
                   >
                     <link.icon className="size-3.5 text-graphite" aria-hidden="true" />
