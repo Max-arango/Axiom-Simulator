@@ -39,3 +39,49 @@ export type { PlaybackClock, PlaybackController, PlaybackStep } from "@/thermal/
 
 export { adiabaticBox, dirichletBox, solveThermal } from "@/thermal/solver.ts";
 export type { BoundarySpec, ThermalBoundary, ThermalInvariants, ThermalResult, ThermalSolveParams } from "@/thermal/solver.ts";
+
+export {
+  COLORMAP_IDS,
+  colorbarGradient,
+  colormapCss,
+  colormapRgb,
+  colormapStops,
+  formatTemperature,
+  isColormapId,
+  relativeLuminance,
+  temperatureUnit,
+} from "@/thermal/colormaps.ts";
+export type { ColormapId, Rgb } from "@/thermal/colormaps.ts";
+
+export { bilinearTemperature } from "@/thermal/sampleField.ts";
+
+export { fluxArrowScale, fluxStride, sampleHeatFlux } from "@/thermal/fluxOverlay.ts";
+export type { FluxSample, FluxSampleOptions } from "@/thermal/fluxOverlay.ts";
+
+export {
+  HOT_CENTER_INITIAL,
+  HOT_EDGE_INITIAL,
+  THERMAL_EXAMPLES,
+  UNIFORM_INITIAL,
+  dipoleTemperatureRate,
+  plateTemperatureRate,
+  presetAlpha,
+  presetById,
+  presetDt,
+  presetHeatParams,
+  presetInitial,
+  thermalSourceRate,
+} from "@/thermal/presets.ts";
+export type {
+  ThermalBoundaryMode,
+  ThermalExample,
+  ThermalInitialId,
+  ThermalSolverId,
+  ThermalSourceId,
+} from "@/thermal/presets.ts";
+
+export { chartExtent, energyDrift, seriesPolyline, sliceTelemetry, thermalSeries } from "@/thermal/telemetry.ts";
+export type { SeriesPoint, SliceTelemetry } from "@/thermal/telemetry.ts";
+
+export { thermalFrameCsv, thermalFrameJson, thermalFrameSnapshot } from "@/thermal/frameExport.ts";
+export type { ThermalFrame } from "@/thermal/frameExport.ts";
