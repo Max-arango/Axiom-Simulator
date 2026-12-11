@@ -15,5 +15,24 @@ export const MAX_GRID = 2048;           // per-axis cap on PDE discretisation po
                                         // the whole space-time grid; the pde subsystem uses this to reject grids that
                                         // would exhaust memory up front (ResourceLimitError) instead of thrashing.
 
-/** |a − b| within absolute tolerance. */
-export const nearlyEqual = (a: number, b: number, tol = ABS_TOL): boolean => Math.abs(a - b) <= tol;
+/**
+ * Absolute comparison. Non-finite values are never equal, and a non-finite or
+ * negative tolerance never matches. Mixed absolute+relative comparisons use
+ * `withinTolerance`.
+ */
+export function nearlyEqual(a: number, b: number, tol = ABS_TOL): boolean {
+  return Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(tol) && tol >= 0 && Math.abs(a - b) <= tol;
+}
+
+/**
+ * Mixed tolerance from the Mathematical Core contract:
+ * |a − b| ≤ absTol + relTol · max(|a|, |b|).
+ * Non-finite inputs are outside the domain and compare unequal, including
+ * Infinity with itself. +0 and −0 compare equal.
+ */
+export function withinTolerance(a: number, b: number, absTol = ABS_TOL, relTol = REL_TOL): boolean {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(absTol) || !Number.isFinite(relTol)) return false;
+  if (absTol < 0 || relTol < 0) return false;
+  const scale = Math.max(Math.abs(a), Math.abs(b));
+  return Math.abs(a - b) <= absTol + relTol * scale;
+}

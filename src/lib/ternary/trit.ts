@@ -35,6 +35,11 @@ export const isBalancedTrit = (t: number): t is BalancedTrit =>
 export const isUnbalancedTrit = (t: number): t is UnbalancedTrit =>
   t === 0 || t === 1 || t === 2;
 
+/** Runtime check for a system tag. A payload string is not trusted to be a System. */
+export function isSystem(value: unknown): value is System {
+  return value === "balanced" || value === "unbalanced";
+}
+
 /** The ordered list of legal digits for a system: [-1,0,1] or [0,1,2]. */
 export const tritValues = (system: System): Trit[] =>
   system === "balanced" ? [-1, 0, 1] : [0, 1, 2];

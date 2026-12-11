@@ -123,10 +123,25 @@ export const unbalancedGates: Record<GateName, (a: Trit, b: Trit) => Trit> = {
   COMPARE, // ordering is system-independent; returns a balanced trit
 };
 
-export const gatesFor = (
-  system: System,
-): Record<GateName, (a: Trit, b: Trit) => Trit> =>
-  system === "balanced" ? balancedGates : unbalancedGates;
+/** True when `name` is one of the gates this engine can evaluate. */
+export function isGateName(name: string): name is GateName {
+  return Object.prototype.hasOwnProperty.call(GATE_ARITY, name);
+}
+
+/**
+ * Gate table for a system. Any other tag throws — it must not silently fall
+ * through to the unbalanced table.
+ */
+export function gatesFor(system: string): Record<GateName, (a: Trit, b: Trit) => Trit> {
+  switch (system) {
+    case "balanced":
+      return balancedGates;
+    case "unbalanced":
+      return unbalancedGates;
+    default:
+      throw new Error(`unknown ternary system: ${system}`);
+  }
+}
 
 /** Enumerate a gate's full truth table: 3 rows (unary) or 9 rows (binary). */
 export function truthTableFor(
