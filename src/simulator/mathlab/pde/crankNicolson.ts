@@ -26,6 +26,7 @@
 // trapezoidal one. The difference is the time truncation, O(Δt) versus O(Δt²).
 
 import { ConvergenceError, InvalidInputError, ResourceLimitError } from "../core/errors.ts";
+import { assessBounds, fieldRange } from "../../../thermal/invariants.ts";
 import { buildGrid, MAX_CELLS } from "./grid.ts";
 import type { Heat2DParams, Heat2DResult } from "./heat2d.ts";
 
@@ -235,6 +236,25 @@ export function heat2dCrankNicolson(p: Heat2DParams): Heat2DResult {
   if (rSum > 0.5) {
     warnings.push(
       `FTCS is unstable for rx+ry=${rSum.toExponential(3)} > 0.5; Crank–Nicolson stays stable for every rx, ry > 0`,
+    );
+  }
+  // Unconditionally stable is not monotone: for large rx + ry the trapezoidal
+  // average can over/undershoot the initial and boundary range (boundaries are
+  // time-constant, so that range is the discrete maximum-principle envelope).
+  const envelope = fieldRange(u[0]);
+  let observedMin = envelope.min;
+  let observedMax = envelope.max;
+  for (let n = 1; n < u.length; n++) {
+    const range = fieldRange(u[n]);
+    if (range.min < observedMin) observedMin = range.min;
+    if (range.max > observedMax) observedMax = range.max;
+  }
+  const tolerance = 1e-8 * (1 + Math.abs(envelope.min) + Math.abs(envelope.max));
+  const bounds = assessBounds(observedMin, observedMax, envelope.min, envelope.max, tolerance);
+  if (!bounds.held) {
+    warnings.push(
+      `Crank–Nicolson is stable but not monotone here: temperature leaves [${envelope.min}, ${envelope.max}] ` +
+        `by ${bounds.excess.toExponential(3)}; reduce dt for a physical range`,
     );
   }
 

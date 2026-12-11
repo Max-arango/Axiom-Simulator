@@ -323,3 +323,40 @@ describe("solveThermal adiabatic energy and sources", () => {
 function fieldEnergy(u: number[][], x: number[], y: number[]): number {
   return integrateField(u, x[1] - x[0], y[1] - y[0]);
 }
+
+describe("solveThermal range and sampling", () => {
+  it("reports the range over every frame, boundaries included", () => {
+    const result = solveThermal({
+      gridX: unitSquare,
+      gridY: unitSquare,
+      alpha: 1,
+      dt: 0.0005,
+      steps: 20,
+      initial: (x, y) => 2 * sinMode(x, y),
+      boundary: dirichletBox(-1),
+    });
+    const flat = result.u.flat(2);
+    expect(result.globalMin).toBe(Math.min(...flat));
+    expect(result.globalMax).toBe(Math.max(...flat));
+    expect(result.globalMin).toBe(-1);
+  });
+
+  it("samples a Dirichlet function once per boundary node, not once per step", () => {
+    let calls = 0;
+    const grid: Grid1D = { xMin: 0, xMax: 1, nx: 5 };
+    solveThermal({
+      gridX: grid,
+      gridY: grid,
+      alpha: 1,
+      dt: 0.001,
+      steps: 30,
+      initial: () => 0,
+      boundary: dirichletBox(() => {
+        calls += 1;
+        return 1;
+      }),
+    });
+    // 16 boundary nodes sampled once while building the fixed mask.
+    expect(calls).toBe(16);
+  });
+});

@@ -18,8 +18,16 @@ export function buildGrid({ xMin, xMax, nx }: Grid1D): number[] {
   if (!Number.isInteger(nx) || nx < 3) throw new InvalidInputError(`grid nx must be an integer ≥ 3 (got ${nx})`);
   if (nx > MAX_GRID) throw new ResourceLimitError(`grid nx=${nx} exceeds MAX_GRID=${MAX_GRID}`);
   const dx = (xMax - xMin) / (nx - 1);
+  if (!Number.isFinite(dx) || !(dx > 0)) {
+    throw new InvalidInputError(`grid span [${xMin}, ${xMax}] is not representable with nx=${nx}`);
+  }
   const x = new Array<number>(nx);
   for (let i = 0; i < nx; i++) x[i] = xMin + i * dx;
   x[nx - 1] = xMax; // snap endpoint (avoid float drift)
+  for (let i = 1; i < nx; i++) {
+    if (!(x[i] > x[i - 1])) {
+      throw new InvalidInputError(`grid nodes are not strictly increasing (span too small for nx=${nx})`);
+    }
+  }
   return x;
 }
