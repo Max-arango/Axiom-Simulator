@@ -2,7 +2,9 @@
 
 Independent review of the December P0 lanes. Base is `main` at `dfa261332427b4d0c5cafdd7a033551d7ea59610`. This agent did not merge to `main`, force-push, or deploy.
 
-Product commit the commands below were executed on: `7f693f03bfce8dfa87da351216f80b8e274b94e4`.
+Product tree the first command log was executed on: `7f693f03bfce8dfa87da351216f80b8e274b94e4`.
+
+The same six commands were run again on `594412260e8909dc372738f5f7ce885d0a555efe`, which adds only this report, `findings.md`, and a history line on `FINDING-017.md`. Counts matched. The confirmation tails are in the Commands section. Recording that re-run does not change executable files.
 
 That commit is three clean merges onto `dfa2613`:
 
@@ -82,6 +84,19 @@ The diff of the three lanes contains no `@ts-ignore`, `@ts-expect-error`, `eslin
 Recorded baseline on `dfa2613`, from `project-quality.md` (that lane's run, not re-executed here): Vitest **141 files, 1809 passed, 0 failed**. E2E **3 passed** (`e2e/p0-recovery.spec.ts` only). `tsc` 1262. `eslint` 100.
 
 This run, on `7f693f0`. The midpoint unit test was edited in place, so it is not an added test. The diff adds 20 unit tests and 11 Playwright tests. 1809 + 20 = 1829. 3 + 11 = 14.
+
+### Confirmation on `5944122`
+
+Re-executed after the documentation commit, one command after another. Counts are unchanged from the log below.
+
+| Command | Confirmation |
+| --- | --- |
+| `pnpm exec vitest run` | exit 0. 141 files, 1829 passed, 0 failed. Duration 13.20s. Start 04:22:35. |
+| `pnpm exec eslint` on the 11 touched files | exit 0, no findings |
+| `pnpm exec eslint . -f json` | exit 1. 100 errors, 0 warnings. `react-hooks/refs` 86, `set-state-in-effect` 9, `set-state-in-render` 4, `immutability` 1 |
+| `pnpm exec tsc --noEmit --incremental false --pretty false` | exit 2. 1262 errors: TS5097 931, TS2737 288, TS2345 41, TS2307 2 |
+| `pnpm build` | exit 0. Compiled successfully in 671ms. Log contains `Skipping validation of types`. |
+| `pnpm e2e` | exit 0. 14 passed (25.4s). Same 14 specs, all pass. |
 
 ### `pnpm exec vitest run`
 

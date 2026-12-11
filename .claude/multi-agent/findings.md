@@ -46,7 +46,7 @@ P0-09 stays **PARTIAL**. FINDING-017 stays **OPEN**. The P0 program is not close
 
 No P0 defect was reproduced in the integrated tree. No product code was changed by this QA pass. The sub-ulp Voronoi tie noted in the QA report is not a user-visible miss and was not filed as a finding.
 
-Commands executed on `7f693f0` (see the report for the full tails):
+Commands executed on `7f693f0`, then again on `5944122` (docs only on top of that tree). Counts matched. See the report for both tails:
 
 | Command | Result |
 | --- | --- |
