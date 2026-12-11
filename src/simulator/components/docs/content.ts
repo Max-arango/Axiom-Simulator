@@ -23,12 +23,12 @@ export const SECTIONS: Section[] = [
     title: { en: "Overview", es: "Visión general" },
     blocks: [
       p(
-        "MATH·LAB is a single mathematical engine with four workspaces sharing one parser, AST, complex numbers and numeric core: a Desmos-style 2D/3D graphing calculator, a GPU fractal laboratory, and a Bloch-sphere qubit simulator.",
-        "MATH·LAB es un único motor matemático con cuatro espacios que comparten un solo parser, AST, números complejos y núcleo numérico: una calculadora gráfica 2D/3D tipo Desmos, un laboratorio de fractales en GPU y un simulador de qubit en la esfera de Bloch.",
+        "AXIOM is a single mathematical engine. Thirteen workspaces share one parser, AST, complex numbers and numeric core: Calculator, Fractal Lab, Bloch Sphere, Quantum Lab, 4D, Topology, Dynamics, Dynamics 3D, Game of Life, Inspector, Notebook, Docs, and Thermal Lab.",
+        "AXIOM es un único motor matemático. Trece espacios comparten un solo parser, AST, números complejos y núcleo numérico: Calculator, Fractal Lab, Bloch Sphere, Quantum Lab, 4D, Topology, Dynamics, Dynamics 3D, Game of Life, Inspector, Notebook, Docs y Thermal Lab.",
       ),
       p(
-        "Switch workspace from the top tabs: Calculator, Fractal Lab, Bloch Sphere, Docs.",
-        "Cambia de espacio con las pestañas superiores: Calculator, Fractal Lab, Bloch Sphere, Docs.",
+        "Switch workspace from the top tabs. Each tab is one of those thirteen workspaces.",
+        "Cambia de espacio con las pestañas superiores. Cada pestaña es uno de esos trece espacios.",
       ),
       h("Expression engine", "Motor de expresiones"),
       p(

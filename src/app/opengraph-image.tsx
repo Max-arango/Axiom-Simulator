@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { workspaceMetadata } from "@/data/workspaces";
 
 export const alt = "AXIOM — Open-source mathematical exploration";
 export const size = { width: 1200, height: 630 };
@@ -10,11 +11,7 @@ const INK = "#f0eee5";
 const GRAPHITE = "#a5a294";
 const LINE = "rgba(240,238,229,0.08)";
 
-const WORKSPACES = [
-  "Calculator", "Fractal Lab", "Bloch Sphere", "Quantum Lab",
-  "4D Geometry", "Topology", "Dynamics", "Game of Life",
-  "Inspector", "Notebook",
-];
+const WORKSPACES = workspaceMetadata.map((ws) => ws.name);
 
 export default function OpenGraphImage() {
   return new ImageResponse(
@@ -133,13 +130,13 @@ export default function OpenGraphImage() {
               letterSpacing: "0.01em",
             }}
           >
-            Open-source · 10 live workspaces · one shared math engine
+            {`Open-source · ${workspaceMetadata.length} live workspaces · one shared math engine`}
           </div>
         </div>
 
         {/* Workspace chips + sinusoidal decoration */}
         <div style={{ display: "flex", flexDirection: "column", gap: 14, position: "relative" }}>
-          {/* Chips — two rows of 5 */}
+          {/* Chips — one per routed workspace */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             {WORKSPACES.map((ws) => (
               <div

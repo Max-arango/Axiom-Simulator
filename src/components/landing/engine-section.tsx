@@ -158,7 +158,7 @@ export function EngineSection() {
                 One mathematical <em className="text-vermilion">engine.</em>
               </>
             }
-            description="These are not nine isolated tools. Every workspace — from the calculator to the fractal renderer to the ODE solver — runs on a single shared mathematical core. One engine. No duplicates. No eval."
+            description={`These are not ${workspaceMetadata.length} isolated tools. Every workspace — from the calculator to the fractal renderer to the heat solver — runs on a single shared mathematical core. One engine. No duplicates. No eval.`}
           />
         </Reveal>
 

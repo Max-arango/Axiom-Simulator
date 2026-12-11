@@ -1,6 +1,6 @@
 # Findings ledger
 
-The historical records are the files `findings/FINDING-001.md` through `findings/FINDING-022.md`. This ledger does not replace those files. New QA notes are appended here. The only edit to an existing finding file in the 2026-12-11 integration is a history line on `FINDING-017.md`.
+The historical records are the files `findings/FINDING-001.md` through `findings/FINDING-022.md`. This ledger does not replace those files. New QA notes are appended here. The 2026-12-11 integration edited a history line on `FINDING-017.md`. A later change in that same day closed `FINDING-018.md` and updated its row below; the integration narrative further down is the record of that pass and still describes FINDING-018 as open at that time.
 
 ## Index
 
@@ -25,7 +25,7 @@ Statuses below are the status lines in those files as of this integration. They 
 | FINDING-015 | FIXED — QA P0-08 PASSED_WITH_WARNINGS; WebGL real pendiente | Unit tests for index buffers passed (7). No browser mock of a missing extension was added. |
 | FINDING-016 | FIXED — QA ITER-2 PASSED_WITH_WARNINGS; browser E2E pendiente | Browser flows in the topology spec passed on this run. |
 | FINDING-017 | OPEN | Still OPEN. Counts re-measured: tsc 1262, eslint 100, `ignoreBuildErrors` still true. |
-| FINDING-018 | OPEN (P1) | Still OPEN. README and catalog were not edited. |
+| FINDING-018 | CLOSED | Closed after the integration. Catalog, README, landing, Open Graph, sitemap, and the Docs overview match the 13 routed workspaces. See the close section. |
 | FINDING-019 | RESOLVED | Not reopened. |
 | FINDING-020 | RESOLVED | Not reopened. |
 | FINDING-021 | FIXED | Not reopened. |
@@ -60,5 +60,19 @@ Commands executed on `7f693f0`, then again on `5944122` (docs only on top of tha
 ### Still open
 
 - FINDING-017. `typescript.ignoreBuildErrors` remains true. There is no CI job running `tsc --noEmit`. Removing the flag is P1 and is blocked on the 1262 errors.
-- FINDING-018. Catalog, README, and public pages still disagree with the 13 routed workspaces. P1.
 - P1 and P2 items in `01_PLAN_P0_RECUPERACION_AXIOM.md` §12 were not started by this integration. Boundary orientability (disk vs Möbius) and classification of non-orientable closed surfaces (Klein, RP²) stay deferred. The engine refuses them; it does not classify them.
+
+## 2026-12-11 — FINDING-018 closed
+
+Branch `cursor/finding-018-workspace-catalog-a80f`, from `main` at `2d0eea9`. The catalog desync is closed. FINDING-017 stays OPEN. `package.json`, lockfiles, `tsconfig.json`, `next.config.ts`, and `.github/` were not edited.
+
+The 13 workspaces, in tab order: Calculator, Fractal Lab, Bloch Sphere, Quantum Lab, 4D, Topology, Dynamics, Dynamics 3D, Game of Life, Inspector, Notebook, Docs, Thermal Lab. Routes are `/simulator/<segment>` with segments `calculator`, `fractal`, `bloch`, `quantum`, `4d`, `topology`, `dynamics`, `dynamics-3d`, `life`, `inspector`, `notebook`, `docs`, `thermal`.
+
+| Command | Result |
+| --- | --- |
+| `pnpm exec eslint` on the touched TS/TSX files | exit 0 |
+| `pnpm exec vitest run` | exit 0. 142 files, 1838 passed, 0 failed |
+| `pnpm build` | exit 0. 22/22 pages. `Skipping validation of types` remains (FINDING-017) |
+| `pnpm e2e` | exit 0. 15 passed |
+
+README now documents those `pnpm` scripts and the measured Vitest count (1838). Drift is guarded by `src/simulator/workspaceCatalog.test.ts` and `e2e/workspace-catalog.spec.ts`. Lockfile choice and a `typecheck` script remain P1 tooling, outside this close.

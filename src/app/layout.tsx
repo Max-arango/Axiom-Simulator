@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { workspaceMetadata } from "@/data/workspaces";
 import localFont from "next/font/local";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -46,7 +47,7 @@ const jetbrains = localFont({
 const SITE_URL = "https://axiom-simulator.vercel.app";
 const SITE_TITLE = "AXIOM — Open-Source Math Simulator";
 const SITE_DESCRIPTION =
-  "AXIOM is a free, open-source mathematics simulator with 10 interactive workspaces: graphing calculator, Mandelbrot fractals, Conway's Game of Life, quantum circuits, topology, 4D geometry, dynamical systems and more.";
+  `AXIOM is a free, open-source mathematics simulator with ${workspaceMetadata.length} interactive workspaces: graphing calculator, Mandelbrot fractals, Bloch sphere, quantum circuits, 4D geometry, topology, dynamical systems, 3D gravity and spacetime, Conway's Game of Life, inspector, notebook, docs, and a 2D thermal lab.`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -70,6 +71,9 @@ export const metadata: Metadata = {
     "topology explorer",
     "dynamical systems simulator",
     "4D geometry",
+    "dynamics 3d",
+    "thermal lab",
+    "heat equation",
     "interactive mathematics",
     "math playground",
     "free math tools",
@@ -155,19 +159,8 @@ const jsonLd = {
   },
   codeRepository: "https://github.com/Max-arango/Axiom-Simulator",
   license: "https://opensource.org/licenses/MIT",
-  keywords: "axiom simulator, math simulator, graphing calculator, mandelbrot fractal, game of life, quantum circuit simulator, topology, 4D geometry, dynamical systems, open source mathematics",
-  featureList: [
-    "2D and 3D graphing calculator",
-    "GPU-accelerated Mandelbrot and Julia set fractals",
-    "Bloch sphere qubit visualization",
-    "Quantum circuit simulator",
-    "4D geometry and tesseract projection",
-    "Topology and homeomorphism explorer",
-    "Dynamical systems and phase portraits",
-    "Conway's Game of Life with pattern library",
-    "Mathematical structure inspector",
-    "Reproducible math notebook",
-  ],
+  keywords: "axiom simulator, math simulator, graphing calculator, mandelbrot fractal, game of life, quantum circuit simulator, topology, 4D geometry, dynamical systems, dynamics 3d, thermal lab, open source mathematics",
+  featureList: workspaceMetadata.map((ws) => `${ws.name} — ${ws.description}`),
   screenshot: `${SITE_URL}/opengraph-image`,
   softwareVersion: "0.2.1",
 };

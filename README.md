@@ -1,6 +1,6 @@
 # Axiom Simulator
 
-Interactive mathematical playground built with Next.js 16, React 19, and TypeScript. One shared math engine powers ten live workspaces — no duplicated evaluation logic, no `eval()`.
+Interactive mathematical playground built with Next.js 16, React 19, and TypeScript. One shared math engine powers 13 live workspaces — no duplicated evaluation logic, no `eval()`.
 
 ## Workspaces
 
@@ -9,13 +9,16 @@ Interactive mathematical playground built with Next.js 16, React 19, and TypeScr
 | 01 | **Calculator** | 2D & 3D graphing with symbolic differentiation |
 | 02 | **Fractal Lab** | GPU-accelerated fractals via AST→GLSL compilation |
 | 03 | **Bloch Sphere** | Single-qubit state visualization |
-| 04 | **4D** | Tesseract and polytope projections |
-| 05 | **Topology** | Shape deformation and homeomorphisms |
-| 06 | **Dynamics** | Phase portraits and ODE solvers |
-| 07 | **Game of Life** | Conway's cellular automaton — emergent complexity from four rules |
-| 08 | **Inspector** | AST structure analysis and symbolic decomposition |
-| 09 | **Notebook** | Reproducible mathematical experiments |
-| 10 | **Docs** | Bilingual mathematical reference (en/es) |
+| 04 | **Quantum Lab** | Qubit circuits, gates, and measurement |
+| 05 | **4D** | Tesseract and polytope projections |
+| 06 | **Topology** | Shape deformation and homeomorphisms |
+| 07 | **Dynamics** | Phase portraits and ODE solvers |
+| 08 | **Dynamics 3D** | Gravity, orbits, and spacetime |
+| 09 | **Game of Life** | Conway's cellular automaton — emergent complexity from four rules |
+| 10 | **Inspector** | AST structure analysis and symbolic decomposition |
+| 11 | **Notebook** | Reproducible mathematical experiments |
+| 12 | **Docs** | Bilingual mathematical reference (en/es) |
+| 13 | **Thermal Lab** | 2D heat equation, gradients, and probes |
 
 ## Game of Life
 
@@ -36,16 +39,18 @@ Full Conway's Game of Life implementation with:
 - **State** — Zustand 5 (separate store per domain)
 - **Math engine** — custom lexer → parser → AST → evaluator (no `eval()`)
 - **Rendering** — Canvas 2D, WebGL (fractals), recharts (graphs)
-- **Testing** — Vitest 3 (1627 tests)
+- **Testing** — Vitest 3 (1838 tests); Playwright via `pnpm e2e`
 - **Deploy** — Vercel (landing) + systemd user units (simulator)
 
 ## Development
 
 ```bash
-bun install
-bun dev          # landing: localhost:3000
-bun run sim      # simulator: localhost:5173
-bun test         # run all tests
+pnpm install
+pnpm dev     # Next.js app at http://localhost:3000 (landing and /simulator)
+pnpm test    # Vitest
+pnpm lint    # ESLint
+pnpm build   # production build
+pnpm e2e     # Playwright; requires the production build
 ```
 
 ## Architecture
@@ -57,7 +62,7 @@ src/
 │   ├── landing/            # Section components
 │   └── math/               # Mathematical exhibit components
 ├── data/                   # Workspace metadata
-└── simulator/              # Vite + React simulator app
+└── simulator/              # Workspaces served at /simulator by the Next.js App Router
     ├── life/               # Game of Life engine, store, patterns
     │   ├── engine.ts       # Pure TS GoL engine (no React)
     │   ├── engine.test.ts  # 15 vitest tests

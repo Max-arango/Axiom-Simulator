@@ -8,7 +8,7 @@ import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 /**
- * "Explore the mathematical universe" — the nine workspaces.
+ * "Explore the mathematical universe" — every routed workspace.
  * The mathematics does the visual work; copy stays minimal.
  * Each card opens the live simulator.
  */
@@ -25,7 +25,7 @@ export function WorkspacesSection() {
                 <em className="text-vermilion">mathematical universe.</em>
               </>
             }
-            description="Ten workspaces, one shared core. Each card is a small, live piece of the mathematics inside."
+            description={`${workspaceMetadata.length} workspaces, one shared core. Each card is a small, live piece of the mathematics inside.`}
           />
         </Reveal>
 
