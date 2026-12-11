@@ -403,6 +403,53 @@ describe("P1 realizations in R³", () => {
     expect(mob.invariants.intrinsicallyOrientable).toBe(false);
   });
 
+  it("coplanar non-adjacent triangles that cross are immersed even when no vertex lies inside the other", () => {
+    // Bases y=1 and y=2, apexes on opposite sides. The edges cross in the
+    // shared plane; every vertex of each triangle is outside the other.
+    const cross = assessRealization(
+      new Float32Array([
+        0, 1, 0, 3, 1, 0, 1.5, 3, 0,
+        0, 2, 0, 3, 2, 0, 1.5, 0, 0,
+      ]),
+      new Uint32Array([0, 1, 2, 3, 4, 5]),
+    );
+    expect(cross.invariants.pureSurface).toBe(true);
+    expect(cross.kind, cross.reason).toBe("immersed");
+    expect(cross.improperPairs).toBeGreaterThan(0);
+
+    // Positive-length overlap of boundary edges, no shared vertex of the complex.
+    const overlap = assessRealization(
+      new Float32Array([
+        0, 0, 0, 2, 0, 0, 1, 1, 0,
+        0.5, 0, 0, 1.5, 0, 0, 1, -1, 0,
+      ]),
+      new Uint32Array([0, 1, 2, 3, 4, 5]),
+    );
+    expect(overlap.invariants.pureSurface).toBe(true);
+    expect(overlap.kind, overlap.reason).toBe("immersed");
+
+    // One triangle strictly inside the other, edges do not cross.
+    const contained = assessRealization(
+      new Float32Array([
+        0, 0, 0, 4, 0, 0, 0, 4, 0,
+        0.4, 0.4, 0, 1.2, 0.4, 0, 0.4, 1.2, 0,
+      ]),
+      new Uint32Array([0, 1, 2, 3, 4, 5]),
+    );
+    expect(contained.invariants.pureSurface).toBe(true);
+    expect(contained.kind, contained.reason).toBe("immersed");
+
+    const apart = assessRealization(
+      new Float32Array([
+        0, 0, 0, 1, 0, 0, 0, 1, 0,
+        3, 0, 0, 4, 0, 0, 3, 1, 0,
+      ]),
+      new Uint32Array([0, 1, 2, 3, 4, 5]),
+    );
+    expect(apart.invariants.pureSurface).toBe(true);
+    expect(apart.kind, apart.reason).toBe("embedded");
+  });
+
   it("two triangles that cross are immersed, and a folded pair is singular", () => {
     const cross = assessRealization(
       new Float32Array([

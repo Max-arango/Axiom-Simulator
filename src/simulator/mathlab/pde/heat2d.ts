@@ -14,9 +14,9 @@
 // results therefore always carry stable:true (and rx+ry ≤ 1/2 keeps the discrete
 // maximum principle, so the interior never exceeds its initial/boundary extremes).
 //
-// This is a foundation, not a library: explicit-only (no Crank–Nicolson/implicit),
-// Dirichlet-only, constant α, 2D. Implicit schemes lift the rx+ry ≤ 1/2 shackle but need
-// a linear solve per step — out of scope here.
+// Dirichlet-only, constant α, 2D. The unconditionally stable Crank–Nicolson
+// scheme for the same equation lives in crankNicolson.ts. FTCS itself stays
+// explicit and keeps refusing rx + ry > 1/2.
 import { InvalidInputError, NumericalInstabilityError, ResourceLimitError } from "../core/errors.ts";
 import { buildGrid, MAX_CELLS } from "./grid.ts";
 import type { Grid1D } from "./types.ts";

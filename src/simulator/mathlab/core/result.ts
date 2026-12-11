@@ -39,9 +39,17 @@ export type MathResult<T> =
   | { kind: "domainError"; reason?: string }
   | { kind: "numericalError"; reason?: string };
 
-const SCAN_DEPTH = 32;
+/**
+ * How deep `exact`, `approx`, `notConverged`, and `hasValue` open objects and
+ * arrays while looking for NaN and ±Infinity. A cycle is followed once.
+ * A number is inspected at whatever depth the walk reached it, including this
+ * depth. An object or array at this depth is not opened: the constructors
+ * return `numericalError` and `hasValue` is false, rather than treating the
+ * unseen tail as finite.
+ */
+export const FINITE_SCAN_DEPTH = 32;
 
-/** First non-finite number in a plain JSON-like tree, or null when every number is finite. */
+/** First non-finite number in a plain JSON-like tree, or null when every reached number is finite. */
 function describeNonFinite(value: unknown, path = "value"): string | null {
   return scanNonFinite(value, path, new Set(), 0);
 }
@@ -52,9 +60,11 @@ function scanNonFinite(value: unknown, path: string, seen: Set<object>, depth: n
     if (Number.isNaN(value)) return `${path} is NaN`;
     return `${path} is not finite (${value})`;
   }
-  if (depth >= SCAN_DEPTH) return null;
   if (typeof value !== "object" || value === null) return null;
   if (seen.has(value)) return null;
+  if (depth >= FINITE_SCAN_DEPTH) {
+    return `${path} exceeds finite-scan depth ${FINITE_SCAN_DEPTH}; finiteness is not certified`;
+  }
   seen.add(value);
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
@@ -203,12 +213,13 @@ export function resultKind<T>(r: MathResult<T>): MathResultKind {
 }
 
 /**
- * True only for exact/approx results whose numeric value is finite.
- * A top-level NaN/Infinity is not a value, even if a forged object claims kind "exact".
- * Nested payloads are policed by `exact` / `approx`; this guard stays O(1).
+ * True only for exact/approx results whose value tree is finite.
+ * Uses the same cycle-safe walk as `exact` / `approx` (`FINITE_SCAN_DEPTH`).
+ * A top-level or nested NaN/Infinity is not a value, even on a forged object
+ * whose `kind` says "exact". A payload deeper than the scan is not certified
+ * and is not a value. `notConverged` stays false when a partial is present.
  */
 export function hasValue<T>(r: MathResult<T>): r is { kind: "exact" | "approx"; value: T } & ApproxMeta {
   if (r.kind !== "exact" && r.kind !== "approx") return false;
-  if (typeof r.value === "number" && !Number.isFinite(r.value)) return false;
-  return true;
+  return describeNonFinite(r.value) === null;
 }

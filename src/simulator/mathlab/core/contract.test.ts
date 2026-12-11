@@ -20,6 +20,7 @@ import {
   divergent,
   domainError,
   exact,
+  FINITE_SCAN_DEPTH,
   hasValue,
   notConverged,
   numericalError,
@@ -95,6 +96,35 @@ describe("finite-value guards", () => {
     expect(hasValue(forged)).toBe(false);
     const finite: MathResult<number> = { kind: "exact", value: 0 };
     expect(hasValue(finite)).toBe(true);
+  });
+
+  it("hasValue uses the same deep walk as exact, including the depth cap", () => {
+    const nest = (depth: number, leaf: number): unknown => {
+      let value: unknown = leaf;
+      for (let i = 0; i < depth; i++) value = { child: value };
+      return value;
+    };
+    const nestedNaN: MathResult<{ row: number[] }> = { kind: "exact", value: { row: [0, Number.NaN] } };
+    expect(hasValue(nestedNaN)).toBe(false);
+    const nestedInf: MathResult<number[]> = { kind: "approx", value: [1, Number.POSITIVE_INFINITY] };
+    expect(hasValue(nestedInf)).toBe(false);
+    const nestedFinite: MathResult<{ re: number; im: number }> = { kind: "exact", value: { re: 1, im: 0 } };
+    expect(hasValue(nestedFinite)).toBe(true);
+
+    expect(FINITE_SCAN_DEPTH).toBe(32);
+    // The number itself sits at depth 32; its parent object is still opened.
+    const seenNaN = exact(nest(FINITE_SCAN_DEPTH, Number.NaN));
+    expect(seenNaN.kind).toBe("numericalError");
+    if (seenNaN.kind === "numericalError") expect(seenNaN.reason).toContain("is NaN");
+    // One more wrapper puts an object at depth 32, which is not opened.
+    const tooDeep = exact(nest(FINITE_SCAN_DEPTH + 1, 1));
+    expect(tooDeep.kind).toBe("numericalError");
+    if (tooDeep.kind === "numericalError") expect(tooDeep.reason).toContain("finiteness is not certified");
+    const forgedDeep: MathResult<unknown> = { kind: "exact", value: nest(FINITE_SCAN_DEPTH + 1, Number.NaN) };
+    expect(hasValue(forgedDeep)).toBe(false);
+    const reachable = exact(nest(FINITE_SCAN_DEPTH, 1));
+    expect(reachable.kind).toBe("exact");
+    expect(hasValue(reachable)).toBe(true);
   });
 
   it("requireFinite distinguishes NaN from infinity", () => {
