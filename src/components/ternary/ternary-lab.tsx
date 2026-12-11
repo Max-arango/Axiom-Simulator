@@ -22,7 +22,7 @@ export function TernaryLab() {
   return (
     <main className="mx-auto max-w-4xl space-y-8 px-4 py-10">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Ternary Beta</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Ternary Lab</h1>
         <p className="text-muted-foreground text-sm">
           Explore balanced and unbalanced base-3: conversion, single-trit gates,
           and the digit-by-digit adder.
