@@ -36,8 +36,12 @@ export function FractalCanvas({ onStats }: { onStats: (s: Stats) => void }) {
     try {
       renderer = new Renderer(canvas);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      return;
+      const message = e instanceof Error ? e.message : String(e);
+      // The canvas is an external system that only exists after commit. Report
+      // a failed WebGL setup from a callback so the update is not synchronous
+      // in this effect.
+      const id = requestAnimationFrame(() => setError(message));
+      return () => cancelAnimationFrame(id);
     }
     rendererRef.current = renderer;
 

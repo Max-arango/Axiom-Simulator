@@ -10,7 +10,7 @@
 // even when t is non-uniform (the step section reports that honestly).
 import { InvalidInputError } from "../../mathlab/core/errors.ts";
 import { summary } from "../../mathlab/statistics/descriptive.ts";
-import { type InspectionResult, type Capability, prop, section } from "../types.ts";
+import { type InspectionResult, type Capability, type Section, prop, section } from "../types.ts";
 
 export function inspectTimeSeries(t: number[], y: number[]): InspectionResult {
   if (!Array.isArray(t) || !Array.isArray(y)) {
@@ -45,7 +45,7 @@ export function inspectTimeSeries(t: number[], y: number[]): InspectionResult {
 
   const warnings: string[] = [];
   const caps: Capability[] = ["graph", "trajectory"];
-  const sections = [];
+  const sections: Section[] = [];
 
   // ── Length & range ──────────────────────────────────────────────────────────
   let tMin = t[0], tMax = t[0], yMin = y[0], yMax = y[0];

@@ -18,7 +18,7 @@ import { classifyEquilibrium } from "../../mathlab/dynamics/stability.ts";
 import { InvalidInputError } from "../../mathlab/core/errors.ts";
 import { print } from "../../mathlab/core/print.ts";
 import { type Complex } from "../../mathlab/complex/complex.ts";
-import { type InspectionResult, type Capability, type Relation, type Property, prop, section } from "../types.ts";
+import { type InspectionResult, type Capability, type Relation, type Property, type Section, prop, section } from "../types.ts";
 
 // Beyond this state dimension the auto seed grid (gridPoints^dim) is skipped: too costly for
 // an interactive inspector, and findEquilibria throws when the grid exceeds its own cap.
@@ -46,7 +46,7 @@ export function inspectDynamicalSystem(
   const n = sys.vars.length;
   const warnings: string[] = [];
   const caps: Capability[] = ["vectorField"];
-  const sections = [];
+  const sections: Section[] = [];
 
   // ── Structure ───────────────────────────────────────────────────────────────────────
   const structProps: Property[] = [

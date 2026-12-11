@@ -6,13 +6,13 @@
 // exactly like the 4D view: true (x,y,z) positions projected through an orbit camera,
 // NOT a 2D fake (§6). This is an EFFECTIVE gravitational-field model — a visual
 // space-time approximation, NOT the Einstein metric (§2, §37).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceShell } from "../workspace/WorkspaceShell.tsx";
 import { perspective, multiply, orbitViewAt, orbitBasis, type Mat4 } from "../graph/mat4.ts";
 import { norm } from "../../mathlab/linear/vector.ts";
 import {
   createSimulation, stepSimulation, resetSimulation, report, frameToBodies, historyTrail,
-  type Simulation,
+  type Simulation, type SimulationReport,
 } from "../../mathlab/dynamics3d/simulation.ts";
 import { makeScenario, SCENARIO_IDS, type ScenarioId } from "../../mathlab/dynamics3d/scenarios.ts";
 import { fieldAt, accelerationSources } from "../../mathlab/dynamics3d/field.ts";
@@ -45,7 +45,7 @@ import { normalizeTimelikeVelocity } from "../../mathlab/relativity/normalize.ts
 import { zamoAngularVelocity, zamoInitialVelocity } from "../../mathlab/relativity/frameDragging.ts";
 import { integrateGeodesic, type GeodesicTermination } from "../../mathlab/relativity/geodesic.ts";
 import { cartesianToSpherical, sphericalToCartesian } from "../../mathlab/relativity/sphericalCoords.ts";
-import { hasValue } from "../../mathlab/core/result.ts";
+import { hasValue, type MathResult } from "../../mathlab/core/result.ts";
 
 const TYPE_COLOR: Record<BodyType, string> = {
   particle: "#94a3b8", planet: "#38bdf8", star: "#fbbf24",
@@ -86,6 +86,56 @@ interface GRTrace {
   error: string | null;
 }
 
+/** Values the sidebar paints. Published from events and the animation loop so render never reads a ref. */
+interface Hud {
+  sim: Simulation;
+  histEnd: number;
+  dispIndex: number;
+  scrubbingNow: boolean;
+  dispTime: number;
+  dispBodies: Body3D[];
+  rep: SimulationReport;
+  grPoints: number;
+  grError: string | null;
+  grTermination: GRTrace["termination"];
+  fps: number;
+  drawn: number;
+  mfMarkerCount: number;
+  grMarkerCount: number;
+  variants: Map<string, PlanetVariant>;
+}
+
+function describeHud(
+  sim: Simulation,
+  playhead: number,
+  gr: { points: number; error: string | null; termination: GRTrace["termination"] },
+  perfNow: { fps: number; drawn: number },
+  mfMarkerCount: number,
+  grMarkerCount: number,
+  variants: Map<string, PlanetVariant>,
+): Hud {
+  const histEnd = sim.history.length - 1;
+  const dispIndex = playhead === -1 ? histEnd : Math.min(playhead, histEnd);
+  const scrubbingNow = playhead !== -1 && playhead < histEnd;
+  return {
+    sim,
+    histEnd,
+    dispIndex,
+    scrubbingNow,
+    dispTime: sim.history[dispIndex]?.t ?? sim.time,
+    dispBodies: scrubbingNow ? frameToBodies(sim, sim.history[dispIndex]) : sim.bodies,
+    rep: report(sim),
+    grPoints: gr.points,
+    grError: gr.error,
+    grTermination: gr.termination,
+    fps: perfNow.fps,
+    drawn: perfNow.drawn,
+    mfMarkerCount,
+    grMarkerCount,
+    variants,
+  };
+}
+
 // User-spawned markers (click-to-place, §12) for Mathematical Field / General
 // Relativity modes — a lighter-weight sibling of gravity's Body3D spawning:
 // no mass/physics presets, just a seed/start position + appearance (type +
@@ -117,7 +167,7 @@ function makeGRModel(id: GRMetricId, M: number, a: number): MetricModel {
  * marker geodesics (x0 from a clicked point), so both stay perfectly in sync.
  */
 function computeGRTraceFrom(model: MetricModel, ctl: GRControls, x0: number[]): Omit<GRTrace, "key"> {
-  let normRes;
+  let normRes: MathResult<number[]>;
   if (ctl.zamoMode) {
     // Zero-angular-momentum (ZAMO) spawn: u^phi = omega(x0)*u^t, so L=0 for the
     // WHOLE geodesic (axisymmetric conservation) — the actual frame-dragging
@@ -229,25 +279,26 @@ export function Dynamics3DView() {
   const [placeArm, setPlaceArm] = useState<{ preset: string; variant: PlanetVariant } | null>(null);
   const [addVariant, setAddVariant] = useState<PlanetVariant>("earth");
   const [spawnZ, setSpawnZ] = useState(0);
-  const placeRef = useRef(placeArm); placeRef.current = placeArm;
-  const spawnZRef = useRef(spawnZ); spawnZRef.current = spawnZ;
   // Disarm click-to-place on mode switch — otherwise a stray click right after
   // switching (e.g. into Gravity) while still armed from a previous mode spawns
-  // a real physics body unexpectedly.
-  useEffect(() => { setPlaceArm(null); }, [modelMode]);
+  // a real physics body unexpectedly. Adjusted during render so the arm is gone
+  // before paint, with no extra effect commit.
+  const [placeMode, setPlaceMode] = useState(modelMode);
+  if (placeMode !== modelMode) {
+    setPlaceMode(modelMode);
+    setPlaceArm(null);
+  }
 
   const [fieldDensity, setFieldDensity] = useState(9);
   const [deformScale, setDeformScale] = useState(0.05);
   const [vectorScale, setVectorScale] = useState(1.5);
   const [deformRes, setDeformRes] = useState(24);   // space-time sheet grid resolution
   const [fieldExtent, setFieldExtent] = useState(22); // sheet / field half-size
-  const [, forceUI] = useState(0);
 
   // ── Mathematical Field model (Phase 2) — independent of the gravity Simulation. ──
   const [mfx, setMfx] = useState("y");
   const [mfy, setMfy] = useState("-x");
   const [mfz, setMfz] = useState("0");
-  const [mfError, setMfError] = useState<string | null>(null);
   const [mfExtent, setMfExtent] = useState(8);     // sample-box half-size
   const [mfRes, setMfRes] = useState(5);           // grid points per axis (res³ arrows)
   const [mfArrowScale, setMfArrowScale] = useState(1);
@@ -258,11 +309,17 @@ export function Dynamics3DView() {
   const [mfSliceMode, setMfSliceMode] = useState<MFSliceMode>("full");
   const [mfSliceOffset, setMfSliceOffset] = useState(0);
 
-  // Parse the field (same try/catch-into-error-state pattern as the 2D DynamicsView).
-  const mathSys = useMemo<DynamicalSystem | null>(() => {
-    try { setMfError(null); return makeSystem(["x", "y", "z"], [mfx, mfy, mfz]); }
-    catch (e) { setMfError(e instanceof Error ? e.message : String(e)); return null; }
+  // Parse the field during render. The error is derived with the system so a bad
+  // expression never needs a setState inside useMemo.
+  const parsedField = useMemo(() => {
+    try {
+      return { sys: makeSystem(["x", "y", "z"], [mfx, mfy, mfz]), error: null as string | null };
+    } catch (e) {
+      return { sys: null as DynamicalSystem | null, error: e instanceof Error ? e.message : String(e) };
+    }
   }, [mfx, mfy, mfz]);
+  const mathSys = parsedField.sys;
+  const mfError = parsedField.error;
 
   // ── General Relativity model (Phase 9) — a single test-particle geodesic
   // through an exact metric, independent of the gravity Simulation. ──
@@ -297,31 +354,31 @@ export function Dynamics3DView() {
   const keys = useRef<Set<string>>(new Set());
 
   // Simulation in a ref — the physics never touches React state.
-  const simRef = useRef<Simulation>(makeSim("planetary", 0.005));
+  // bootSim is that same object, so the first sidebar snapshot does not read a ref during render.
   function makeSim(id: ScenarioId, step: number): Simulation {
     const sc = makeScenario(id);
     return createSimulation(sc.bodies, { dt: step, integrator: "verlet", trailLength: 400 });
   }
+  const [bootSim] = useState(() => makeSim("planetary", 0.005));
+  const simRef = useRef(bootSim);
 
-  // Refs mirroring live control values for the (once-captured) rAF loop.
-  const playRef = useRef(playing); playRef.current = playing;
-  const playDirRef = useRef(playDir); playDirRef.current = playDir;
-  const speedRef = useRef(speed); speedRef.current = speed;
+  // Latest-value mirrors for the once-captured rAF loop. Assigned in layout,
+  // after commit, so render itself never writes ref.current.
+  const placeRef = useRef(placeArm);
+  const spawnZRef = useRef(spawnZ);
+  const playRef = useRef(playing);
+  const playDirRef = useRef(playDir);
+  const speedRef = useRef(speed);
   const playheadRef = useRef(-1); // -1 = live edge; else index into sim.history
-  const vizRef = useRef(viz); vizRef.current = viz;
-  const selRef = useRef(selectedId); selRef.current = selectedId;
+  const vizRef = useRef(viz);
+  const selRef = useRef(selectedId);
   const fieldCtl = useRef({ density: fieldDensity, deformScale, vectorScale, deformRes, extent: fieldExtent });
-  fieldCtl.current = { density: fieldDensity, deformScale, vectorScale, deformRes, extent: fieldExtent };
-  const modelModeRef = useRef(modelMode); modelModeRef.current = modelMode;
-  const mathSysRef = useRef(mathSys); mathSysRef.current = mathSys;
+  const modelModeRef = useRef(modelMode);
+  const mathSysRef = useRef(mathSys);
   const mfCtl = useRef({
     extent: mfExtent, res: mfRes, arrowScale: mfArrowScale, probeCount: mfProbeCount,
     view: mfView, sliceMode: mfSliceMode, sliceOffset: mfSliceOffset,
   });
-  mfCtl.current = {
-    extent: mfExtent, res: mfRes, arrowScale: mfArrowScale, probeCount: mfProbeCount,
-    view: mfView, sliceMode: mfSliceMode, sliceOffset: mfSliceOffset,
-  };
   // Sampled arrows + probe streamlines — recomputed only when the field source or
   // sampling controls change (keyed on the sys reference + a param string), never
   // per animation frame (§ physics/sampling stays out of the rAF hot path).
@@ -341,15 +398,11 @@ export function Dynamics3DView() {
   const mfMarkerCacheRef = useRef<Map<string, { sys: DynamicalSystem | null; key: string; points: Vec3[] }>>(new Map());
   // GR controls mirrored into a ref for the rAF loop, same pattern as fieldCtl/mfCtl —
   // and a cache recomputed only when the key changes, never per animation frame.
-  const grModelRef = useRef<MetricModel>(grModel); grModelRef.current = grModel;
+  const grModelRef = useRef<MetricModel>(grModel);
   const grCtl = useRef<GRControls>({
     metricId: grMetricId, M: grM, a: grA, r0: grR0, vFrac: grVFrac, zamoMode: grZamoMode,
     x0: grX0x, y0: grX0y, z0: grX0z, vx: grV0x, vy: grV0y, vz: grV0z, tau1: grTau1, h: grH,
   });
-  grCtl.current = {
-    metricId: grMetricId, M: grM, a: grA, r0: grR0, vFrac: grVFrac, zamoMode: grZamoMode,
-    x0: grX0x, y0: grX0y, z0: grX0z, vx: grV0x, vy: grV0y, vz: grV0z, tau1: grTau1, h: grH,
-  };
   const grCache = useRef<GRTrace>({ key: "", points: [], termination: "completed", error: null });
   // User-spawned test-particle geodesics — same metric/M/a/tau1/h as the main
   // trace, just a different start point. Cached per-marker, recomputed only when
@@ -362,11 +415,6 @@ export function Dynamics3DView() {
     showAtmosphere: effects.atmosphere, showGlow: effects.glow, showAccretionDisk: effects.accretionDisk,
     performanceMode, labels: showLabels,
   });
-  visualRef.current = {
-    renderMode: renderModeUI, quality, scale: bodyScale,
-    showAtmosphere: effects.atmosphere, showGlow: effects.glow, showAccretionDisk: effects.accretionDisk,
-    performanceMode, labels: showLabels,
-  };
   // Frame-time telemetry (debug overlay only).
   const perf = useRef({ fps: 0, last: 0, drawn: 0 });
   // Cache the deformation sheet — recompute only when bodies/controls change, so a
@@ -377,6 +425,57 @@ export function Dynamics3DView() {
   // when bodySig()/extent/resolution change, never on a camera-only frame.
   const gridCache = useRef<{ key: string; samples: FieldSample[] } | null>(null);
   const lineCache = useRef<{ key: string; lines: Vec3[][] } | null>(null);
+  const drawRef = useRef<() => void>(() => {});
+
+  const [hud, setHud] = useState(() => describeHud(
+    bootSim,
+    -1,
+    { points: 0, error: null, termination: "completed" },
+    { fps: 0, drawn: 0 },
+    0,
+    0,
+    new Map(),
+  ));
+  // Reads refs only. Safe from event handlers and the animation loop; never from render.
+  const publish = () => {
+    const gr = grCache.current;
+    setHud(describeHud(
+      simRef.current,
+      playheadRef.current,
+      { points: gr.points.length, error: gr.error, termination: gr.termination },
+      perf.current,
+      mfMarkersRef.current.length,
+      grMarkersRef.current.length,
+      variants.current,
+    ));
+  };
+
+  useLayoutEffect(() => {
+    placeRef.current = placeArm;
+    spawnZRef.current = spawnZ;
+    playRef.current = playing;
+    playDirRef.current = playDir;
+    speedRef.current = speed;
+    vizRef.current = viz;
+    selRef.current = selectedId;
+    fieldCtl.current = { density: fieldDensity, deformScale, vectorScale, deformRes, extent: fieldExtent };
+    modelModeRef.current = modelMode;
+    mathSysRef.current = mathSys;
+    mfCtl.current = {
+      extent: mfExtent, res: mfRes, arrowScale: mfArrowScale, probeCount: mfProbeCount,
+      view: mfView, sliceMode: mfSliceMode, sliceOffset: mfSliceOffset,
+    };
+    grModelRef.current = grModel;
+    grCtl.current = {
+      metricId: grMetricId, M: grM, a: grA, r0: grR0, vFrac: grVFrac, zamoMode: grZamoMode,
+      x0: grX0x, y0: grX0y, z0: grX0z, vx: grV0x, vy: grV0y, vz: grV0z, tau1: grTau1, h: grH,
+    };
+    visualRef.current = {
+      renderMode: renderModeUI, quality, scale: bodyScale,
+      showAtmosphere: effects.atmosphere, showGlow: effects.glow, showAccretionDisk: effects.accretionDisk,
+      performanceMode, labels: showLabels,
+    };
+  });
 
   // Assign default planet variants (cycled) so a fresh scene's planets look distinct.
   const assignDefaultVariants = (s: Simulation) => {
@@ -400,7 +499,7 @@ export function Dynamics3DView() {
     setDt(sc.dt);
     setPlaying(false);
     setSelectedId(null);
-    forceUI((n) => n + 1);
+    publish();
   };
 
   // Spawn a body at an explicit world position (click-to-place, §12).
@@ -417,7 +516,7 @@ export function Dynamics3DView() {
     simRef.current.trails.set(body.id, [[...body.position] as Vec3]);
     if (p.type === "planet") variants.current.set(body.id, variant);
     setSelectedId(body.id);
-    forceUI((n2) => n2 + 1);
+    publish();
   };
 
   // Spawn a Mathematical Field probe marker at a clicked seed point (§12 sibling —
@@ -428,12 +527,12 @@ export function Dynamics3DView() {
     if (!mathSysRef.current) return; // invalid field expression — mfError is already shown inline
     const p = BODY_PRESETS[preset];
     mfMarkersRef.current = [...mfMarkersRef.current, { id: `mfm-${++addCounter}`, seed, variant, type: p.type, radius: p.radius ?? 0.3 }];
-    forceUI((n) => n + 1);
+    publish();
   };
   const clearMathMarkers = () => {
     mfMarkersRef.current = [];
     mfMarkerCacheRef.current.clear();
-    forceUI((n) => n + 1);
+    publish();
   };
 
   // Spawn a General Relativity test-particle marker at a clicked world point
@@ -473,14 +572,14 @@ export function Dynamics3DView() {
       const omegaRes = zamoAngularVelocity(model, x0);
       setGrZamoInfo(hasValue(omegaRes) ? { omega: omegaRes.value, r: x0[1], theta: x0[2] } : null);
     }
-    forceUI((n) => n + 1);
+    publish();
   };
   const clearGRMarkers = () => {
     grMarkersRef.current = [];
     grMarkerCacheRef.current.clear();
     setGrMarkerError(null);
     setGrZamoInfo(null);
-    forceUI((n) => n + 1);
+    publish();
   };
 
   // Keep sim settings synced when the user changes them.
@@ -548,10 +647,10 @@ export function Dynamics3DView() {
       pitch.current += (pitchD.current - pitch.current) * D;
       dist.current += (distD.current - dist.current) * D;
       for (let c = 0; c < 3; c++) target.current[c] += (targetD.current[c] - target.current[c]) * D;
-      draw();
+      drawRef.current();
       const dtf = now - perf.current.last; perf.current.last = now;
       if (dtf > 0 && dtf < 1000) perf.current.fps = perf.current.fps ? perf.current.fps * 0.9 + (1000 / dtf) * 0.1 : 1000 / dtf;
-      if (now - lastUI > 120) { forceUI((k) => k + 1); lastUI = now; }
+      if (now - lastUI > 120) { publish(); lastUI = now; }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -1016,6 +1115,9 @@ export function Dynamics3DView() {
       ctx.fillText(sim.status === "numericalFailure" ? "⚠ numerical failure — integration halted" : "⚠ unstable (large coordinates/speeds)", 12, h - 12);
     }
   };
+  useLayoutEffect(() => {
+    drawRef.current = draw;
+  });
 
   // ── pointer: drag orbit, wheel zoom, click select ──────────────────────────
   const drag = useRef<{ x: number; y: number; moved: boolean; pan: boolean } | null>(null);
@@ -1115,28 +1217,21 @@ export function Dynamics3DView() {
   const patchBody = (id: string, patch: Partial<Body3D>) => {
     const b = simRef.current.bodies.find((x) => x.id === id);
     if (b) Object.assign(b, patch);
-    forceUI((n) => n + 1);
+    publish();
   };
   const removeBody = (id: string) => {
     simRef.current.bodies = simRef.current.bodies.filter((b) => b.id !== id);
     simRef.current.trails.delete(id);
     if (selRef.current === id) setSelectedId(null);
-    forceUI((n) => n + 1);
+    publish();
   };
   // Arm click-to-place: the next click in the scene spawns this body (§12). Toggle off
   // if the same preset is clicked again.
   const armPlace = (preset: string) => setPlaceArm((cur) => (cur?.preset === preset ? null : { preset, variant: addVariant }));
 
-  const sim = simRef.current;
-  const rep = report(sim);
-  // Time-scrubber render state.
-  const histEnd = sim.history.length - 1;
-  const dispIndex = playheadRef.current === -1 ? histEnd : Math.min(playheadRef.current, histEnd);
-  const scrubbingNow = playheadRef.current !== -1 && playheadRef.current < histEnd;
-  const dispTime = sim.history[dispIndex]?.t ?? sim.time;
-  const dispBodies = scrubbingNow ? frameToBodies(sim, sim.history[dispIndex]) : sim.bodies;
+  const { sim, rep, histEnd, dispIndex, scrubbingNow, dispTime, dispBodies } = hud;
   const selected = dispBodies.find((b) => b.id === selectedId) ?? null;
-  const setPlayhead = (i: number) => { playheadRef.current = i >= histEnd ? -1 : Math.max(0, i); forceUI((n) => n + 1); };
+  const setPlayhead = (i: number) => { playheadRef.current = i >= histEnd ? -1 : Math.max(0, i); publish(); };
 
   const btn = "rounded px-2 py-1 text-xs";
   const chip = (on: boolean) => `${btn} ${on ? "bg-vermilion-500/20 text-vermilion-200" : "bg-white/5 text-stone-400 hover:bg-white/10"}`;
@@ -1201,7 +1296,7 @@ export function Dynamics3DView() {
                 <button key={k} onClick={() => armPlace(k)}
                   className={`rounded px-1.5 py-0.5 text-[11px] ${placeArm?.preset === k ? "bg-vermilion-500/20 text-vermilion-200 ring-1 ring-vermilion-400/50" : "bg-white/5 text-stone-400 hover:bg-white/10 hover:text-vermilion-200"}`}>{k}</button>
               ))}
-              <button onClick={clearMathMarkers} className="rounded bg-white/5 px-1.5 py-0.5 text-[11px] text-stone-400 hover:bg-white/10" title="Remove all spawned probes">clear ({mfMarkersRef.current.length})</button>
+              <button onClick={clearMathMarkers} className="rounded bg-white/5 px-1.5 py-0.5 text-[11px] text-stone-400 hover:bg-white/10" title="Remove all spawned probes">clear ({hud.mfMarkerCount})</button>
             </div>
             <div className="mt-1 flex items-center gap-1">
               <span className="w-12 text-[11px] text-stone-500">planet</span>
@@ -1273,7 +1368,7 @@ export function Dynamics3DView() {
                 <button key={k} onClick={() => armPlace(k)}
                   className={`rounded px-1.5 py-0.5 text-[11px] ${placeArm?.preset === k ? "bg-vermilion-500/20 text-vermilion-200 ring-1 ring-vermilion-400/50" : "bg-white/5 text-stone-400 hover:bg-white/10 hover:text-vermilion-200"}`}>{k}</button>
               ))}
-              <button onClick={clearGRMarkers} className="rounded bg-white/5 px-1.5 py-0.5 text-[11px] text-stone-400 hover:bg-white/10" title="Remove all spawned geodesics">clear ({grMarkersRef.current.length})</button>
+              <button onClick={clearGRMarkers} className="rounded bg-white/5 px-1.5 py-0.5 text-[11px] text-stone-400 hover:bg-white/10" title="Remove all spawned geodesics">clear ({hud.grMarkerCount})</button>
             </div>
             <div className="mt-1 flex items-center gap-1">
               <span className="w-12 text-[11px] text-stone-500">planet</span>
@@ -1354,13 +1449,13 @@ export function Dynamics3DView() {
             <button title="Play forward in time"
               onClick={() => { if (playing && playDir === 1) setPlaying(false); else { setPlayDir(1); setPlaying(true); } }}
               className={`${btn} flex-1 font-medium ${playing && playDir === 1 ? "bg-fuchsia-500/20 text-fuchsia-200" : "bg-vermilion-500/15 text-vermilion-200"}`}>{playing && playDir === 1 ? "❚❚ Pause" : "▶ Play"}</button>
-            <button onClick={() => { resetSimulation(simRef.current); playheadRef.current = -1; setPlaying(false); forceUI((n) => n + 1); }} className={`${btn} bg-white/5 hover:bg-white/10`} title="Restart from initial state">↻</button>
+            <button onClick={() => { resetSimulation(simRef.current); playheadRef.current = -1; setPlaying(false); publish(); }} className={`${btn} bg-white/5 hover:bg-white/10`} title="Restart from initial state">↻</button>
           </div>
           {/* frame stepping + jump to live edge */}
           <div className="mb-1.5 flex gap-1">
             <button onClick={() => { setPlaying(false); setPlayhead(dispIndex - 1); }} className={`${btn} flex-1 bg-white/5 hover:bg-white/10`} title="Step one frame back">⟨ frame</button>
-            <button onClick={() => { setPlaying(false); if (dispIndex < histEnd) setPlayhead(dispIndex + 1); else { stepSimulation(simRef.current, 1, true); forceUI((n) => n + 1); } }} className={`${btn} flex-1 bg-white/5 hover:bg-white/10`} title="Step one frame forward">frame ⟩</button>
-            <button onClick={() => { playheadRef.current = -1; forceUI((n) => n + 1); }} className={`${btn} bg-white/5 hover:bg-white/10 ${scrubbingNow ? "" : "opacity-40"}`} title="Jump to the live edge">Live ⏭</button>
+            <button onClick={() => { setPlaying(false); if (dispIndex < histEnd) setPlayhead(dispIndex + 1); else { stepSimulation(simRef.current, 1, true); publish(); } }} className={`${btn} flex-1 bg-white/5 hover:bg-white/10`} title="Step one frame forward">frame ⟩</button>
+            <button onClick={() => { playheadRef.current = -1; publish(); }} className={`${btn} bg-white/5 hover:bg-white/10 ${scrubbingNow ? "" : "opacity-40"}`} title="Jump to the live edge">Live ⏭</button>
           </div>
           {/* timeline scrubber */}
           <div className="mb-1.5">
@@ -1482,9 +1577,9 @@ export function Dynamics3DView() {
         <div className="pointer-events-none absolute left-1/2 top-[68px] z-10 -translate-x-1/2 rounded-lg border border-line bg-void-soft/80 backdrop-blur-md px-2 py-1 font-mono text-[10px] text-stone-300">
           General Relativity — {grModel.name} ({grModel.chart})<br />
           {grMetricId !== "minkowski" && <>M={grM.toFixed(2)}{grMetricId === "kerr" ? `, a=${grA.toFixed(2)}` : ""} · </>}
-          τ₁={grTau1} · h={grH.toFixed(3)} · points {grCache.current.points.length}<br />
-          <span className={grCache.current.error ? "text-red-400" : grCache.current.termination !== "completed" ? "text-amber-400" : "text-stone-500"}>
-            {grCache.current.error ? `domainError: ${grCache.current.error}` : `termination: ${grCache.current.termination}`}
+          τ₁={grTau1} · h={grH.toFixed(3)} · points {hud.grPoints}<br />
+          <span className={hud.grError ? "text-red-400" : hud.grTermination !== "completed" ? "text-amber-400" : "text-stone-500"}>
+            {hud.grError ? `domainError: ${hud.grError}` : `termination: ${hud.grTermination}`}
           </span>
         </div>
         )}
@@ -1492,8 +1587,8 @@ export function Dynamics3DView() {
 
         {debug && (
           <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-lg border border-line bg-void-soft/80 px-2 py-1 font-mono text-[10px] text-emerald-300 backdrop-blur-md">
-            {perf.current.fps.toFixed(0)} fps · drawn {perf.current.drawn}/{rep.activeBodies}<br />
-            mode {effectiveRenderMode(visualRef.current)} · quality {quality} · scale {bodyScale.toFixed(1)}x
+            {hud.fps.toFixed(0)} fps · drawn {hud.drawn}/{rep.activeBodies}<br />
+            mode {effectiveRenderMode({ renderMode: renderModeUI, quality, scale: bodyScale, showAtmosphere: effects.atmosphere, showGlow: effects.glow, showAccretionDisk: effects.accretionDisk, performanceMode })} · quality {quality} · scale {bodyScale.toFixed(1)}x
           </div>
         )}
 
@@ -1517,7 +1612,7 @@ export function Dynamics3DView() {
               {selected.type === "planet" && (
                 <div className="mt-1 flex items-center gap-1">
                   <span className="w-16 text-[10px] text-stone-500">variant</span>
-                  <select value={getVariant(selected.id)} onChange={(e) => { variants.current.set(selected.id, e.target.value as PlanetVariant); forceUI((n) => n + 1); }}
+                  <select value={hud.variants.get(selected.id) ?? "earth"} onChange={(e) => { variants.current.set(selected.id, e.target.value as PlanetVariant); publish(); }}
                     className="flex-1 rounded bg-stone-800/80 px-1 py-0.5 text-[10px] capitalize text-vermilion-100 outline-none">
                     {PLANET_VARIANTS.map((v) => <option key={v} value={v}>{v}</option>)}
                   </select>
