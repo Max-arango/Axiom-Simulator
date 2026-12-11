@@ -136,17 +136,27 @@ interface GridSurface {
 
 let scratch: GridSurface | null = null;
 
+function createGridSurface(nx: number, ny: number): GridSurface | null {
+  if (typeof OffscreenCanvas !== "undefined") {
+    const canvas = new OffscreenCanvas(nx, ny);
+    const context = canvas.getContext("2d");
+    return context ? { canvas, ctx: context } : null;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = nx;
+  canvas.height = ny;
+  const context = canvas.getContext("2d");
+  return context ? { canvas, ctx: context } : null;
+}
+
 /** Reusable nx×ny scratch canvas for the color grid (no allocation per frame). */
 function gridSurface(nx: number, ny: number): GridSurface | null {
-  if (!scratch) {
-    const canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(nx, ny) : document.createElement("canvas");
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    scratch = { canvas, ctx: context };
-  }
-  if (scratch.canvas.width !== nx) scratch.canvas.width = nx;
-  if (scratch.canvas.height !== ny) scratch.canvas.height = ny;
-  return scratch;
+  const surface = scratch ?? createGridSurface(nx, ny);
+  if (!surface) return null;
+  scratch = surface;
+  if (surface.canvas.width !== nx) surface.canvas.width = nx;
+  if (surface.canvas.height !== ny) surface.canvas.height = ny;
+  return surface;
 }
 
 export function paintThermalPlate(
