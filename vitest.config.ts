@@ -17,6 +17,7 @@ export default defineConfig({
   test: {
     include: [
       "src/simulator/**/*.test.ts",
+      "src/thermal/**/*.test.ts",
       "src/lib/ternary/**/*.test.ts",
       "src/lib/admin/**/*.test.ts",
       "src/components/ternary/**/*.test.tsx",

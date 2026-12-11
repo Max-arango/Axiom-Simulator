@@ -1,39 +1,113 @@
-import { useCallback, useEffect, useRef, useState, useMemo } from "react";
-import { CanvasControls } from "@/simulator/components/CanvasControls.tsx";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { heat2dCrankNicolson } from "@/simulator/mathlab/pde/crankNicolson.ts";
 import { heat2d } from "@/simulator/mathlab/pde/heat2d.ts";
 import type { Heat2DParams, Heat2DResult } from "@/simulator/mathlab/pde/heat2d.ts";
 import { buildGrid } from "@/simulator/mathlab/pde/grid.ts";
 import type { Grid1D } from "@/simulator/mathlab/pde/types.ts";
 import { computeDerivedFields } from "@/simulator/mathlab/pde/derivedFields";
-import { NumericalInstabilityError, InvalidInputError, ResourceLimitError } from "@/simulator/mathlab/core/errors.ts";
+import { InvalidInputError, NumericalInstabilityError, ResourceLimitError } from "@/simulator/mathlab/core/errors.ts";
+import {
+  colorbarGradient,
+  formatTemperature,
+  type ColormapId,
+  COLORMAP_IDS,
+} from "@/thermal/colormaps.ts";
 import { compileThermalField, sampleThermalField } from "@/thermal/field.ts";
-import { defaultIsothermLevels, extractIsotherms, isothermCanvasPoint, type Isotherm } from "@/thermal/isotherms.ts";
+import { thermalFrameCsv, thermalFrameJson } from "@/thermal/frameExport.ts";
+import { fluxStride, sampleHeatFlux } from "@/thermal/fluxOverlay.ts";
+import { defaultIsothermLevels, extractIsotherms, type Isotherm } from "@/thermal/isotherms.ts";
 import { MATERIAL_PRESETS, materialById } from "@/thermal/materials.ts";
 import { PLAYBACK_FRAME_MS, createPlayback, nextPlaybackIndex, type PlaybackClock } from "@/thermal/playback.ts";
-import { constantRate, gaussianRate } from "@/thermal/sources.ts";
+import {
+  HOT_CENTER_INITIAL,
+  HOT_EDGE_INITIAL,
+  THERMAL_EXAMPLES,
+  UNIFORM_INITIAL,
+  presetById,
+  presetDt,
+  presetInitial,
+  thermalSourceRate,
+  type ThermalSolverId,
+  type ThermalSourceId,
+} from "@/thermal/presets.ts";
 import { adiabaticBox, solveThermal, type ThermalBoundary, type ThermalInvariants } from "@/thermal/solver.ts";
+import { chartExtent, energyDrift, seriesPolyline, thermalSeries, type SeriesPoint } from "@/thermal/telemetry.ts";
+import {
+  THERMAL_FIGURE_LEGEND,
+  THERMAL_FIGURE_SIDE,
+  paintThermalFigure,
+  paintThermalPlate,
+  type PlateScene,
+} from "@/simulator/components/thermal/paintPlate.ts";
 
 type VisualizationMode = "temperature" | "gradient" | "heatFlux";
 type BuiltinPreset = "hot-center" | "hot-edge" | "uniform";
 type InitialPreset = BuiltinPreset | "expression";
-type SourcePreset = "none" | "center" | "sink";
 type BoundaryMode = "dirichlet" | "adiabatic";
+type LabLang = "en" | "es";
 
 type WorkspaceResult = Heat2DResult & { invariants?: ThermalInvariants };
+
+interface HoverReadout {
+  x: number;
+  y: number;
+  temperature: number;
+  fluxMag: number;
+  left: number;
+  top: number;
+}
+
+interface DiffusionReadout {
+  rx: number;
+  ry: number;
+  maxStableDt: number;
+}
 
 const browserClock: PlaybackClock = {
   request: (callback) => window.requestAnimationFrame(callback),
   cancel: (id) => window.cancelAnimationFrame(id),
 };
 
-const CENTER_SOURCE = gaussianRate(0.4);
-const SINK_SOURCE = constantRate(-0.02);
+const COPY = {
+  en: {
+    examples: "Examples / Presets",
+    material: "Material & Grid",
+    sources: "Sources & Sinks",
+    boundary: "Boundary & Field AST",
+    visuals: "Visuals & Probes",
+    fluxHint: "Arrows follow q = −k∇T with k = 1, the same Fourier field the probe reads. Length is normalized so the flow stays visible.",
+    energyDrift: "adiabatic drift",
+    energyOpen: "open boundary",
+    chart: "Temperature telemetry",
+    cnLimit: "Crank–Nicolson here solves a Dirichlet plate with no volumetric source. Use FTCS Explicit for adiabatic faces or heat sources.",
+  },
+  es: {
+    examples: "Ejemplos / Ajustes",
+    material: "Material y malla",
+    sources: "Fuentes y sumideros",
+    boundary: "Contorno y campo AST",
+    visuals: "Gráficos y sondas",
+    fluxHint: "Las flechas siguen q = −k∇T con k = 1, el mismo campo de Fourier que lee la sonda. La longitud está normalizada para que el flujo se vea.",
+    energyDrift: "deriva adiabática",
+    energyOpen: "frontera abierta",
+    chart: "Telemetría de temperatura",
+    cnLimit: "Crank–Nicolson resuelve aquí una placa de Dirichlet sin fuente volumétrica. Use FTCS explícito para caras adiabáticas o fuentes.",
+  },
+} as const;
 
-function sourceRate(preset: SourcePreset): ((x: number, y: number, t: number) => number) | undefined {
-  if (preset === "center") return CENTER_SOURCE;
-  if (preset === "sink") return SINK_SOURCE;
-  return undefined;
-}
+const COLORMAP_LABEL: Record<ColormapId, string> = {
+  inferno: "Inferno",
+  viridis: "Viridis",
+  magma: "Magma",
+  plasma: "Plasma",
+  coolwarm: "Coolwarm",
+};
+
+const SPEEDS = [
+  { factor: 0.5, label: "0.5×", name: "Half speed" },
+  { factor: 1, label: "1×", name: "Normal speed" },
+  { factor: 2, label: "2×", name: "Double speed" },
+] as const;
 
 function thermalBoundary(params: Heat2DParams, mode: BoundaryMode): ThermalBoundary {
   if (mode === "adiabatic") return adiabaticBox();
@@ -45,34 +119,16 @@ function thermalBoundary(params: Heat2DParams, mode: BoundaryMode): ThermalBound
   };
 }
 
-export function computeGridIndex(
-  coord: number,
-  gridSize: number
-): number {
-  // Invalid gridSize: return explicit invalid index
+export function computeGridIndex(coord: number, gridSize: number): number {
   if (!Number.isFinite(gridSize) || gridSize < 1) return -1;
-  // Invalid coordinate: return explicit invalid index
   if (!Number.isFinite(coord)) return -1;
   if (gridSize === 1) return 0;
-  // Node k lies at k/(gridSize-1), the same placement as indexToCanvasPoint
-  // and the axis. Nearest node, with an exact midpoint given to the higher
-  // index so it matches nodeSpan. round (not floor) is required: (k/(n-1))*(n-1)
-  // can land a ulp under k, and floor then selects k-1.
   const rel = Math.max(0, Math.min(1, coord));
   const idx = Math.round(rel * (gridSize - 1));
   return Math.max(0, Math.min(gridSize - 1, idx));
 }
 
-/**
- * Pixel interval of the nearest-node cell for `index` on a canvas of `size` pixels.
- * Node k is at k/(count-1). Endpoint cells are half a spacing wide; interior cells
- * run from midpoint to midpoint. The shared edge belongs to the higher index.
- */
-export function nodeSpan(
-  index: number,
-  count: number,
-  size: number
-): { start: number; end: number } {
+export function nodeSpan(index: number, count: number, size: number): { start: number; end: number } {
   if (!Number.isFinite(count) || count < 1 || !Number.isFinite(index) || !Number.isFinite(size)) {
     return { start: NaN, end: NaN };
   }
@@ -85,25 +141,11 @@ export function nodeSpan(
   return { start: edge(index), end: edge(index + 1) };
 }
 
-/**
- * Fraction across the canvas content box. Null when the canvas has no area or
- * the pointer coordinate is not finite — callers must not invent a probe.
- * offsetPx is CSS pixels from the padding edge (offsetX/offsetY); clientSize is
- * clientWidth/clientHeight. The bitmap is stretched to that content box, so the
- * fraction does not depend on devicePixelRatio or the backing-store size.
- */
 export function normalizedCanvasCoord(offsetPx: number, clientSize: number): number | null {
   if (!Number.isFinite(offsetPx) || !Number.isFinite(clientSize) || !(clientSize > 0)) return null;
   return offsetPx / clientSize;
 }
 
-/**
- * Normalized canvas position of grid node `index`.
- * Node k sits at k/(gridSize-1): 0 at the left/top edge, 1 at the right/bottom
- * edge. Y increases downward (screen convention; a larger physical Y is lower
- * on the canvas, and the axis labels follow that). computeGridIndex is the
- * nearest-node inverse. gridSize === 1 maps to 0.
- */
 export function indexToCanvasPoint(index: number, gridSize: number): number {
   if (!Number.isFinite(gridSize) || gridSize < 1) return NaN;
   if (!Number.isFinite(index) || index < 0 || index > gridSize - 1) return NaN;
@@ -119,9 +161,6 @@ export function temperatureColor(value: number, min: number, max: number): strin
   return `rgb(${Math.round(255 * t)},0,${Math.round(255 * (1 - t))})`;
 }
 
-/** Parse a numeric text input. Returns the finite number, or null when the input is
- * empty/blank, non-numeric, or NaN/±Infinity (null/undefined included) — callers skip
- * the state update instead of writing invalid values into simParams. */
 export function parseFiniteInput(raw: string | null | undefined): number | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
@@ -139,24 +178,46 @@ function computeMaxStableDt(gridX: Grid1D, gridY: Grid1D, alpha: number): number
   const y = buildGrid(gridY);
   const dx = x[1] - x[0];
   const dy = y[1] - y[0];
-  // FTCS stability: rx + ry = alpha * dt * (1/dx^2 + 1/dy^2) <= 0.5
-  // dt <= 0.5 / (alpha * (1/dx^2 + 1/dy^2))
   return 0.5 / (alpha * (1 / (dx * dx) + 1 / (dy * dy)));
 }
+
+function diffusionReadout(params: Heat2DParams): DiffusionReadout | null {
+  try {
+    const x = buildGrid(params.gridX);
+    const y = buildGrid(params.gridY);
+    const dx = x[1] - x[0];
+    const dy = y[1] - y[0];
+    return {
+      rx: (params.alpha * params.dt) / (dx * dx),
+      ry: (params.alpha * params.dt) / (dy * dy),
+      maxStableDt: computeMaxStableDt(params.gridX, params.gridY, params.alpha),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function axisIndex(coord: number, axis: readonly number[]): number {
+  const count = axis.length;
+  if (count <= 1) return 0;
+  const span = axis[count - 1] - axis[0];
+  if (!(span > 0) || !Number.isFinite(coord)) return 0;
+  const rel = (coord - axis[0]) / span;
+  const idx = Math.round(Math.max(0, Math.min(1, rel)) * (count - 1));
+  return Math.max(0, Math.min(count - 1, idx));
+}
+
+const initialPresetFns: Record<BuiltinPreset, (x: number, y: number) => number> = {
+  "hot-center": HOT_CENTER_INITIAL,
+  "hot-edge": HOT_EDGE_INITIAL,
+  uniform: UNIFORM_INITIAL,
+};
 
 const DEFAULT_GRID_X: Grid1D = makeGrid1D(-5, 5, 50);
 const DEFAULT_GRID_Y: Grid1D = makeGrid1D(-5, 5, 50);
 const DEFAULT_ALPHA = 0.5;
-const DEFAULT_DT = computeMaxStableDt(DEFAULT_GRID_X, DEFAULT_GRID_Y, DEFAULT_ALPHA) * 0.8; // 80% of stability limit for safety margin
+const DEFAULT_DT = computeMaxStableDt(DEFAULT_GRID_X, DEFAULT_GRID_Y, DEFAULT_ALPHA) * 0.8;
 const DEFAULT_STEPS = 50;
-
-/** Initial-condition presets selectable in the panel. Pure functions of (x, y);
- * 'hot-edge' is pinned to the left edge of the (fixed) default domain [-5, 5]. */
-const initialPresetFns: Record<BuiltinPreset, (x: number, y: number) => number> = {
-  'hot-center': (x, y) => Math.exp(-(x * x + y * y) / 2), // Gaussian hotspot at the domain center
-  'hot-edge': (x) => Math.exp(-((x + 5) * (x + 5)) / 2), // Gaussian against the left edge
-  uniform: () => 1, // flat interior; Dirichlet boundary stays 0
-};
 
 const defaultSimParams: Heat2DParams = {
   gridX: DEFAULT_GRID_X,
@@ -164,41 +225,83 @@ const defaultSimParams: Heat2DParams = {
   alpha: DEFAULT_ALPHA,
   dt: DEFAULT_DT,
   steps: DEFAULT_STEPS,
-  initial: initialPresetFns['hot-center'],
-  boundary: {
-    bottom: 0,
-    top: 0,
-    left: 0,
-    right: 0,
-  },
+  initial: initialPresetFns["hot-center"],
+  boundary: { bottom: 0, top: 0, left: 0, right: 0 },
 };
 
+const dockButton =
+  "focusable inline-flex h-8 items-center justify-center rounded-md border border-line bg-void/70 px-2.5 text-xs text-ink transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:cursor-not-allowed disabled:opacity-40";
+const dockOn =
+  "focusable inline-flex h-8 items-center justify-center rounded-md border border-vermilion-400/50 bg-vermilion-500/15 px-2.5 text-xs text-vermilion-100";
+const fieldClass =
+  "h-8 rounded-md border border-line bg-void/70 px-2 text-xs text-ink outline-none focus:border-vermilion-400";
+const labelClass = "text-[10px] uppercase tracking-[0.14em] text-graphite";
+
+function saveDownload(filename: string, href: string) {
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+function saveText(filename: string, contents: string, mime: string) {
+  const blob = new Blob([contents], { type: mime });
+  const url = URL.createObjectURL(blob);
+  saveDownload(filename, url);
+  URL.revokeObjectURL(url);
+}
+
+function isInitialPreset(value: string): value is InitialPreset {
+  return value === "hot-center" || value === "hot-edge" || value === "uniform" || value === "expression";
+}
+
+function isSourceId(value: string): value is ThermalSourceId {
+  return value === "none" || value === "center" || value === "sink" || value === "dipole" || value === "plate";
+}
+
 /**
- * Thermal workspace for simulating heat diffusion.
- * Shows a 2D grid with temperature distribution and controls to adjust parameters.
+ * Thermal lab: a 2D plate, transport controls, and the inspector.
+ * Tested control names (Play, dt, Grid size, Dirichlet, …) stay in English.
  */
 export function ThermalWorkspace() {
-  const [stats, setStats] = useState({ fps: 0, ms: 0, width: 0, height: 0 });
   const [uiHidden, setUiHidden] = useState(false);
+  const [lang, setLang] = useState<LabLang>("en");
   const [simParams, setSimParams] = useState<Heat2DParams>(defaultSimParams);
   const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
   const [currentTimeIndex, setCurrentTimeIndex] = useState(0);
   const [visualizationMode, setVisualizationMode] = useState<VisualizationMode>("temperature");
   const [initialPreset, setInitialPreset] = useState<InitialPreset>("hot-center");
   const [probePosition, setProbePosition] = useState<{ x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<HoverReadout | null>(null);
   const [materialId, setMaterialId] = useState("lab");
-  const [sourcePreset, setSourcePreset] = useState<SourcePreset>("none");
+  const [sourcePreset, setSourcePreset] = useState<ThermalSourceId>("none");
   const [boundaryMode, setBoundaryMode] = useState<BoundaryMode>("dirichlet");
+  const [solver, setSolver] = useState<ThermalSolverId>("ftcs");
   const [showIsotherms, setShowIsotherms] = useState(false);
+  const [showFlux, setShowFlux] = useState(false);
+  const [contourCount, setContourCount] = useState(4);
+  const [colormap, setColormap] = useState<ColormapId>("inferno");
+  const [temperatureUnitLabel, setTemperatureUnitLabel] = useState("arb.");
   const [expressionText, setExpressionText] = useState("exp(-(x^2+y^2)/2)");
   const [expressionError, setExpressionError] = useState<string | null>(null);
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportRootRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const copy = COPY[lang];
 
-  // Memoize simulation result (no side effects). The default Dirichlet problem
-  // with no source stays on heat2d so the P0 field is unchanged. Sources and
-  // adiabatic faces use the thermal solver, which checks CFL, finiteness, the
-  // maximum principle, and adiabatic energy.
   const simulationData = useMemo(() => {
     try {
+      if (solver === "crank-nicolson") {
+        if (boundaryMode !== "dirichlet" || sourcePreset !== "none") {
+          throw new InvalidInputError(COPY.en.cnLimit);
+        }
+        const res: WorkspaceResult = heat2dCrankNicolson(simParams);
+        return { result: res, ...rangeOf(res.u), error: null as Error | null };
+      }
       const extended = boundaryMode !== "dirichlet" || sourcePreset !== "none";
       const res: WorkspaceResult = extended
         ? solveThermal({
@@ -209,106 +312,53 @@ export function ThermalWorkspace() {
             steps: simParams.steps,
             initial: simParams.initial,
             boundary: thermalBoundary(simParams, boundaryMode),
-            source: sourceRate(sourcePreset),
+            source: thermalSourceRate(sourcePreset),
           })
         : heat2d(simParams);
-      // Compute global min and max over all time steps and grid points
-      let globalMin = Infinity;
-      let globalMax = -Infinity;
-      const { u } = res;
-      for (let t = 0; t < u.length; t++) {
-        const nx = u[t].length;
-        const ny = u[t][0].length;
-        for (let i = 0; i < nx; i++) {
-          for (let j = 0; j < ny; j++) {
-            const val = u[t][i][j];
-            if (val < globalMin) globalMin = val;
-            if (val > globalMax) globalMax = val;
-          }
-        }
-      }
-      return {
-        result: res,
-        globalMin,
-        globalMax,
-        error: null as Error | null
-      };
+      return { result: res, ...rangeOf(res.u), error: null as Error | null };
     } catch (e) {
-      const err = e as Error;
-      return {
-        result: null as WorkspaceResult | null,
-        globalMin: 0,
-        globalMax: 1,
-        error: err
-      };
+      const err = e instanceof Error ? e : new Error("Thermal solve failed");
+      return { result: null as WorkspaceResult | null, globalMin: 0, globalMax: 1, error: err };
     }
-  }, [simParams, boundaryMode, sourcePreset]);
+  }, [simParams, boundaryMode, sourcePreset, solver]);
 
-  const { result, globalMin, globalMax, error } = simulationData;
+  const { result, globalMin, globalMax, error: simulationError } = simulationData;
+  const diffusion = useMemo(() => diffusionReadout(simParams), [simParams]);
+  const clampedTimeIndex = result ? Math.min(currentTimeIndex, result.t.length - 1) : 0;
 
-  // Use error directly from memo - no separate state needed
-  const simulationError = error;
-
-  // Clamp currentTimeIndex when result changes (e.g., steps changed)
-  // Derived during render to avoid setState in effect
-  const clampedTimeIndex = result
-    ? Math.min(currentTimeIndex, result.t.length - 1)
-    : 0;
-
-  // Compute derived fields (gradient, Laplacian, heat flux) for current time slice
-  // via the canonical P0-02 module. The canonical function throws InvalidInputError
-  // on malformed input (the removed local copy silently zeroed boundaries), so the
-  // call site degrades to "no derived fields" instead of crashing the render.
   const derivedFields = useMemo(() => {
     if (!result) return null;
-    const { u, x, y } = result;
-    const temperatureSlice = u[clampedTimeIndex];
+    const temperatureSlice = result.u[clampedTimeIndex];
     if (!temperatureSlice) return null;
     try {
-      return computeDerivedFields(temperatureSlice, x, y);
+      return computeDerivedFields(temperatureSlice, result.x, result.y);
     } catch {
       return null;
     }
   }, [result, clampedTimeIndex]);
 
-  // Derive probeData from probePosition/result/clampedTimeIndex/derivedFields
-  // No setState in effect — eliminates react-hooks/set-state-in-effect finding
+  const probeNode = useMemo(() => {
+    if (!probePosition || !result) return null;
+    return { i: axisIndex(probePosition.x, result.x), j: axisIndex(probePosition.y, result.y) };
+  }, [probePosition, result]);
+
   const probeData = useMemo(() => {
-    if (!probePosition || !result || !derivedFields) return null;
-
-    const { u, x, y } = result;
-    const nx = x.length;
-    const ny = y.length;
-
-    // Closest grid point to probe position
-    const pxIndex = Math.min(nx - 1, Math.max(0, Math.round((probePosition.x - x[0]) / (x[nx - 1] - x[0]) * (nx - 1))));
-    const pyIndex = Math.min(ny - 1, Math.max(0, Math.round((probePosition.y - y[0]) / (y[ny - 1] - y[0]) * (ny - 1))));
-
-    // Use clamped time index for the temperature slice
-    const temperatureSlice = u[clampedTimeIndex];
+    if (!probePosition || !result || !derivedFields || !probeNode) return null;
+    const temperatureSlice = result.u[clampedTimeIndex];
     if (!temperatureSlice) return null;
-
-    const temperature = temperatureSlice[pxIndex][pyIndex];
-
-    // Derived field values at that grid point
-    let gradX = 0;
-    let gradY = 0;
-    let gradMag = 0;
-    let heatFluxX = 0;
-    let heatFluxY = 0;
-    let heatFluxMag = 0;
-
-    if (derivedFields) {
-      gradX = derivedFields.gradX[pxIndex][pyIndex];
-      gradY = derivedFields.gradY[pxIndex][pyIndex];
-      gradMag = derivedFields.gradMag[pxIndex][pyIndex];
-      heatFluxX = derivedFields.heatFluxX[pxIndex][pyIndex];
-      heatFluxY = derivedFields.heatFluxY[pxIndex][pyIndex];
-      heatFluxMag = Math.sqrt(heatFluxX * heatFluxX + heatFluxY * heatFluxY);
-    }
-
-    return { temperature, gradX, gradY, gradMag, heatFluxX, heatFluxY, heatFluxMag };
-  }, [probePosition, result, clampedTimeIndex, derivedFields]);
+    const { i, j } = probeNode;
+    const heatFluxX = derivedFields.heatFluxX[i][j];
+    const heatFluxY = derivedFields.heatFluxY[i][j];
+    return {
+      temperature: temperatureSlice[i][j],
+      gradX: derivedFields.gradX[i][j],
+      gradY: derivedFields.gradY[i][j],
+      gradMag: derivedFields.gradMag[i][j],
+      heatFluxX,
+      heatFluxY,
+      heatFluxMag: Math.hypot(heatFluxX, heatFluxY),
+    };
+  }, [probePosition, result, clampedTimeIndex, derivedFields, probeNode]);
 
   const isotherms = useMemo(() => {
     if (!showIsotherms || !result) return [] as Isotherm[];
@@ -323,19 +373,75 @@ export function ThermalWorkspace() {
         if (value > max) max = value;
       }
     }
+    const count = Number.isInteger(contourCount) && contourCount >= 1 ? contourCount : 4;
     try {
-      return extractIsotherms(slice, result.x, result.y, defaultIsothermLevels(min, max, 4));
+      return extractIsotherms(slice, result.x, result.y, defaultIsothermLevels(min, max, count));
     } catch {
       return [] as Isotherm[];
     }
-  }, [showIsotherms, result, clampedTimeIndex]);
+  }, [showIsotherms, result, clampedTimeIndex, contourCount]);
 
-  // Playback reads the frame index from refs. The old effect scheduled one
-  // timeout and never chained another, so Play advanced a single frame and a
-  // later reset could not cancel a frame that was no longer running. The loop
-  // keeps requesting animation frames until pause, reset, step, unmount, or the
-  // last frame. It must not depend on the frame index: that dependency would
-  // tear the clock down on every step.
+  const fluxSamples = useMemo(() => {
+    if (!result) return null;
+    const slice = result.u[clampedTimeIndex];
+    if (!slice) return null;
+    if (!(showFlux || visualizationMode === "heatFlux")) return null;
+    try {
+      return sampleHeatFlux(slice, result.x, result.y, {
+        conductivity: 1,
+        stride: fluxStride(result.x.length),
+        kind: "flux",
+      });
+    } catch {
+      return null;
+    }
+  }, [result, clampedTimeIndex, showFlux, visualizationMode]);
+
+  const gradientSamples = useMemo(() => {
+    if (!result || visualizationMode !== "gradient") return null;
+    const slice = result.u[clampedTimeIndex];
+    if (!slice) return null;
+    try {
+      return sampleHeatFlux(slice, result.x, result.y, {
+        conductivity: 1,
+        stride: fluxStride(result.x.length),
+        kind: "gradient",
+      });
+    } catch {
+      return null;
+    }
+  }, [result, clampedTimeIndex, visualizationMode]);
+
+  const series = useMemo(() => {
+    if (!result) return [] as SeriesPoint[];
+    const dx = result.x.length > 1 ? result.x[1] - result.x[0] : 0;
+    const dy = result.y.length > 1 ? result.y[1] - result.y[0] : 0;
+    if (!(dx > 0) || !(dy > 0)) return [] as SeriesPoint[];
+    try {
+      return thermalSeries(result.t, result.u, dx, dy, probeNode);
+    } catch {
+      return [] as SeriesPoint[];
+    }
+  }, [result, probeNode]);
+
+  const scene = useMemo<PlateScene | null>(() => {
+    if (!result) return null;
+    const temperature = result.u[clampedTimeIndex];
+    if (!temperature) return null;
+    return {
+      temperature,
+      x: result.x,
+      y: result.y,
+      min: globalMin,
+      max: globalMax,
+      colormap,
+      isotherms,
+      flux: fluxSamples,
+      gradient: gradientSamples,
+      probe: probeNode,
+    };
+  }, [result, clampedTimeIndex, globalMin, globalMax, colormap, isotherms, fluxSamples, gradientSamples, probeNode]);
+
   const playingRef = useRef(false);
   const resultRef = useRef<WorkspaceResult | null>(null);
   const timeRef = useRef(0);
@@ -348,6 +454,22 @@ export function ThermalWorkspace() {
     setPlaying(false);
   }, []);
 
+  const commitParams = useCallback(
+    (update: Heat2DParams | ((prev: Heat2DParams) => Heat2DParams)) => {
+      haltPlayback();
+      timeRef.current = 0;
+      setSimParams(update);
+      setCurrentTimeIndex(0);
+    },
+    [haltPlayback],
+  );
+
+  const restartClock = useCallback(() => {
+    haltPlayback();
+    timeRef.current = 0;
+    setCurrentTimeIndex(0);
+  }, [haltPlayback]);
+
   useEffect(() => {
     resultRef.current = result;
   }, [result]);
@@ -358,7 +480,7 @@ export function ThermalWorkspace() {
     resultRef.current = result;
     const playback = createPlayback({
       clock: browserClock,
-      frameMs: PLAYBACK_FRAME_MS,
+      frameMs: PLAYBACK_FRAME_MS / speed,
       frameCount: () => resultRef.current?.t.length ?? 0,
       getIndex: () => timeRef.current,
       setIndex: (index) => {
@@ -375,7 +497,18 @@ export function ThermalWorkspace() {
       playback.cancel();
       if (cancelPlaybackRef.current) cancelPlaybackRef.current = null;
     };
-  }, [playing, result]);
+  }, [playing, result, speed]);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && exportRootRef.current?.contains(target)) return;
+      setExportOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointer);
+    return () => window.removeEventListener("pointerdown", onPointer);
+  }, [exportOpen]);
 
   const togglePlay = useCallback(() => {
     if (!resultRef.current) return;
@@ -387,28 +520,31 @@ export function ThermalWorkspace() {
     setPlaying(true);
   }, [haltPlayback]);
 
-  const stepFrames = useCallback((delta: 1 | -1) => {
-    const frames = resultRef.current;
-    if (!frames) return;
-    haltPlayback();
-    const count = frames.t.length;
-    if (delta < 0) {
-      const current = timeRef.current;
-      const clamped = Number.isInteger(current) && current >= 0 && current < count ? current : 0;
-      const next = Math.max(0, clamped - 1);
-      timeRef.current = next;
-      setCurrentTimeIndex(next);
-      return;
-    }
-    try {
-      const step = nextPlaybackIndex(timeRef.current, count);
-      timeRef.current = step.index;
-      setCurrentTimeIndex(step.index);
-    } catch {
-      timeRef.current = 0;
-      setCurrentTimeIndex(0);
-    }
-  }, [haltPlayback]);
+  const stepFrames = useCallback(
+    (delta: 1 | -1) => {
+      const frames = resultRef.current;
+      if (!frames) return;
+      haltPlayback();
+      const count = frames.t.length;
+      if (delta < 0) {
+        const current = timeRef.current;
+        const clamped = Number.isInteger(current) && current >= 0 && current < count ? current : 0;
+        const next = Math.max(0, clamped - 1);
+        timeRef.current = next;
+        setCurrentTimeIndex(next);
+        return;
+      }
+      try {
+        const step = nextPlaybackIndex(timeRef.current, count);
+        timeRef.current = step.index;
+        setCurrentTimeIndex(step.index);
+      } catch {
+        timeRef.current = 0;
+        setCurrentTimeIndex(0);
+      }
+    },
+    [haltPlayback],
+  );
 
   const resetTime = useCallback(() => {
     haltPlayback();
@@ -416,7 +552,18 @@ export function ThermalWorkspace() {
     setCurrentTimeIndex(0);
   }, [haltPlayback]);
 
-  // Keyboard controls: space to play/pause, arrow keys to step
+  const scrubTime = useCallback(
+    (index: number) => {
+      if (!resultRef.current) return;
+      haltPlayback();
+      const maxIndex = resultRef.current.t.length - 1;
+      const next = Math.max(0, Math.min(maxIndex, index));
+      timeRef.current = next;
+      setCurrentTimeIndex(next);
+    },
+    [haltPlayback],
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -430,6 +577,7 @@ export function ThermalWorkspace() {
         stepFrames(-1);
       } else if (e.key === "Escape") {
         setUiHidden(false);
+        setExportOpen(false);
       } else if (e.key === "h" || e.key === "H") {
         setUiHidden((v) => !v);
       }
@@ -438,50 +586,44 @@ export function ThermalWorkspace() {
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePlay, stepFrames]);
 
-  // Handle canvas click for probe functionality
-  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!result || !derivedFields) return;
-
-    const canvas = e.currentTarget;
-    // Content-box fraction of the bitmap. A zero-area canvas, or a non-finite
-    // pointer, does not probe (an invalid index must not clamp onto node 0).
-    const gridX = normalizedCanvasCoord(e.nativeEvent.offsetX, canvas.clientWidth);
-    const gridY = normalizedCanvasCoord(e.nativeEvent.offsetY, canvas.clientHeight);
-    if (gridX === null || gridY === null) return;
-
-    const xIndex = computeGridIndex(gridX, result.x.length);
-    const yIndex = computeGridIndex(gridY, result.y.length);
-    if (xIndex < 0 || yIndex < 0) return;
-
-    // Guard: the current time slice must exist before probing
-    const temperatureSlice = result.u[clampedTimeIndex];
-    if (!temperatureSlice) return;
-
-    // Store the probed node. Screen Y increases downward, same as the paint
-    // in nodeSpan, so the readout is the cell under the cursor.
-    setProbePosition({ x: result.x[xIndex], y: result.y[yIndex] });
-  };
-
-  // Handler for parameter updates that accepts both direct values and updater functions
-  const handleParamsChange = useCallback(
-    (update: Heat2DParams | ((prev: Heat2DParams) => Heat2DParams)) => {
-      haltPlayback();
-      timeRef.current = 0;
-      setSimParams(update);
-      setCurrentTimeIndex(0);
+  const inspectPointer = useCallback(
+    (event: React.MouseEvent<HTMLCanvasElement>, commit: boolean) => {
+      if (!result || !derivedFields) return;
+      const canvas = event.currentTarget;
+      const gridX = normalizedCanvasCoord(event.nativeEvent.offsetX, canvas.clientWidth);
+      const gridY = normalizedCanvasCoord(event.nativeEvent.offsetY, canvas.clientHeight);
+      if (gridX === null || gridY === null) return;
+      const xIndex = computeGridIndex(gridX, result.x.length);
+      const yIndex = computeGridIndex(gridY, result.y.length);
+      if (xIndex < 0 || yIndex < 0) return;
+      const temperatureSlice = result.u[clampedTimeIndex];
+      if (!temperatureSlice) return;
+      const position = { x: result.x[xIndex], y: result.y[yIndex] };
+      const qx = derivedFields.heatFluxX[xIndex][yIndex];
+      const qy = derivedFields.heatFluxY[xIndex][yIndex];
+      setHover({
+        x: position.x,
+        y: position.y,
+        temperature: temperatureSlice[xIndex][yIndex],
+        fluxMag: Math.hypot(qx, qy),
+        left: Math.min(74, Math.max(2, gridX * 100)),
+        top: Math.min(68, Math.max(2, gridY * 100)),
+      });
+      if (commit) setProbePosition(position);
     },
-    [haltPlayback]
+    [result, derivedFields, clampedTimeIndex],
   );
 
   const applyExpression = useCallback(
     (source: string) => {
+      setActivePresetId(null);
       try {
         const field = compileThermalField(source, ["x", "y"]);
         const xs = buildGrid(simParams.gridX);
         const ys = buildGrid(simParams.gridY);
         sampleThermalField(field, xs, ys, 0);
         setExpressionError(null);
-        handleParamsChange((prev) => ({
+        commitParams((prev) => ({
           ...prev,
           initial: (x: number, y: number) => field.evaluate(x, y),
         }));
@@ -489,65 +631,125 @@ export function ThermalWorkspace() {
         setExpressionError(err instanceof Error ? err.message : "Invalid temperature field");
       }
     },
-    [handleParamsChange, simParams.gridX, simParams.gridY]
+    [commitParams, simParams.gridX, simParams.gridY],
   );
 
-  // Selecting a preset updates both the selector state and the actual initial
-  // condition used by the solver; handleParamsChange restarts time/playback.
   const handleInitialPresetChange = useCallback(
     (preset: InitialPreset) => {
+      setActivePresetId(null);
       setInitialPreset(preset);
       if (preset === "expression") {
         applyExpression(expressionText);
         return;
       }
       setExpressionError(null);
-      handleParamsChange((prev) => ({ ...prev, initial: initialPresetFns[preset] }));
+      commitParams((prev) => ({ ...prev, initial: initialPresetFns[preset] }));
     },
-    [applyExpression, expressionText, handleParamsChange]
+    [applyExpression, expressionText, commitParams],
   );
 
   const handleMaterialChange = useCallback(
     (id: string) => {
       const material = materialById(id);
       if (!material) return;
+      setActivePresetId(null);
       setMaterialId(id);
-      handleParamsChange((prev) => ({ ...prev, alpha: material.diffusivity }));
+      setTemperatureUnitLabel(id === "copper" || id === "aluminum" ? "°C" : "arb.");
+      commitParams((prev) => ({ ...prev, alpha: material.diffusivity }));
     },
-    [handleParamsChange]
+    [commitParams],
   );
 
   const handleAlphaChange = useCallback(
     (alpha: number) => {
+      setActivePresetId(null);
       setMaterialId("custom");
-      handleParamsChange((prev) => ({ ...prev, alpha }));
+      commitParams((prev) => ({ ...prev, alpha }));
     },
-    [handleParamsChange]
+    [commitParams],
   );
 
   const handleSourceChange = useCallback(
-    (preset: SourcePreset) => {
-      haltPlayback();
-      timeRef.current = 0;
+    (preset: ThermalSourceId) => {
+      setActivePresetId(null);
       setSourcePreset(preset);
-      setCurrentTimeIndex(0);
+      restartClock();
     },
-    [haltPlayback]
+    [restartClock],
   );
 
   const handleBoundaryModeChange = useCallback(
     (mode: BoundaryMode) => {
-      haltPlayback();
-      timeRef.current = 0;
+      setActivePresetId(null);
       setBoundaryMode(mode);
-      setCurrentTimeIndex(0);
+      restartClock();
     },
-    [haltPlayback]
+    [restartClock],
   );
 
-  // Full reset: restore default parameters (hot-center initial), preset selector,
-  // time index, playback and visualization mode. Lives here because it touches
-  // several state atoms the toolbar does not own.
+  const handleSolverChange = useCallback(
+    (next: ThermalSolverId) => {
+      setActivePresetId(null);
+      setSolver(next);
+      restartClock();
+    },
+    [restartClock],
+  );
+
+  const applyPreset = useCallback(
+    (id: string) => {
+      const preset = presetById(id);
+      const material = preset ? materialById(preset.materialId) : undefined;
+      if (!preset || !material) return;
+      let initial: (x: number, y: number) => number;
+      try {
+        initial = presetInitial(preset);
+        if (preset.initialPreset === "expression") {
+          const xs = buildGrid(preset.gridX);
+          const ys = buildGrid(preset.gridY);
+          for (const x of xs) {
+            for (const y of ys) {
+              const value = initial(x, y);
+              if (!Number.isFinite(value)) throw new InvalidInputError("initial temperature is not finite");
+            }
+          }
+        }
+      } catch (err) {
+        setExpressionError(err instanceof Error ? err.message : "Invalid temperature field");
+        return;
+      }
+      haltPlayback();
+      timeRef.current = 0;
+      setCurrentTimeIndex(0);
+      setProbePosition(null);
+      setHover(null);
+      setMaterialId(preset.materialId);
+      setSolver(preset.solver);
+      setBoundaryMode(preset.boundaryMode);
+      setSourcePreset(preset.source);
+      setInitialPreset(preset.initialPreset);
+      setExpressionText(preset.expression);
+      setExpressionError(null);
+      setShowIsotherms(preset.showIsotherms);
+      setShowFlux(preset.showFlux);
+      setColormap(preset.colormap);
+      setContourCount(preset.contourCount);
+      setTemperatureUnitLabel(preset.unit);
+      setVisualizationMode("temperature");
+      setSimParams({
+        gridX: { ...preset.gridX },
+        gridY: { ...preset.gridY },
+        alpha: material.diffusivity,
+        dt: presetDt(preset, material.diffusivity),
+        steps: preset.steps,
+        initial,
+        boundary: { ...preset.boundary },
+      });
+      setActivePresetId(id);
+    },
+    [haltPlayback],
+  );
+
   const handleResetAll = useCallback(() => {
     haltPlayback();
     timeRef.current = 0;
@@ -558,110 +760,624 @@ export function ThermalWorkspace() {
     setMaterialId("lab");
     setSourcePreset("none");
     setBoundaryMode("dirichlet");
+    setSolver("ftcs");
     setShowIsotherms(false);
+    setShowFlux(false);
+    setContourCount(4);
+    setColormap("inferno");
+    setTemperatureUnitLabel("arb.");
+    setSpeed(1);
     setExpressionText("exp(-(x^2+y^2)/2)");
     setExpressionError(null);
+    setActivePresetId(null);
+    setProbePosition(null);
+    setHover(null);
+    setExportOpen(false);
   }, [haltPlayback]);
 
+  const exportFrame = useCallback(
+    (kind: "json" | "csv" | "png") => {
+      const current = result;
+      const plate = scene;
+      if (!current || !plate) return;
+      const index = Math.min(timeRef.current, current.t.length - 1);
+      if (kind === "json") {
+        saveText("thermal-field.json", thermalFrameJson(current, index), "application/json");
+      } else if (kind === "csv") {
+        saveText("thermal-field.csv", thermalFrameCsv(current, index), "text/csv");
+      } else {
+        const canvas = document.createElement("canvas");
+        canvas.width = THERMAL_FIGURE_SIDE + THERMAL_FIGURE_LEGEND;
+        canvas.height = THERMAL_FIGURE_SIDE;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        paintThermalFigure(ctx, plate, temperatureUnitLabel);
+        saveDownload("thermal-field.png", canvas.toDataURL("image/png"));
+      }
+      setExportOpen(false);
+    },
+    [result, scene, temperatureUnitLabel],
+  );
+
+  const stabilityRatio = diffusion ? simParams.dt / diffusion.maxStableDt : 0;
+  const verdict =
+    solver === "crank-nicolson" ? "(unconditionally stable)" : stabilityRatio > 0.95 ? "(near limit)" : "(stable)";
+
+  const setBoundaryValue = (side: "left" | "right" | "bottom" | "top", value: number) => {
+    setActivePresetId(null);
+    commitParams((prev) => ({ ...prev, boundary: { ...prev.boundary, [side]: value } }));
+  };
+
   return (
-    <div className="relative min-h-0 flex-1 overflow-hidden">
-      <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
-        {simulationError ? (
-          <SimulationErrorDisplay error={simulationError} />
-        ) : result ? (
-          <ThermalCanvas
-            result={result}
-            timeIndex={clampedTimeIndex}
-            globalMin={globalMin}
-            globalMax={globalMax}
-            derivedFields={derivedFields}
-            visualizationMode={visualizationMode}
-            isotherms={isotherms}
-            onCanvasClick={handleCanvasClick}
-          />
-        ) : (
-          <div className="text-white text-center p-4">
-            Simulation error. Check console for details.
-          </div>
-        )}
-      </div>
-
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-background text-ink lg:overflow-hidden">
       {!uiHidden ? (
-        <>
-          <ThermalToolbar
-            simParams={simParams}
-            result={result}
-            currentTimeIndex={clampedTimeIndex}
-            playing={playing}
-            onPlayPause={togglePlay}
-            onStep={() => stepFrames(1)}
-            onResetTime={resetTime}
-            onResetAll={handleResetAll}
-            onAlphaChange={handleAlphaChange}
-            onSimulationParamsChange={handleParamsChange}
-            simulationError={simulationError}
-            visualizationMode={visualizationMode}
-            onVisualizationModeChange={setVisualizationMode}
-            showIsotherms={showIsotherms}
-            onToggleIsotherms={() => setShowIsotherms((value) => !value)}
-          />
+        <header className="z-30 flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-line bg-void-soft/85 px-3 py-2 backdrop-blur-md">
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={togglePlay} disabled={!result || simulationError !== null} aria-label={playing ? "Pause" : "Play"} className={dockButton}>
+              {playing ? "Pause" : "Play"}
+            </button>
+            <button type="button" onClick={() => stepFrames(1)} disabled={!result || simulationError !== null} aria-label="Step" title="Step one frame" className={dockButton}>
+              Step
+            </button>
+            <button type="button" onClick={resetTime} disabled={!result} aria-label="Reset time" className={dockButton}>
+              Reset
+            </button>
+            <button type="button" onClick={handleResetAll} title="Reset All" aria-label="Reset all parameters" className={dockButton}>
+              Reset all
+            </button>
+          </div>
 
-          <div className="absolute left-3 top-[68px] z-20 max-h-[calc(100%-150px)] w-[300px] overflow-y-auto">
-            <ThermalPanel
-              simParams={simParams}
-              initialPreset={initialPreset}
-              onInitialPresetChange={handleInitialPresetChange}
-              onChange={handleParamsChange}
-              materialId={materialId}
-              onMaterialChange={handleMaterialChange}
-              sourcePreset={sourcePreset}
-              onSourceChange={handleSourceChange}
-              boundaryMode={boundaryMode}
-              onBoundaryModeChange={handleBoundaryModeChange}
-              expressionText={expressionText}
-              expressionError={expressionError}
-              onExpressionTextChange={(text) => {
-                setExpressionText(text);
-                if (initialPreset === "expression") applyExpression(text);
+          <div className="flex items-center gap-1" role="group" aria-label="Playback speed">
+            {SPEEDS.map((option) => (
+              <button
+                key={option.name}
+                type="button"
+                aria-label={option.name}
+                aria-pressed={speed === option.factor}
+                onClick={() => setSpeed(option.factor)}
+                className={speed === option.factor ? dockOn : dockButton}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2" role="radiogroup" aria-label="Solver">
+            <label className="inline-flex items-center gap-1.5 text-xs text-ink">
+              <input
+                type="radio"
+                name="thermal-solver"
+                value="ftcs"
+                aria-label="FTCS Explicit"
+                checked={solver === "ftcs"}
+                onChange={() => handleSolverChange("ftcs")}
+              />
+              FTCS Explicit
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-xs text-ink">
+              <input
+                type="radio"
+                name="thermal-solver"
+                value="crank-nicolson"
+                aria-label="Crank-Nicolson Implicit"
+                checked={solver === "crank-nicolson"}
+                onChange={() => handleSolverChange("crank-nicolson")}
+              />
+              Crank-Nicolson Implicit
+            </label>
+          </div>
+
+          {result && diffusion ? (
+            <div
+              data-testid="thermal-cfl-badge"
+              className={`rounded-full border px-2.5 py-1 text-[11px] ${
+                solver === "crank-nicolson" ? "border-amber/50 text-amber" : "border-teal/40 text-teal"
+              }`}
+            >
+              {solver === "ftcs"
+                ? `rₓ + rᵧ = ${(diffusion.rx + diffusion.ry).toFixed(4)} ≤ 0.5`
+                : `rₓ + rᵧ = ${(diffusion.rx + diffusion.ry).toFixed(4)} · unconditionally stable`}
+            </div>
+          ) : null}
+
+          {result ? (
+            <div className="text-xs text-graphite">
+              <div>Time: {result.t[clampedTimeIndex].toFixed(3)} s</div>
+              <div data-testid="thermal-step">Step: {clampedTimeIndex + 1}/{result.t.length}</div>
+              <div data-testid="thermal-method">{result.method}</div>
+            </div>
+          ) : null}
+
+          {result && diffusion ? (
+            <div className={`text-xs ${verdict === "(near limit)" ? "text-amber" : "text-teal"}`} data-testid="thermal-stability">
+              <div>rx: {diffusion.rx.toFixed(4)}</div>
+              <div>ry: {diffusion.ry.toFixed(4)}</div>
+              <div>
+                rx+ry: {(diffusion.rx + diffusion.ry).toFixed(4)} {verdict}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-1">
+            <label className={labelClass}>α (diffusivity)</label>
+            <input
+              type="number"
+              min={0.0000001}
+              max={5}
+              step={0.01}
+              value={simParams.alpha}
+              onChange={(event) => {
+                const value = parseFiniteInput(event.target.value);
+                if (value === null) return;
+                handleAlphaChange(value);
               }}
-              invariants={result?.invariants ?? null}
+              className={`w-24 ${fieldClass}`}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className={labelClass}>dt</label>
+            <input
+              type="number"
+              min={0.0001}
+              max={1}
+              step={0.0001}
+              value={simParams.dt}
+              onChange={(event) => {
+                const value = parseFiniteInput(event.target.value);
+                if (value === null) return;
+                setActivePresetId(null);
+                commitParams((prev) => ({ ...prev, dt: value }));
+              }}
+              className={`w-24 ${fieldClass}`}
+            />
+            {diffusion ? <div className="text-[10px] text-graphite">FTCS limit {diffusion.maxStableDt.toExponential(2)}</div> : null}
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className={labelClass}>Steps</label>
+            <input
+              type="number"
+              min={1}
+              max={200}
+              step={1}
+              value={simParams.steps}
+              onChange={(event) => {
+                const value = parseFiniteInput(event.target.value);
+                if (value === null) return;
+                setActivePresetId(null);
+                commitParams((prev) => ({ ...prev, steps: value }));
+              }}
+              className={`w-20 ${fieldClass}`}
             />
           </div>
 
-          <CanvasControls />
-          {/* Probe display */}
-          {probePosition && probeData && (
-            <div data-testid="thermal-probe" className="absolute left-[328px] top-4 z-20 flex flex-col gap-1 text-xs text-stone-100 bg-stone-900/50 rounded-lg p-2 pointer-events-none">
-              <div>Position: ({probePosition.x.toFixed(2)}, {probePosition.y.toFixed(2)})</div>
-              <div>Temperature: {probeData.temperature.toFixed(4)}</div>
-              <div>Gradient: ({probeData.gradX.toFixed(4)}, {probeData.gradY.toFixed(4)})</div>
-              <div>|∇T|: {probeData.gradMag.toFixed(4)}</div>
-              <div>Heat flux: ({probeData.heatFluxX.toFixed(4)}, {probeData.heatFluxY.toFixed(4)})</div>
-              <div>|q|: {probeData.heatFluxMag.toFixed(4)}</div>
+          <div className="ml-auto flex items-center gap-1.5">
+            <div className="flex items-center gap-1" role="group" aria-label="Language">
+              <button type="button" aria-label="English" aria-pressed={lang === "en"} onClick={() => setLang("en")} className={lang === "en" ? dockOn : dockButton}>
+                EN
+              </button>
+              <button type="button" aria-label="Spanish" aria-pressed={lang === "es"} onClick={() => setLang("es")} className={lang === "es" ? dockOn : dockButton}>
+                ES
+              </button>
             </div>
-          )}
-        </>
+            <div className="relative" ref={exportRootRef}>
+              <button
+                type="button"
+                aria-label="Export"
+                aria-haspopup="menu"
+                aria-expanded={exportOpen}
+                disabled={!result}
+                onClick={() => setExportOpen((open) => !open)}
+                className={dockButton}
+              >
+                Export
+              </button>
+              {exportOpen && result ? (
+                <div role="menu" className="absolute right-0 z-40 mt-1 w-40 rounded-md border border-line bg-void-soft p-1 shadow-lg">
+                  <button type="button" role="menuitem" aria-label="JSON snapshot" className={`${dockButton} w-full justify-start`} onClick={() => exportFrame("json")}>
+                    JSON
+                  </button>
+                  <button type="button" role="menuitem" aria-label="CSV snapshot" className={`${dockButton} mt-1 w-full justify-start`} onClick={() => exportFrame("csv")}>
+                    CSV
+                  </button>
+                  <button type="button" role="menuitem" aria-label="PNG image" className={`${dockButton} mt-1 w-full justify-start`} onClick={() => exportFrame("png")}>
+                    PNG
+                  </button>
+                </div>
+              ) : null}
+            </div>
+            <button type="button" onClick={() => setUiHidden(true)} title="Hide UI (H)" aria-label="Hide UI" className={dockButton}>
+              Hide
+            </button>
+          </div>
+          {result && result.warnings.length > 0 ? (
+            <p data-testid="thermal-cn-note" className="w-full text-[11px] text-amber">
+              {result.warnings[0]}
+            </p>
+          ) : null}
+        </header>
       ) : (
         <button
+          type="button"
           onClick={() => setUiHidden(false)}
           title="Show UI (H)"
           aria-label="Show UI"
-          className="focusable absolute right-3 top-3 z-20 flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/70 text-graphite shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200"
+          className="focusable absolute right-3 top-3 z-20 flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/70 text-ink"
         >
-          <svg viewBox="0 0 24 24" fill="none" className="size-4" aria-hidden>
-            <path d="M2 12 C 5 6, 19 6, 22 12 C 19 18, 5 18, 2 12 Z" stroke="currentColor" strokeWidth="2" />
-            <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2" />
-          </svg>
+          Show
         </button>
       )}
+
+      {!uiHidden ? (
+        <div className="flex w-full flex-col lg:min-h-0 lg:flex-1 lg:flex-row lg:overflow-hidden">
+          <aside className="order-2 w-full shrink-0 border-t border-line bg-card/40 lg:order-1 lg:h-auto lg:w-[340px] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-t-0">
+            <h3 className="px-3 pt-3 font-display text-sm text-ink">Simulation Parameters</h3>
+            <details open className="border-b border-line">
+              <summary className="cursor-pointer px-3 py-2 text-[11px] uppercase tracking-[0.16em] text-vermilion-200">{copy.examples}</summary>
+              <div className="space-y-2 px-3 pb-3">
+                {THERMAL_EXAMPLES.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={`thermal-preset-${preset.id}`}
+                    aria-label={`Load ${preset.id}`}
+                    aria-pressed={activePresetId === preset.id}
+                    onClick={() => applyPreset(preset.id)}
+                    className={`w-full rounded-lg border p-2.5 text-left transition ${
+                      activePresetId === preset.id ? "border-vermilion-400/60 bg-vermilion-500/10" : "border-line bg-void/40 hover:border-vermilion-400/40"
+                    }`}
+                  >
+                    <div className="font-display text-sm text-ink">{lang === "en" ? preset.title.en : preset.title.es}</div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-graphite">{lang === "en" ? preset.summary.en : preset.summary.es}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {preset.badges.map((badge) => (
+                        <span key={badge} className="rounded-full border border-line px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-graphite">
+                          {badge}
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </details>
+
+            <details open className="border-b border-line">
+              <summary className="cursor-pointer px-3 py-2 text-[11px] uppercase tracking-[0.16em] text-vermilion-200">{copy.material}</summary>
+              <div className="space-y-3 px-3 pb-3 text-xs text-graphite">
+                <div className="flex flex-wrap gap-x-3 gap-y-1" role="radiogroup" aria-label="Material">
+                  {MATERIAL_PRESETS.map((material) => (
+                    <label key={material.id}>
+                      <input
+                        type="radio"
+                        name="thermal-material"
+                        value={material.id}
+                        checked={materialId === material.id}
+                        onChange={() => handleMaterialChange(material.id)}
+                      />{" "}
+                      {material.name}
+                    </label>
+                  ))}
+                </div>
+                {materialById(materialId) ? (
+                  <div data-testid="thermal-material-properties" className="text-[10px] text-graphite">
+                    k={materialById(materialId)?.conductivity} W/(m·K) · c={materialById(materialId)?.specificHeat} J/(kg·K) · α=
+                    {materialById(materialId)?.diffusivity.toExponential(4)} m²/s
+                  </div>
+                ) : (
+                  <div className="text-[10px] text-graphite">custom diffusivity</div>
+                )}
+                <div>
+                  <label className={labelClass}>Grid size:</label>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={10}
+                      max={200}
+                      step={1}
+                      value={simParams.gridX.nx}
+                      onChange={(event) => {
+                        const value = parseFiniteInput(event.target.value);
+                        if (value === null) return;
+                        setActivePresetId(null);
+                        commitParams((prev) => ({ ...prev, gridX: { ...prev.gridX, nx: value } }));
+                      }}
+                      className={`w-16 ${fieldClass}`}
+                    />
+                    <span>×</span>
+                    <input
+                      type="number"
+                      min={10}
+                      max={200}
+                      step={1}
+                      value={simParams.gridY.nx}
+                      onChange={(event) => {
+                        const value = parseFiniteInput(event.target.value);
+                        if (value === null) return;
+                        setActivePresetId(null);
+                        commitParams((prev) => ({ ...prev, gridY: { ...prev.gridY, nx: value } }));
+                      }}
+                      className={`w-16 ${fieldClass}`}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <DomainField label="x min" value={simParams.gridX.xMin} onValue={(value) => { setActivePresetId(null); commitParams((prev) => ({ ...prev, gridX: { ...prev.gridX, xMin: value } })); }} />
+                  <DomainField label="x max" value={simParams.gridX.xMax} onValue={(value) => { setActivePresetId(null); commitParams((prev) => ({ ...prev, gridX: { ...prev.gridX, xMax: value } })); }} />
+                  <DomainField label="y min" value={simParams.gridY.xMin} onValue={(value) => { setActivePresetId(null); commitParams((prev) => ({ ...prev, gridY: { ...prev.gridY, xMin: value } })); }} />
+                  <DomainField label="y max" value={simParams.gridY.xMax} onValue={(value) => { setActivePresetId(null); commitParams((prev) => ({ ...prev, gridY: { ...prev.gridY, xMax: value } })); }} />
+                </div>
+              </div>
+            </details>
+
+            <details open className="border-b border-line">
+              <summary className="cursor-pointer px-3 py-2 text-[11px] uppercase tracking-[0.16em] text-vermilion-200">{copy.sources}</summary>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 px-3 pb-3 text-xs text-ink" role="radiogroup" aria-label="Heat source">
+                <SourceRadio label="None" value="none" current={sourcePreset} onChange={handleSourceChange} />
+                <SourceRadio label="Center source" value="center" current={sourcePreset} onChange={handleSourceChange} />
+                <SourceRadio label="Uniform sink" value="sink" current={sourcePreset} onChange={handleSourceChange} />
+                <SourceRadio label="Dipole" value="dipole" current={sourcePreset} onChange={handleSourceChange} />
+                <SourceRadio label="Plate sources" value="plate" current={sourcePreset} onChange={handleSourceChange} />
+              </div>
+            </details>
+
+            <details open className="border-b border-line">
+              <summary className="cursor-pointer px-3 py-2 text-[11px] uppercase tracking-[0.16em] text-vermilion-200">{copy.boundary}</summary>
+              <div className="space-y-3 px-3 pb-3 text-xs text-graphite">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-ink" role="radiogroup" aria-label="Boundary mode">
+                  <label>
+                    <input type="radio" name="thermal-boundary" value="dirichlet" checked={boundaryMode === "dirichlet"} onChange={() => handleBoundaryModeChange("dirichlet")} /> Dirichlet
+                  </label>
+                  <label>
+                    <input type="radio" name="thermal-boundary" value="adiabatic" checked={boundaryMode === "adiabatic"} onChange={() => handleBoundaryModeChange("adiabatic")} /> Adiabatic
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <DomainField label="Left" value={numericBoundary(simParams.boundary.left)} onValue={(value) => setBoundaryValue("left", value)} />
+                  <DomainField label="Right" value={numericBoundary(simParams.boundary.right)} onValue={(value) => setBoundaryValue("right", value)} />
+                  <DomainField label="Bottom" value={numericBoundary(simParams.boundary.bottom)} onValue={(value) => setBoundaryValue("bottom", value)} />
+                  <DomainField label="Top" value={numericBoundary(simParams.boundary.top)} onValue={(value) => setBoundaryValue("top", value)} />
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor="thermal-initial">Initial condition</label>
+                  <select
+                    id="thermal-initial"
+                    aria-label="Initial condition"
+                    value={initialPreset}
+                    onChange={(event) => {
+                      if (isInitialPreset(event.target.value)) handleInitialPresetChange(event.target.value);
+                    }}
+                    className={`mt-1 w-full ${fieldClass}`}
+                  >
+                    <option value="hot-center">Hot Center</option>
+                    <option value="hot-edge">Hot Edge</option>
+                    <option value="uniform">Uniform</option>
+                    <option value="expression">Expression</option>
+                  </select>
+                </div>
+                {initialPreset === "expression" ? (
+                  <div>
+                    <label className="mb-1 block" htmlFor="thermal-expression">Initial temperature expression</label>
+                    <input
+                      id="thermal-expression"
+                      data-testid="thermal-expression"
+                      aria-label="Initial temperature expression"
+                      value={expressionText}
+                      onChange={(event) => {
+                        setExpressionText(event.target.value);
+                        if (initialPreset === "expression") applyExpression(event.target.value);
+                      }}
+                      className={`w-full ${fieldClass}`}
+                    />
+                    {expressionError ? <div className="mt-1 text-red-300">{expressionError}</div> : null}
+                  </div>
+                ) : null}
+                {result?.invariants ? (
+                  <div data-testid="thermal-invariants" className="text-[10px] text-graphite">
+                    CFL {result.invariants.cfl.sum.toFixed(4)} ≤ 0.5
+                    {result.invariants.maximumPrinciple.held ? " · maximum principle held" : ""}
+                    {result.invariants.energy.applicable && result.invariants.energy.held ? " · energy conserved" : ""}
+                  </div>
+                ) : null}
+              </div>
+            </details>
+
+            <details open>
+              <summary className="cursor-pointer px-3 py-2 text-[11px] uppercase tracking-[0.16em] text-vermilion-200">{copy.visuals}</summary>
+              <div className="space-y-3 px-3 pb-4 text-xs text-graphite">
+                <div className="flex flex-wrap gap-1" role="group" aria-label="Colormap">
+                  {COLORMAP_IDS.map((id) => (
+                    <button key={id} type="button" aria-label={COLORMAP_LABEL[id]} aria-pressed={colormap === id} onClick={() => setColormap(id)} className={colormap === id ? dockOn : dockButton}>
+                      {COLORMAP_LABEL[id]}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <button type="button" title="Temperature mode" aria-pressed={visualizationMode === "temperature"} onClick={() => setVisualizationMode("temperature")} className={visualizationMode === "temperature" ? dockOn : dockButton}>
+                    Temperature
+                  </button>
+                  <button type="button" title="Gradient mode" aria-pressed={visualizationMode === "gradient"} onClick={() => setVisualizationMode("gradient")} className={visualizationMode === "gradient" ? dockOn : dockButton}>
+                    Gradient
+                  </button>
+                  <button type="button" title="Heat flux mode" aria-pressed={visualizationMode === "heatFlux"} onClick={() => setVisualizationMode("heatFlux")} className={visualizationMode === "heatFlux" ? dockOn : dockButton}>
+                    Heat flux
+                  </button>
+                  <button type="button" title="Isotherms" aria-pressed={showIsotherms} onClick={() => setShowIsotherms((value) => !value)} className={showIsotherms ? dockOn : dockButton}>
+                    Isotherms
+                  </button>
+                  <button type="button" title="Heat flux overlay" aria-label="Heat flux overlay" aria-pressed={showFlux} onClick={() => setShowFlux((value) => !value)} className={showFlux ? dockOn : dockButton}>
+                    Flux
+                  </button>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className={labelClass} htmlFor="thermal-contours">Contour count</label>
+                  <input
+                    id="thermal-contours"
+                    aria-label="Contour count"
+                    type="number"
+                    min={1}
+                    max={12}
+                    step={1}
+                    value={contourCount}
+                    onChange={(event) => {
+                      const value = parseFiniteInput(event.target.value);
+                      if (value === null) return;
+                      const count = Math.round(value);
+                      if (count < 1 || count > 12) return;
+                      setContourCount(count);
+                    }}
+                    className={`w-20 ${fieldClass}`}
+                  />
+                </div>
+                <p className="text-[11px] leading-relaxed">{copy.fluxHint}</p>
+              </div>
+            </details>
+          </aside>
+
+          <section className="order-1 flex w-full shrink-0 flex-col lg:order-2 lg:min-h-0 lg:flex-1 lg:shrink">
+            <div className="relative flex h-[46vh] min-h-[260px] overflow-hidden lg:h-auto lg:min-h-0 lg:flex-1">
+              {simulationError ? (
+                <SimulationErrorDisplay error={simulationError} />
+              ) : scene ? (
+                <>
+                  <div className="relative min-w-0 flex-1 bg-[#100e0c]">
+                    <ThermalCanvas
+                      canvasRef={canvasRef}
+                      scene={scene}
+                      onClick={(event) => inspectPointer(event, true)}
+                      onMouseMove={(event) => inspectPointer(event, false)}
+                      onMouseLeave={() => setHover(null)}
+                    />
+                    {hover ? (
+                      <div
+                        data-testid="thermal-hover"
+                        className="pointer-events-none absolute z-10 rounded-md border border-line bg-void-soft/90 px-2 py-1.5 text-[11px] text-ink shadow-lg"
+                        style={{ left: `${hover.left}%`, top: `${hover.top}%` }}
+                      >
+                        <div>({hover.x.toFixed(2)}, {hover.y.toFixed(2)})</div>
+                        <div>T = {hover.temperature.toFixed(4)}</div>
+                        <div>|q| = {hover.fluxMag.toFixed(4)}</div>
+                      </div>
+                    ) : null}
+                    {probePosition && probeData ? (
+                      <div data-testid="thermal-probe" className="pointer-events-none absolute left-3 top-3 z-10 rounded-lg border border-line bg-void-soft/90 p-2 text-xs text-ink shadow-lg">
+                        <div>Position: ({probePosition.x.toFixed(2)}, {probePosition.y.toFixed(2)})</div>
+                        <div>Temperature: {probeData.temperature.toFixed(4)}</div>
+                        <div>Gradient: ({probeData.gradX.toFixed(4)}, {probeData.gradY.toFixed(4)})</div>
+                        <div>|∇T|: {probeData.gradMag.toFixed(4)}</div>
+                        <div>Heat flux: ({probeData.heatFluxX.toFixed(4)}, {probeData.heatFluxY.toFixed(4)})</div>
+                        <div>|q|: {probeData.heatFluxMag.toFixed(4)}</div>
+                      </div>
+                    ) : null}
+                  </div>
+                  <div data-testid="thermal-colorbar" aria-label="Temperature scale" className="flex w-16 shrink-0 flex-col bg-[#100e0c] py-3 pr-2">
+                    <div className="flex min-h-0 flex-1 gap-1">
+                      <div className="w-3 rounded-sm border border-white/30" style={{ background: colorbarGradient(colormap) }} />
+                      <div className="flex flex-col justify-between text-[10px] text-ink">
+                        <span>{formatTemperature(globalMax)}</span>
+                        <span>{formatTemperature((globalMin + globalMax) / 2)}</span>
+                        <span>{formatTemperature(globalMin)}</span>
+                      </div>
+                    </div>
+                    <div className="pt-1 text-center text-[10px] uppercase tracking-wide text-graphite">{temperatureUnitLabel}</div>
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-1 items-center justify-center text-sm text-graphite">Simulation error. Check console for details.</div>
+              )}
+            </div>
+            {result && series.length > 1 ? (
+              <TelemetryStrip
+                series={series}
+                cursor={clampedTimeIndex}
+                title={copy.chart}
+                driftLabel={boundaryMode === "adiabatic" ? copy.energyDrift : copy.energyOpen}
+                adiabatic={boundaryMode === "adiabatic"}
+                onScrub={scrubTime}
+              />
+            ) : null}
+          </section>
+        </div>
+      ) : simulationError ? (
+        <SimulationErrorDisplay error={simulationError} />
+      ) : scene ? (
+        <div className="relative min-h-0 flex-1">
+          <ThermalCanvas canvasRef={canvasRef} scene={scene} onClick={(event) => inspectPointer(event, true)} onMouseMove={(event) => inspectPointer(event, false)} onMouseLeave={() => setHover(null)} />
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+function rangeOf(u: number[][][]): { globalMin: number; globalMax: number } {
+  let globalMin = Infinity;
+  let globalMax = -Infinity;
+  for (let t = 0; t < u.length; t++) {
+    const nx = u[t].length;
+    const ny = u[t][0].length;
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++) {
+        const val = u[t][i][j];
+        if (val < globalMin) globalMin = val;
+        if (val > globalMax) globalMax = val;
+      }
+    }
+  }
+  if (!Number.isFinite(globalMin) || !Number.isFinite(globalMax)) return { globalMin: 0, globalMax: 1 };
+  return { globalMin, globalMax };
+}
+
+function numericBoundary(value: number | ((coord: number) => number)): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function DomainField({ label, value, onValue }: { label: string; value: number; onValue: (value: number) => void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label className={labelClass}>{label}</label>
+      <input
+        type="number"
+        value={value}
+        step="any"
+        onChange={(event) => {
+          const parsed = parseFiniteInput(event.target.value);
+          if (parsed === null) return;
+          onValue(parsed);
+        }}
+        className={fieldClass}
+      />
+    </div>
+  );
+}
+
+function SourceRadio({
+  label,
+  value,
+  current,
+  onChange,
+}: {
+  label: string;
+  value: ThermalSourceId;
+  current: ThermalSourceId;
+  onChange: (value: ThermalSourceId) => void;
+}) {
+  return (
+    <label>
+      <input
+        type="radio"
+        name="thermal-source"
+        value={value}
+        checked={current === value}
+        onChange={() => {
+          if (isSourceId(value)) onChange(value);
+        }}
+      />{" "}
+      {label}
+    </label>
   );
 }
 
 function SimulationErrorDisplay({ error }: { error: Error }) {
   let message = error.message;
   let detail = "";
-
   if (error instanceof NumericalInstabilityError) {
     message = "Numerical instability";
     detail = "FTCS requires: rx + ry ≤ 0.5\n\n" + error.message;
@@ -672,739 +1388,151 @@ function SimulationErrorDisplay({ error }: { error: Error }) {
     message = "Resource limit exceeded";
     detail = error.message;
   }
-
   return (
-    <div className="text-white text-center p-4 max-w-md mx-auto">
-      <div className="text-lg font-semibold text-red-400 mb-2">{message}</div>
-      <pre className="text-xs text-stone-300 text-left bg-stone-900/50 p-3 rounded overflow-auto">{detail}</pre>
+    <div className="flex flex-1 items-center justify-center p-6">
+      <div className="max-w-md text-center">
+        <div className="mb-2 text-lg font-semibold text-red-400">{message}</div>
+        <pre className="overflow-auto rounded bg-void/70 p-3 text-left text-xs text-graphite">{detail}</pre>
+      </div>
     </div>
   );
 }
 
-/**
- * Simple canvas to render the heat distribution as a color map.
- */
 function ThermalCanvas({
-  result,
-  timeIndex,
-  globalMin,
-  globalMax,
-  derivedFields,
-  visualizationMode,
-  isotherms,
-  onCanvasClick,
+  canvasRef,
+  scene,
+  onClick,
+  onMouseMove,
+  onMouseLeave,
 }: {
-  result: Heat2DResult;
-  timeIndex: number;
-  globalMin: number;
-  globalMax: number;
-  derivedFields: {
-    gradX: number[][];
-    gradY: number[][];
-    gradMag: number[][];
-    laplacian: number[][];
-    heatFluxX: number[][];
-    heatFluxY: number[][];
-  } | null;
-  visualizationMode: VisualizationMode;
-  isotherms: readonly Isotherm[];
-  onCanvasClick: (e: React.MouseEvent<HTMLCanvasElement>) => void;
+  canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  scene: PlateScene;
+  onClick: (event: React.MouseEvent<HTMLCanvasElement>) => void;
+  onMouseMove: (event: React.MouseEvent<HTMLCanvasElement>) => void;
+  onMouseLeave: () => void;
 }) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
 
-  // Handle responsive canvas sizing
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-
     const resize = () => {
       const parent = canvas.parentElement;
-      if (parent) {
-        const rect = parent.getBoundingClientRect();
-        const width = Math.floor(rect.width);
-        const height = Math.floor(rect.height);
-        if (width > 0 && height > 0 && (canvas.width !== width || canvas.height !== height)) {
-          canvas.width = width;
-          canvas.height = height;
-          setCanvasSize({ width, height });
-        }
+      if (!parent) return;
+      const rect = parent.getBoundingClientRect();
+      const cssW = Math.max(1, Math.floor(rect.width));
+      const cssH = Math.max(1, Math.floor(rect.height));
+      let scale = Math.min(window.devicePixelRatio || 1, 2);
+      if (cssW * scale > 720) scale = 720 / cssW;
+      if (cssH * scale > 720) scale = Math.min(scale, 720 / cssH);
+      const width = Math.max(1, Math.floor(cssW * scale));
+      const height = Math.max(1, Math.floor(cssH * scale));
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+        setCanvasSize({ width, height });
       }
     };
-
     resize();
     const observer = new ResizeObserver(resize);
-    observer.observe(canvas.parentElement!);
+    if (canvas.parentElement) observer.observe(canvas.parentElement);
     return () => observer.disconnect();
-  }, []);
+  }, [canvasRef]);
 
-  // Render the heatmap
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const { x, y, u } = result;
-    const nx = x.length;
-    const ny = y.length;
-
-    // Validate timeIndex bounds
-    if (timeIndex < 0 || timeIndex >= u.length) return;
-    const tempSlice = u[timeIndex];
-
-    // Use precomputed global min and max for coloring
-    const range = globalMax - globalMin;
-    const epsilon = 1e-12;
-    // Map each temperature value to a color using the shared temperatureColor helper
-    const getColor = (value: number) => temperatureColor(value, globalMin, globalMax);
-
-    const width = canvas.width;
-    const height = canvas.height;
-
-    // Clear canvas
-    ctx.clearRect(0, 0, width, height);
-
-    // Each node owns the pixels closer to it than to its neighbors (nodeSpan).
-    // The same cells are what computeGridIndex selects on click.
-    for (let i = 0; i < nx; i++) {
-      const xSpan = nodeSpan(i, nx, width);
-      for (let j = 0; j < ny; j++) {
-        const ySpan = nodeSpan(j, ny, height);
-        ctx.fillStyle = getColor(tempSlice[i][j]);
-        ctx.fillRect(xSpan.start, ySpan.start, xSpan.end - xSpan.start, ySpan.end - ySpan.start);
-      }
+    if (!ctx || canvas.width < 1 || canvas.height < 1) return;
+    try {
+      paintThermalPlate(ctx, canvas.width, canvas.height, scene);
+    } catch {
+      ctx.fillStyle = "#100e0c";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
-
-    // Grid lines on the cell edges, so the lines outline the probed cells.
-    ctx.strokeStyle = "rgba(255,255,255,0.1)";
-    ctx.lineWidth = 0.5;
-    for (let i = 0; i <= nx; i++) {
-      const xPos = i === 0 ? 0 : i === nx ? width : nodeSpan(i, nx, width).start;
-      ctx.beginPath();
-      ctx.moveTo(xPos, 0);
-      ctx.lineTo(xPos, height);
-      ctx.stroke();
-    }
-    for (let j = 0; j <= ny; j++) {
-      const yPos = j === 0 ? 0 : j === ny ? height : nodeSpan(j, ny, height).start;
-      ctx.beginPath();
-      ctx.moveTo(0, yPos);
-      ctx.lineTo(width, yPos);
-      ctx.stroke();
-    }
-
-    if (isotherms.length > 0) {
-      const xMin = x[0];
-      const xMax = x[nx - 1];
-      const yMin = y[0];
-      const yMax = y[ny - 1];
-      ctx.save();
-      ctx.strokeStyle = "rgba(255, 220, 90, 0.95)";
-      ctx.lineWidth = 1.5;
-      ctx.lineJoin = "round";
-      for (const iso of isotherms) {
-        for (const line of iso.lines) {
-          if (line.points.length < 2) continue;
-          ctx.beginPath();
-          for (let k = 0; k < line.points.length; k++) {
-            const mapped = isothermCanvasPoint(
-              line.points[k].x,
-              line.points[k].y,
-              xMin,
-              xMax,
-              yMin,
-              yMax,
-              width,
-              height,
-            );
-            if (k === 0) ctx.moveTo(mapped.x, mapped.y);
-            else ctx.lineTo(mapped.x, mapped.y);
-          }
-          if (line.closed) ctx.closePath();
-          ctx.stroke();
-        }
-      }
-      ctx.restore();
-    }
-
-    // Draw coordinate axes with labels
-    ctx.strokeStyle = "rgba(255,255,255,0.8)";
-    ctx.lineWidth = 1;
-    ctx.fillStyle = "white";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "10px sans-serif";
-
-    // X-axis
-    ctx.beginPath();
-    ctx.moveTo(0, height / 2);
-    ctx.lineTo(width, height / 2);
-    ctx.stroke();
-    // X-axis ticks and labels
-    const numXTicks = 5;
-    for (let i = 0; i <= numXTicks; i++) {
-      const xPos = (i / numXTicks) * width;
-      const xValue = result.x[0] + (i / numXTicks) * (result.x[result.x.length - 1] - result.x[0]);
-      ctx.beginPath();
-      ctx.moveTo(xPos, height / 2 - 3);
-      ctx.lineTo(xPos, height / 2 + 3);
-      ctx.stroke();
-      ctx.fillText(xValue.toFixed(2), xPos, height / 2 + 15);
-    }
-    // X-axis label
-    ctx.fillText("x", width / 2, height - 10);
-
-    // Y-axis
-    ctx.beginPath();
-    ctx.moveTo(width / 2, 0);
-    ctx.lineTo(width / 2, height);
-    ctx.stroke();
-    // Y-axis ticks and labels
-    const numYTicks = 5;
-    for (let i = 0; i <= numYTicks; i++) {
-      const yPos = (i / numYTicks) * height;
-      const yValue = result.y[0] + (i / numYTicks) * (result.y[result.y.length - 1] - result.y[0]);
-      ctx.beginPath();
-      ctx.moveTo(width / 2 - 3, yPos);
-      ctx.lineTo(width / 2 + 3, yPos);
-      ctx.stroke();
-      ctx.fillText(yValue.toFixed(2), width / 2 - 15, yPos);
-    }
-    // Y-axis label
-    ctx.save();
-    ctx.translate(10, height / 2);
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillText("y", 0, 0);
-    ctx.restore();
-
-    // Draw gradient or heat flux vectors (if derived fields available)
-    if (derivedFields && visualizationMode !== 'temperature') {
-      // Decimate grid for vector display (show every Nth point to avoid clutter)
-      const stride = Math.max(1, Math.floor(nx / 20)); // Aim for ~20 points in each direction
-
-      // Determine which field to show based on visualizationMode
-      let fieldX: number[][], fieldY: number[][];
-      let strokeColor: string, fillColor: string;
-
-      if (visualizationMode === 'gradient') {
-        fieldX = derivedFields.gradX;
-        fieldY = derivedFields.gradY;
-        strokeColor = "rgba(0, 255, 0, 0.7)"; // Green for gradient
-        fillColor = "rgba(0, 255, 0, 0.9)";
-      } else if (visualizationMode === 'heatFlux') {
-        fieldX = derivedFields.heatFluxX;
-        fieldY = derivedFields.heatFluxY;
-        strokeColor = "rgba(255, 0, 0, 0.7)"; // Red for heat flux
-        fillColor = "rgba(255, 0, 0, 0.9)";
-      } else {
-        // Default to gradient (should not happen since we check !== 'temperature')
-        fieldX = derivedFields.gradX;
-        fieldY = derivedFields.gradY;
-        strokeColor = "rgba(0, 255, 0, 0.7)";
-        fillColor = "rgba(0, 255, 0, 0.9)";
-      }
-
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 1.5;
-      ctx.fillStyle = fillColor;
-
-      for (let i = 0; i < nx; i += stride) {
-        for (let j = 0; j < ny; j += stride) {
-          // Skip boundary points for cleaner visualization
-          if (i === 0 || i === nx - 1 || j === 0 || j === ny - 1) continue;
-
-          const vecX = fieldX[i][j];
-          const vecY = fieldY[i][j];
-
-          // Skip if vector is too small to visualize meaningfully
-          const vecMag = Math.sqrt(vecX * vecX + vecY * vecY);
-          if (vecMag < 1e-6) continue;
-
-          // Scale vector for visualization (adjust scaling factor as needed)
-          const scale = 0.1; // Adjust this to make vectors visible but not overwhelming
-          const scaledVecX = vecX * scale;
-          const scaledVecY = vecY * scale;
-
-          // Convert grid indices to canvas coordinates using canonical transform
-          // indexToCanvasPoint gives vertex-normalized position in [0,1];
-          // multiply by canvas dimension for pixel positions.
-          const canvasX1 = indexToCanvasPoint(i, nx) * width;
-          const canvasY1 = indexToCanvasPoint(j, ny) * height;
-          const canvasX2 = canvasX1 + scaledVecX;
-          const canvasY2 = canvasY1 + scaledVecY;
-
-          // Draw vector as line with arrow head
-          ctx.beginPath();
-          ctx.moveTo(canvasX1, canvasY1);
-          ctx.lineTo(canvasX2, canvasY2);
-          ctx.stroke();
-
-          // Draw arrow head
-          const arrowSize = 3;
-          const angle = Math.atan2(scaledVecY, scaledVecX);
-          ctx.beginPath();
-          ctx.moveTo(
-            canvasX2 - arrowSize * Math.cos(angle - Math.PI / 6),
-            canvasY2 - arrowSize * Math.sin(angle - Math.PI / 6)
-          );
-          ctx.lineTo(canvasX2, canvasY2);
-          ctx.lineTo(
-            canvasX2 - arrowSize * Math.cos(angle + Math.PI / 6),
-            canvasY2 - arrowSize * Math.sin(angle + Math.PI / 6)
-          );
-          ctx.closePath();
-          ctx.fill();
-        }
-      }
-    }
-
-    // Draw temperature scale legend (color bar)
-    if (result) {
-      const legendWidth = 20;
-      const legendHeight = Math.max(100, height * 0.8); // Make it reasonably tall
-      const legendX = width - legendWidth - 10; // 10px padding from right
-      const legendY = (height - legendHeight) / 2; // Centered vertically
-
-      // Draw legend background
-      ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
-      ctx.fillRect(legendX - 5, legendY - 5, legendWidth + 10, legendHeight + 10);
-
-      // Draw color gradient
-      const gradient = ctx.createLinearGradient(0, legendY, 0, legendY + legendHeight);
-      gradient.addColorStop(0, temperatureColor(globalMax, globalMin, globalMax)); // Red for max (top)
-      gradient.addColorStop(1, temperatureColor(globalMin, globalMin, globalMax)); // Blue for min (bottom)
-
-      ctx.fillStyle = gradient;
-      ctx.fillRect(legendX, legendY, legendWidth, legendHeight);
-
-      // Draw legend border
-      ctx.strokeStyle = "rgba(255,255,255,0.7)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(legendX, legendY, legendWidth, legendHeight);
-
-      // Draw legend labels (min and max)
-      ctx.fillStyle = "white";
-      ctx.textAlign = "right";
-      ctx.textBaseline = "bottom";
-      ctx.font = "10px sans-serif";
-      ctx.fillText(globalMin.toFixed(2), legendX - 5, legendY + legendHeight + 15);
-
-      ctx.textAlign = "right";
-      ctx.textBaseline = "top";
-      ctx.fillText(globalMax.toFixed(2), legendX - 5, legendY - 5);
-    }
-  }, [result, timeIndex, globalMin, globalMax, canvasSize, derivedFields, visualizationMode, isotherms]);
+  }, [canvasRef, scene, canvasSize]);
 
   return (
     <canvas
       ref={canvasRef}
       data-testid="thermal-canvas"
-      className="w-full h-full border border-white/20"
+      className="h-full w-full"
       style={{ width: "100%", height: "100%" }}
-      onClick={onCanvasClick}
+      onClick={onClick}
+      onMouseMove={onMouseMove}
+      onMouseLeave={onMouseLeave}
     />
   );
 }
 
-/**
- * Toolbar for thermal workspace with play/pause and time controls.
- */
-function ThermalToolbar({
-  simParams,
-  result,
-  currentTimeIndex,
-  playing,
-  onPlayPause,
-  onStep,
-  onResetTime,
-  onResetAll,
-  onAlphaChange,
-  onSimulationParamsChange,
-  simulationError,
-  visualizationMode,
-  onVisualizationModeChange,
-  showIsotherms,
-  onToggleIsotherms,
+function TelemetryStrip({
+  series,
+  cursor,
+  title,
+  driftLabel,
+  adiabatic,
+  onScrub,
 }: {
-  simParams: Heat2DParams;
-  result: Heat2DResult | null;
-  currentTimeIndex: number;
-  playing: boolean;
-  onPlayPause: () => void;
-  onStep: () => void;
-  onResetTime: () => void;
-  onResetAll: () => void;
-  onAlphaChange: (alpha: number) => void;
-  onSimulationParamsChange: (update: Heat2DParams | ((prev: Heat2DParams) => Heat2DParams)) => void;
-  simulationError: Error | null;
-  visualizationMode: VisualizationMode;
-  onVisualizationModeChange: (mode: VisualizationMode) => void;
-  showIsotherms: boolean;
-  onToggleIsotherms: () => void;
+  series: SeriesPoint[];
+  cursor: number;
+  title: string;
+  driftLabel: string;
+  adiabatic: boolean;
+  onScrub: (index: number) => void;
 }) {
-  const handleAlphaChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFiniteInput(e.target.value);
-    if (value === null) return;
-    onAlphaChange(value);
-  };
-
-  const handleDtChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFiniteInput(e.target.value);
-    if (value === null) return;
-    onSimulationParamsChange((prev) => ({ ...prev, dt: value }));
-  };
-
-  const handleStepsChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value;
-    const value = parseFiniteInput(raw);
-    if (value === null) return;
-    onSimulationParamsChange((prev) => ({ ...prev, steps: value }));
-  };
-
-  // Memoize expensive computations that depend on simParams
-  const { gridX, gridY, alpha } = simParams;
-  const maxStableDt = useMemo(() => computeMaxStableDt(gridX, gridY, alpha), [gridX, gridY, alpha]);
-  const stabilityRatio = simParams.dt / maxStableDt;
-
-  // Memoize grid calculations
-  const xGrid = useMemo(() => buildGrid(gridX), [gridX]);
-  const yGrid = useMemo(() => buildGrid(gridY), [gridY]);
-  const dx = xGrid[1] - xGrid[0];
-  const dy = yGrid[1] - yGrid[0];
-  const rx = (simParams.alpha * simParams.dt) / (dx * dx);
-  const ry = (simParams.alpha * simParams.dt) / (dy * dy);
+  const width = 640;
+  const height = 86;
+  const cursorIndex = Math.max(0, Math.min(series.length - 1, cursor));
+  const now = series[cursorIndex];
+  const values = series.flatMap((point) => {
+    const row = [point.min, point.max, point.mean];
+    if (point.probe !== null) row.push(point.probe);
+    return row;
+  });
+  const extent = chartExtent(values);
+  const maxPath = seriesPolyline(series, "max", width, height, extent);
+  const meanPath = seriesPolyline(series, "mean", width, height, extent);
+  const minPath = seriesPolyline(series, "min", width, height, extent);
+  const probePath = series.some((point) => point.probe !== null) ? seriesPolyline(series, "probe", width, height, extent) : "";
+  const t0 = series[0].time;
+  const t1 = series[series.length - 1].time;
+  const cursorX = t1 > t0 ? ((now.time - t0) / (t1 - t0)) * width : width / 2;
+  const drift = energyDrift(series[0].energy, now.energy);
 
   return (
-    <div className="absolute bottom-3 left-3 right-3 z-30 flex flex-wrap gap-2 items-end">
-      <div className="flex flex-col gap-1">
-        <label className="text-xs text-graphite">α (diffusivity)</label>
-        <input
-          type="number"
-          min={0.0000001}
-          max={5}
-          step={0.01}
-          value={simParams.alpha}
-          onChange={handleAlphaChange}
-          className="w-20 rounded border border-line bg-white/20 text-xs text-white focus:border-vermilion-400 focus:ring-vermilion-400"
-        />
+    <div data-testid="thermal-chart" className="shrink-0 border-t border-line bg-void-soft/50 px-3 py-2">
+      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] uppercase tracking-[0.14em] text-graphite">
+        <span>{title}</span>
+        <span className="text-[#e0673d]">Tmax {formatTemperature(now.max)}</span>
+        <span className="text-[#7dd6c4]">Tmean {formatTemperature(now.mean)}</span>
+        <span className="text-[#8eb6ff]">Tmin {formatTemperature(now.min)}</span>
+        <span className="text-[#f2d48a]">Tprobe {now.probe === null ? "—" : formatTemperature(now.probe)}</span>
       </div>
-      <div className="flex flex-col gap-1">
-        <label className="text-xs text-graphite">dt</label>
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-16 w-full" role="img" aria-label={title}>
+        <path data-testid="thermal-series-max" d={maxPath} fill="none" stroke="#e0673d" strokeWidth="1.7" />
+        <path data-testid="thermal-series-mean" d={meanPath} fill="none" stroke="#7dd6c4" strokeWidth="1.5" />
+        <path data-testid="thermal-series-min" d={minPath} fill="none" stroke="#8eb6ff" strokeWidth="1.5" />
+        {probePath ? <path data-testid="thermal-series-probe" d={probePath} fill="none" stroke="#f2d48a" strokeWidth="1.6" /> : null}
+        <line data-testid="thermal-cursor" x1={cursorX} x2={cursorX} y1={0} y2={height} stroke="rgba(240,238,229,0.45)" strokeWidth="1" />
+      </svg>
+      <div className="mt-1 flex items-center gap-3">
         <input
-          type="number"
-          min={0.0001}
-          max={1}
-          step={0.0001}
-          value={simParams.dt}
-          onChange={handleDtChange}
-          className="w-20 rounded border border-line bg-white/20 text-xs text-white focus:border-vermilion-400 focus:ring-vermilion-400"
-        />
-        <div className="text-[10px] text-stone-500">
-          Max stable: {maxStableDt.toExponential(2)}
-        </div>
-      </div>
-      <div className="flex flex-col gap-1">
-        <label className="text-xs text-graphite">Steps</label>
-        <input
-          type="number"
-          min={1}
-          max={200}
+          type="range"
+          min={0}
+          max={series.length - 1}
           step={1}
-          value={simParams.steps}
-          onChange={handleStepsChange}
-          className="w-20 rounded border border-line bg-white/20 text-xs text-white focus:border-vermilion-400 focus:ring-vermilion-400"
+          value={cursorIndex}
+          aria-label="Time index"
+          onChange={(event) => {
+            const value = parseFiniteInput(event.target.value);
+            if (value === null) return;
+            onScrub(value);
+          }}
+          className="min-w-0 flex-1"
         />
-      </div>
-      <div className="flex flex-col gap-1">
-        <button
-          onClick={onPlayPause}
-          disabled={!result || simulationError !== null}
-          aria-label={playing ? "Pause" : "Play"}
-          className="flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {playing ? "❚❚" : "▶"}
-        </button>
-        <button
-          onClick={onStep}
-          disabled={!result || simulationError !== null}
-          aria-label="Step"
-          title="Step one frame"
-          className="flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[13px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          +1
-        </button>
-        <button
-          onClick={onResetTime}
-          disabled={!result}
-          aria-label="Reset time"
-          className="flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          ⟲
-        </button>
-        <button
-          onClick={onResetAll}
-          title="Reset All"
-          className="flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200"
-        >
-          ⤢
-        </button>
-      </div>
-      {result && (
-        <div className="flex flex-col gap-1 text-xs text-graphite">
-          <div>Time: {result.t[currentTimeIndex].toFixed(3)} s</div>
-          <div data-testid="thermal-step">Step: {currentTimeIndex + 1}/{result.t.length}</div>
-          <div className={stabilityRatio > 0.95 ? "text-yellow-400" : "text-green-400"}>
-            <div>rx: {rx.toFixed(4)}</div>
-            <div>ry: {ry.toFixed(4)}</div>
-            <div>rx+ry: {(rx + ry).toFixed(4)} {stabilityRatio > 0.95 ? "(near limit)" : "(stable)"}</div>
-          </div>
+        <div data-testid="thermal-energy" className="shrink-0 text-[11px] text-graphite">
+          thermal energy {now.energy.toExponential(3)} · {adiabatic ? `${driftLabel} ${drift.toExponential(2)}` : driftLabel}
         </div>
-      )}
-
-      {/* Visualization controls */}
-      {result && (
-        <div className="flex flex-col gap-1 text-xs text-graphite">
-          <div className="font-medium">Visualization</div>
-          <div className="flex space-x-2">
-            <button
-              onClick={() => onVisualizationModeChange('temperature')}
-              className={visualizationMode === 'temperature' ? "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200" : "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/50 text-[17px] leading-none text-graphite shadow-sm"}
-              aria-pressed={visualizationMode === 'temperature'}
-              title="Temperature mode"
-            >
-              ∇T
-            </button>
-            <button
-              onClick={() => onVisualizationModeChange('gradient')}
-              className={visualizationMode === 'gradient' ? "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200" : "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/50 text-[17px] leading-none text-graphite shadow-sm"}
-              aria-pressed={visualizationMode === 'gradient'}
-              title="Gradient mode"
-            >
-              ∇
-            </button>
-            <button
-              onClick={() => onVisualizationModeChange('heatFlux')}
-              className={visualizationMode === 'heatFlux' ? "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200" : "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/50 text-[17px] leading-none text-graphite shadow-sm"}
-              aria-pressed={visualizationMode === 'heatFlux'}
-              title="Heat flux mode"
-            >
-              q
-            </button>
-            <button
-              onClick={onToggleIsotherms}
-              className={showIsotherms ? "flex h-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 px-2 text-[12px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200" : "flex h-9 items-center justify-center rounded-lg border border-line bg-void-soft/50 px-2 text-[12px] leading-none text-graphite shadow-sm"}
-              aria-pressed={showIsotherms}
-              title="Isotherms"
-            >
-              iso
-            </button>
-          </div>
-          <div className="text-[10px] text-stone-500">
-            Temperature (blue→red) vs Gradient (green) vs Heat Flux (red)
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Panel for detailed thermal simulation controls (initial condition, boundary, etc.)
- * For now, we keep it simple and just show the parameters.
- * In a full implementation, we would have more controls for initial/boundary conditions.
- */
-function ThermalPanel({
-  simParams,
-  initialPreset,
-  onInitialPresetChange,
-  onChange,
-  materialId,
-  onMaterialChange,
-  sourcePreset,
-  onSourceChange,
-  boundaryMode,
-  onBoundaryModeChange,
-  expressionText,
-  expressionError,
-  onExpressionTextChange,
-  invariants,
-}: {
-  simParams: Heat2DParams;
-  initialPreset: InitialPreset;
-  onInitialPresetChange: (preset: InitialPreset) => void;
-  onChange: (update: Heat2DParams | ((prev: Heat2DParams) => Heat2DParams)) => void;
-  materialId: string;
-  onMaterialChange: (id: string) => void;
-  sourcePreset: SourcePreset;
-  onSourceChange: (preset: SourcePreset) => void;
-  boundaryMode: BoundaryMode;
-  onBoundaryModeChange: (mode: BoundaryMode) => void;
-  expressionText: string;
-  expressionError: string | null;
-  onExpressionTextChange: (text: string) => void;
-  invariants: ThermalInvariants | null;
-}) {
-  const handleInitialPresetChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const preset = e.target.value as InitialPreset;
-    onInitialPresetChange(preset);
-  };
-
-  const handleGridXChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFiniteInput(e.target.value);
-    if (value === null) return;
-    onChange((prev) => ({
-      ...prev,
-      gridX: { ...prev.gridX, nx: value },
-    }));
-  };
-
-  const handleGridYChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFiniteInput(e.target.value);
-    if (value === null) return;
-    onChange((prev) => ({
-      ...prev,
-      gridY: { ...prev.gridY, nx: value },
-    }));
-  };
-
-  return (
-    <div className="space-y-4 p-4 rounded-lg border border-white/10 bg-void-soft/50 backdrop-blur-md">
-      <h3 className="text-sm font-medium text-white mb-2">Simulation Parameters</h3>
-      <div className="space-y-2 text-xs text-graphite">
-        <div>
-          <label className="mr-2">Grid size:</label>
-          <input
-            type="number"
-            min={10}
-            max={200}
-            step={1}
-            value={simParams.gridX.nx}
-            onChange={handleGridXChange}
-            className="w-16 rounded border border-line bg-white/20 text-xs text-white focus:border-vermilion-400 focus:ring-vermilion-400"
-          /> ×{" "}
-          <input
-            type="number"
-            min={10}
-            max={200}
-            step={1}
-            value={simParams.gridY.nx}
-            onChange={handleGridYChange}
-            className="w-16 rounded border border-line bg-white/20 text-xs text-white focus:border-vermilion-400 focus:ring-vermilion-400"
-          />
-        </div>
-        <div>
-          <label className="mr-2">Domain:</label>
-          <span>
-            X: [{simParams.gridX.xMin}, {simParams.gridX.xMax}]
-          </span>
-          <br />
-          <span>
-            Y: [{simParams.gridY.xMin}, {simParams.gridY.xMax}]
-          </span>
-        </div>
-        <div>
-          <div className="mb-1">Boundary</div>
-          <div className="flex flex-wrap gap-x-2 gap-y-1" role="radiogroup" aria-label="Boundary mode">
-            <label>
-              <input
-                type="radio"
-                name="thermal-boundary"
-                value="dirichlet"
-                checked={boundaryMode === "dirichlet"}
-                onChange={() => onBoundaryModeChange("dirichlet")}
-              />{" "}
-              Dirichlet
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="thermal-boundary"
-                value="adiabatic"
-                checked={boundaryMode === "adiabatic"}
-                onChange={() => onBoundaryModeChange("adiabatic")}
-              />{" "}
-              Adiabatic
-            </label>
-          </div>
-        </div>
-        <div>
-          <label className="mr-2">Initial condition:</label>
-          <select
-            aria-label="Initial condition"
-            value={initialPreset}
-            onChange={handleInitialPresetChange}
-            className="w-24 rounded border border-line bg-white/20 text-xs text-white focus:border-vermilion-400 focus:ring-vermilion-400"
-          >
-            <option value="hot-center">Hot Center</option>
-            <option value="hot-edge">Hot Edge</option>
-            <option value="uniform">Uniform</option>
-            <option value="expression">Expression</option>
-          </select>
-        </div>
-        {initialPreset === "expression" ? (
-          <div>
-            <label className="mb-1 block" htmlFor="thermal-expression">Initial temperature expression</label>
-            <input
-              id="thermal-expression"
-              data-testid="thermal-expression"
-              aria-label="Initial temperature expression"
-              value={expressionText}
-              onChange={(event) => onExpressionTextChange(event.target.value)}
-              className="w-full rounded border border-line bg-white/20 text-xs text-white focus:border-vermilion-400 focus:ring-vermilion-400"
-            />
-            {expressionError ? <div className="mt-1 text-red-300">{expressionError}</div> : null}
-          </div>
-        ) : null}
-        <div>
-          <div className="mb-1">Material</div>
-          <div className="flex flex-wrap gap-x-2 gap-y-1" role="radiogroup" aria-label="Material">
-            {MATERIAL_PRESETS.map((material) => (
-              <label key={material.id}>
-                <input
-                  type="radio"
-                  name="thermal-material"
-                  value={material.id}
-                  checked={materialId === material.id}
-                  onChange={() => onMaterialChange(material.id)}
-                />{" "}
-                {material.name}
-              </label>
-            ))}
-          </div>
-          {materialById(materialId) ? (
-            <div data-testid="thermal-material-properties" className="mt-1 text-[10px] text-stone-400">
-              k={materialById(materialId)?.conductivity} W/(m·K) · c={materialById(materialId)?.specificHeat} J/(kg·K) · α=
-              {materialById(materialId)?.diffusivity.toExponential(4)} m²/s
-            </div>
-          ) : (
-            <div className="mt-1 text-[10px] text-stone-400">custom diffusivity</div>
-          )}
-        </div>
-        <div>
-          <div className="mb-1">Heat source</div>
-          <div className="flex flex-wrap gap-x-2 gap-y-1" role="radiogroup" aria-label="Heat source">
-            <label>
-              <input type="radio" name="thermal-source" value="none" checked={sourcePreset === "none"} onChange={() => onSourceChange("none")} />{" "}
-              None
-            </label>
-            <label>
-              <input type="radio" name="thermal-source" value="center" checked={sourcePreset === "center"} onChange={() => onSourceChange("center")} />{" "}
-              Center source
-            </label>
-            <label>
-              <input type="radio" name="thermal-source" value="sink" checked={sourcePreset === "sink"} onChange={() => onSourceChange("sink")} />{" "}
-              Uniform sink
-            </label>
-          </div>
-        </div>
-        {invariants ? (
-          <div data-testid="thermal-invariants" className="text-[10px] text-stone-400">
-            CFL {invariants.cfl.sum.toFixed(4)} ≤ 0.5
-            {invariants.maximumPrinciple.held ? " · maximum principle held" : ""}
-            {invariants.energy.applicable && invariants.energy.held ? " · energy conserved" : ""}
-          </div>
-        ) : null}
       </div>
     </div>
   );
