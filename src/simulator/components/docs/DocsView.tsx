@@ -71,6 +71,13 @@ export function DocsView() {
               {s.title[lang]}
             </button>
           ))}
+          <a
+            href="/changelog"
+            data-testid="docs-changelog"
+            className="mt-3 block rounded px-2 py-1.5 text-left text-xs font-medium text-vermilion-200 ring-1 ring-vermilion-400/30 hover:bg-white/5"
+          >
+            {lang === "en" ? "Changelog" : "Registro de cambios"}
+          </a>
         </nav>
       </aside>
 
