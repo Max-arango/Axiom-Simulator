@@ -191,23 +191,27 @@ function contoursAt(
 
       if (code === 5 || code === 10) {
         const center = (c00 + c10 + c11 + c01) / 4;
+        // Equality counts as inside: the two regions meet at the center point.
         const centerInside = center >= level;
+        // Asymptotic decider: inside corners are joined through the center when
+        // the center is inside, so the segments isolate the outside corners.
+        // The opposite pairing isolates the inside corners.
         if (code === 5) {
-          // c00 and c11 inside.
+          // c00 and c11 inside; c10 and c01 outside.
           if (centerInside) {
-            addSegment(left, bottom);
-            addSegment(right, top);
-          } else {
             addSegment(bottom, right);
             addSegment(left, top);
+          } else {
+            addSegment(left, bottom);
+            addSegment(right, top);
           }
         } else if (centerInside) {
-          // c10 and c01 inside.
-          addSegment(bottom, right);
-          addSegment(left, top);
-        } else {
+          // c10 and c01 inside; c00 and c11 outside.
           addSegment(left, bottom);
           addSegment(right, top);
+        } else {
+          addSegment(bottom, right);
+          addSegment(left, top);
         }
         continue;
       }

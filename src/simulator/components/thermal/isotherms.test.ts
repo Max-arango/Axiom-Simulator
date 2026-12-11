@@ -97,25 +97,43 @@ describe("extractIsotherms", () => {
     }
   });
 
-  it("connects the inside of a saddle when the bilinear center is inside", () => {
-    const x = [0, 1];
-    const y = [0, 1];
-    // Opposite corners inside: (1, 0) and (0, 1). Center average is 0.5, on the level.
+  it("joins the inside corners of a saddle when the bilinear center is inside", () => {
+    // u[i][j]: (1, 0) and (0, 1) are inside at level 0.4. Center average is 0.5.
+    // f = x + y − 2xy stays above 0.4 along the diagonal, so those corners connect.
     const inside = extractIsotherms(
       [
         [0, 1],
         [1, 0],
       ],
-      x,
-      y,
-      [0.5],
+      [0, 1],
+      [0, 1],
+      [0.4],
     )[0].lines;
-    expect(hasPair(inside, 0.5, 0, 1, 0.5)).toBe(true);
-    expect(hasPair(inside, 0, 0.5, 0.5, 1)).toBe(true);
-    expect(hasPair(inside, 0.5, 0, 0, 0.5)).toBe(false);
+    expect(hasPair(inside, 0.4, 0, 0, 0.4)).toBe(true);
+    expect(hasPair(inside, 1, 0.6, 0.6, 1)).toBe(true);
+    expect(hasPair(inside, 0.4, 0, 1, 0.6)).toBe(false);
+    expect(hasPair(inside, 0, 0.4, 0.6, 1)).toBe(false);
   });
 
-  it("connects the outside of a saddle when the bilinear center is outside", () => {
+  it("joins the other inside diagonal when the bilinear center is inside", () => {
+    // (0, 0) and (1, 1) inside. Center is 0.5 > 0.4, and f = 1 − x − y + 2xy
+    // stays above the level on x = y.
+    const inside = extractIsotherms(
+      [
+        [1, 0],
+        [0, 1],
+      ],
+      [0, 1],
+      [0, 1],
+      [0.4],
+    )[0].lines;
+    expect(hasPair(inside, 0.6, 0, 1, 0.4)).toBe(true);
+    expect(hasPair(inside, 0, 0.6, 0.4, 1)).toBe(true);
+    expect(hasPair(inside, 0.6, 0, 0, 0.6)).toBe(false);
+    expect(hasPair(inside, 1, 0.4, 0.4, 1)).toBe(false);
+  });
+
+  it("joins the outside corners of a saddle when the bilinear center is outside", () => {
     const outside = extractIsotherms(
       [
         [0, 0.6],
@@ -125,15 +143,33 @@ describe("extractIsotherms", () => {
       [0, 1],
       [0.5],
     )[0].lines;
-    // Center is 0.3, below the level. Outside corners (0, 0) and (1, 1) are joined
-    // through the bottom-left and right-top crossings.
+    // Center is 0.3, below the level, so (0, 0) and (1, 1) connect and the
+    // inside corners (1, 0) and (0, 1) are cut off.
     // Crossings from 0 up to 0.6 sit at t = 0.5/0.6. Crossings from 0.6 down to 0
     // sit at t = (0.6-0.5)/0.6 from the high vertex, which is y or x = 1/6.
     const fromLow = 0.5 / 0.6;
     const fromHigh = (0.6 - 0.5) / 0.6;
-    expect(hasPair(outside, fromLow, 0, 0, fromLow)).toBe(true);
-    expect(hasPair(outside, 1, fromHigh, fromHigh, 1)).toBe(true);
-    expect(hasPair(outside, fromLow, 0, 1, fromHigh)).toBe(false);
+    expect(hasPair(outside, fromLow, 0, 1, fromHigh)).toBe(true);
+    expect(hasPair(outside, 0, fromLow, fromHigh, 1)).toBe(true);
+    expect(hasPair(outside, fromLow, 0, 0, fromLow)).toBe(false);
+    expect(hasPair(outside, 1, fromHigh, fromHigh, 1)).toBe(false);
+  });
+
+  it("cuts off the inside diagonal when the bilinear center is outside", () => {
+    // (0, 0) and (1, 1) are the high corners, but the center 0.5 is below 0.6.
+    const outside = extractIsotherms(
+      [
+        [1, 0],
+        [0, 1],
+      ],
+      [0, 1],
+      [0, 1],
+      [0.6],
+    )[0].lines;
+    expect(hasPair(outside, 0.4, 0, 0, 0.4)).toBe(true);
+    expect(hasPair(outside, 1, 0.6, 0.6, 1)).toBe(true);
+    expect(hasPair(outside, 0.4, 0, 1, 0.6)).toBe(false);
+    expect(hasPair(outside, 0, 0.4, 0.6, 1)).toBe(false);
   });
 
   it("rejects a non-finite sample and a decreasing axis", () => {

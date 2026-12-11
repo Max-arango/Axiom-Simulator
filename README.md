@@ -39,7 +39,7 @@ Full Conway's Game of Life implementation with:
 - **State** — Zustand 5 (separate store per domain)
 - **Math engine** — custom lexer → parser → AST → evaluator (no `eval()`)
 - **Rendering** — Canvas 2D, WebGL (fractals), recharts (graphs)
-- **Testing** — Vitest 3 (1839 tests); Playwright via `pnpm e2e`
+- **Testing** — Vitest 3 (1991 tests); Playwright via `pnpm e2e`
 - **Deploy** — Vercel (landing) + systemd user units (simulator)
 
 ## Development
