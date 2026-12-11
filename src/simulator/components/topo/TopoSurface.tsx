@@ -65,6 +65,29 @@ function lineIndices(n: number): Uint32Array {
   return new Uint32Array(idx);
 }
 
+/** Unique edges of a triangulation. Used when the mesh is not a parameter grid. */
+function linesFromTriangles(indices: Uint32Array): Uint32Array {
+  const seen = new Set<string>();
+  const out: number[] = [];
+  for (let t = 0; t < indices.length; t += 3) {
+    const tri = [indices[t], indices[t + 1], indices[t + 2]];
+    for (let e = 0; e < 3; e++) {
+      const u = tri[e], v = tri[(e + 1) % 3];
+      const key = u < v ? `${u}_${v}` : `${v}_${u}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(u, v);
+    }
+  }
+  return new Uint32Array(out);
+}
+
+function wireframeLines(mesh: { n: number; gridPos: Float32Array; indices: Uint32Array }): Uint32Array {
+  const gridVerts = (mesh.n + 1) * (mesh.n + 1);
+  if (mesh.gridPos.length === gridVerts * 3) return lineIndices(mesh.n);
+  return linesFromTriangles(mesh.indices);
+}
+
 // ---------------------------------------------------------------------------
 // FINDING-014: pure vertex selection used by picking (testable without WebGL).
 // A candidate only qualifies when its screen position is finite and within the
@@ -184,7 +207,7 @@ export function TopoSurface() {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, sel.buffer, gl.DYNAMIC_DRAW);
     g.count = meshRef.current.indices.length;
     // wireframe line indices (always small enough for Uint16, but use selectIndexBuffer for consistency)
-    const li = lineIndices(meshRef.current.n);
+    const li = wireframeLines(meshRef.current);
     const lineSel = selectIndexBuffer(new Uint32Array(li), g.ext !== null);
     g.lboType = lineSel.type;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.lbo);

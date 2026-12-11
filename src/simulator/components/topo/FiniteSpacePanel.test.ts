@@ -160,4 +160,9 @@ describe("FiniteSpacePanel default render (static markup, not a browser test)", 
   it("never mounts WebGL machinery in this panel", () => {
     expect(html).not.toMatch(/canvas/i);
   });
+  it("shows the derived subspace, product, and singleton quotient from the engine", () => {
+    expect(html).toContain("Subspace on the first point: topology yes");
+    expect(html).toContain("Product X×Y: 4 points, topology yes, projection continuous yes");
+    expect(html).toContain("Quotient by singletons: homeomorphic to X");
+  });
 });
