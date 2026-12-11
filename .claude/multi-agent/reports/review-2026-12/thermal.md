@@ -2,7 +2,7 @@
 
 Reviewed `main` at `dfa2613` (merge of PR #1). Historical QA reports were used only as a checklist. Every status below was re-checked against the current tree and, where it claims a pass or a failure, against a command run in this session.
 
-Scope of the edit: thermal workspace, its unit tests, `derivedFields` tests, a new thermal-only Playwright spec, and this report. `e2e/p0-recovery.spec.ts` was not modified (shared with the topology lane). No topology source was touched.
+Scope of the edit: thermal workspace, its unit tests, `derivedFields` tests, two thermal-only Playwright specs (`thermal-probe-mapping.spec.ts`, `thermal-p0-07.spec.ts`), and this report. `e2e/p0-recovery.spec.ts` was not modified (shared with the topology lane). No topology source was touched. The P0-07 follow-up did not change product code.
 
 ## Findings
 
@@ -13,9 +13,9 @@ Scope of the edit: thermal workspace, its unit tests, `derivedFields` tests, a n
 | TH-OFFSET | Border box vs content box. A 1px border moves the fraction by about one CSS pixel, enough to flip a node only inside that pixel of a cell edge. The click path now uses the content box (`offsetX`, `clientWidth`), which is the box the bitmap is stretched into. | FIXED (with TH-MAP) | `normalizedCanvasCoord` unit tests; E2E clicks the content box. |
 | TH-GRAD | One-sided boundary derivatives. Interior is central `(u[i+1]-u[i-1])/(2h)` and `(u[i+1]-2u[i]+u[i-1])/h²`. Ends with n≥3 use the standard second-order one-sided first derivative; n≥4 uses `(2u₀-5u₁+4u₂-u₃)/h²` and the mirrored right stencil. On `T=x⁴+y⁴` the boundary error scales as h² (laplacian ratio exactly 4 when h halves: 44, 11, 2.75, 0.6875). Quadratic tests alone cannot see this, because every consistent second-derivative stencil is exact on `x²`. | NOT_REPRODUCED | `derivedFields.test.ts` quartic order test, plus the existing linear/quadratic/constant/functional-boundary tests. No formula change. |
 | TH-FLUX | `q = -∇T` with the documented k=1 simplification. Sign and magnitude match on linear, constant, and quartic fields, and in the browser on the uniform Dirichlet edge (`q_x = +7.35 = -∇T_x`). Arrow Y uses the same screen axis as the paint (positive physical Y is downward), so the direction matches the field. On-screen arrow length is `0.1 * component` pixels, so an O(1) gradient is sub-pixel. | Formula NOT_REPRODUCED. Arrow length DEFERRED_P2 | Unit tests; E2E flux assertion; draw loop `canvasY2 = canvasY1 + scaledVecY` with `scale = 0.1`. |
-| TH-CFL | FTCS refuses `rx+ry > 0.5`, allows equality, and the toolbar limit is `dt ≤ 0.5 / (α(1/dx²+1/dy²))`. Default dt is 80% of that. The browser readout on the default uniform run was `rx+ry: 0.4000 (stable)`. | NOT_REPRODUCED | `heat2d.test.ts` (inside the 1819). Solver not modified. |
+| TH-CFL | FTCS refuses `rx+ry > 0.5`, allows equality, and the toolbar limit is `dt ≤ 0.5 / (α(1/dx²+1/dy²))`. Default dt is 80% of that. In the browser, dt=0.01 on the default grid stays up with `rx+ry: 0.2401 (stable)`. dt=0.1 (`rx+ry=2.401e+0`) unmounts the canvas and the probe and shows "Numerical instability" plus `FTCS requires: rx + ry ≤ 0.5`. Restoring the stable dt brings the field back. The solver is not clamped; it refuses. | NOT_REPRODUCED | `e2e/thermal-p0-07.spec.ts` unstable-dt test. Screenshot `thermal-p0-07-unstable-dt.png`. Solver not modified. |
 | TH-Y | Y increases downward. Axis tick i=0 is `yMin` at the top; paint and probe use the same orientation; vector Y is not flipped. The axis numbers show the convention. FINDING-005 was LOW and asked for an explicit consistent contract, which is what the code has. Cartesian Y-up was not applied. | NOT_REPRODUCED as an inconsistency. Y-up DEFERRED (convention, not a defect) | `indexToCanvasPoint` comment; paint via `nodeSpan`; probe uses the same normalized Y. Screenshot shows y=-0.92 above the midline. |
-| TH-E2E | The pre-existing thermal E2E checks that a probe appears, that numbers are finite, and that two temperatures differ. It does not check which node was hit, the gradient, or the flux sign, so it stayed green while TH-MAP was wrong. Unstable-dt and resize are still not browser-tested. The solver's instability path is covered by unit tests; the canvas resizes through a ResizeObserver. | Probe assertion FIXED by the new spec. Remaining browser gaps DEFERRED_P2 | `e2e/p0-recovery.spec.ts` (unchanged, still 1 thermal test, passed). New spec passed. |
+| TH-E2E | The recovery spec only checked that some finite probe appeared, so it stayed green while TH-MAP was wrong. Follow-up coverage now locks the node, the one-sided flux, a valid dt, an unstable dt, a 30×30 grid edit, viewport resize, visualization-mode blur/switch, and a time step on the open probe. No further product defect turned up: the workspace already refused, resized, and kept mode state. | FIXED (coverage). No new product defect | `pnpm e2e`: 9 passed (19.2s). Specs: `e2e/p0-recovery.spec.ts`, `e2e/thermal-probe-mapping.spec.ts`, `e2e/thermal-p0-07.spec.ts`. |
 | TH-LEGEND | Color bar is red at the top for the max and blue at the bottom for the min, same mapping as `temperatureColor`. It is drawn over the right edge of the field; a thin cold strip remains visible beside it. | NOT_REPRODUCED (legend orientation). Overlap DEFERRED_P2 | Screenshot `thermal-probe-boundary.png`. |
 
 ## What changed
@@ -28,7 +28,15 @@ Paint and probe now share one nodal map:
 - A zero-area canvas or a non-finite pointer does not probe. The old path clamped an invalid index onto node 0.
 - Pointer fraction is `offsetX / clientWidth` (content box), not the border box.
 
-`derivedFields.ts` was not modified.
+`derivedFields.ts` and `heat2d.ts` were not modified. The P0-07 follow-up added `e2e/thermal-p0-07.spec.ts` only. Those five tests passed on the first run, so nothing in the workspace was changed to make them pass.
+
+What that spec locks:
+
+- dt=0.01 stays stable (`rx+ry: 0.2401`). dt=0.1 (`rx+ry=2.401e+0 > 0.5`) replaces the canvas with "Numerical instability" / `FTCS requires: rx + ry ≤ 0.5`, and the open probe is unmounted so the old temperature is not left on screen. Restoring the stable dt brings the field back and leaves Heat flux mode pressed.
+- Grid 50×50 → 30×30 stays stable (`rx+ry: 0.1401`) and a click at node 15 reads Position (0.17, 0.17), Temperature 1.0000.
+- After a viewport change from the default 1280×800 to 1024×640, the bitmap size changes, the open probe still reads (1.12, -0.92), and a new click at the same content-box fraction reads that same node.
+- Gradient mode stays pressed after blur. Heat flux stays pressed after blur and after alpha is set to 0.25. The preset stays hot-center.
+- ArrowRight on the uniform field moves the open probe from Temperature 1.0000 at step 1 to 0.8000 at step 2 (node 48, rx=0.2) without moving the position. ArrowLeft restores 1.0000.
 
 ## Commands
 
@@ -59,11 +67,18 @@ Green, `pnpm exec vitest run`:
 
 `pnpm e2e` (Playwright 1.65.2, Chromium 159.0.8154.6, SwiftShader flags from `playwright.config.ts`):
 
-- 4 passed (12.3s)
-- the previous 3 recovery tests, plus the new thermal probe spec
+- 4 passed (12.3s) on the first E2E run (recovery 3 + probe mapping 1)
 - Screenshot: `/opt/cursor/artifacts/thermal-probe-boundary.png`
 
-The new E2E was not executed against the unfixed build. The red result above is the unit test.
+The mapping E2E was not executed against the unfixed build. The red result above is the unit test.
+
+P0-07 follow-up, product code unchanged, `pnpm e2e`:
+
+- 9 passed (19.2s)
+- recovery 3, probe mapping 1, `e2e/thermal-p0-07.spec.ts` 5
+- The five new tests passed on the first run (8.3s for that file alone, before the valid-dt assertion was added to the unstable-dt test). The full suite above includes that assertion.
+- Screenshots: `/opt/cursor/artifacts/thermal-p0-07-unstable-dt.png`, `/opt/cursor/artifacts/thermal-p0-07-resize.png`
+- Unit suite was not re-run for this follow-up. The last `pnpm exec vitest run` on this branch, before this test-only commit, was 141 files / 1819 passed. No unit test or product file changed after that.
 
 ## Plan items
 
@@ -76,8 +91,8 @@ The new E2E was not executed against the unfixed build. The red result above is 
 | P0-04 Finite spaces | NOT_STARTED | Topology lane. Not inspected or edited. |
 | P0-05 Mesh invariants | NOT_STARTED | Topology lane. |
 | P0-06 Topology UI | NOT_STARTED | Topology lane. |
-| P0-07 Thermal E2E | PARTIAL | Browser test now asserts the node, the temperature, the one-sided gradient, and `q=-∇T`. Still absent: unstable `dt` in the browser, and a resize pass. Both exist in code; instability is unit-tested. |
-| P0-08 Topology E2E / WebGL | NOT_STARTED | Topology lane. The existing recovery spec still passes (1 topology test in the 4). |
+| P0-07 Thermal E2E | DONE | Browser coverage now includes navigation, canvas, interior probe, time step (1.0000 → 0.8000 → 1.0000), valid preset/alpha/dt/grid, unstable dt refusal and recovery, visualization mode across blur and a parameter edit, reset (recovery spec), and viewport resize with the same node before and after the click. No console/page errors in those tests. |
+| P0-08 Topology E2E / WebGL | NOT_STARTED | Topology lane. The existing recovery spec still passes (1 topology test inside the 9). |
 | P0-09 Quality gate | BLOCKED | `tsc` 1262 and `ignoreBuildErrors` are unchanged and out of this lane. Unit tests, eslint on the touched files, production build, and E2E are green. |
 
 ## Not changed, on purpose
