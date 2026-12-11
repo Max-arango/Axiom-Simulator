@@ -69,11 +69,23 @@ describe("measurement probabilities", () => {
     near(p.xPlus, 1); near(p.xMinus, 0);
     near(p.z0, 0.5); near(p.z1, 0.5);
   });
-  it("each basis pair sums to 1", () => {
+  it("each basis pair sums to 1 and stays inside [0, 1]", () => {
     let s = KET0;
     for (const g of ["H", "T", "S", "X"]) s = applyGate(g, s);
     const p = probabilities(s);
     near(p.z0 + p.z1, 1); near(p.xPlus + p.xMinus, 1); near(p.yPlus + p.yMinus, 1);
+    for (const v of [p.z0, p.z1, p.xPlus, p.xMinus, p.yPlus, p.yMinus]) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+  });
+  it("reads the Born rule of an unnormalized ray, not the raw Bloch components", () => {
+    const p = probabilities([{ re: 2, im: 0 }, { re: 0, im: 0 }]);
+    near(p.z0, 1);
+    near(p.z1, 0);
+  });
+  it("rejects the zero state", () => {
+    expect(() => probabilities([{ re: 0, im: 0 }, { re: 0, im: 0 }])).toThrow(/non-zero/);
   });
 });
 
@@ -88,6 +100,9 @@ describe("drive pulses", () => {
   it("φ=90° drives about +y", () => {
     const { axis } = pulseAxisAngle(1, 0, Math.PI / 2, 1);
     near(axis[0], 0); near(axis[1], 1); near(axis[2], 0);
+  });
+  it("rejects a non-finite pulse", () => {
+    expect(() => pulseAxisAngle(Number.NaN, 0, 0, 1)).toThrow(/finite/);
   });
   it("detuning tilts the effective axis toward z and speeds up the rotation", () => {
     const { axis, angle } = pulseAxisAngle(1, 1, 0, 1); // Ω=Δ=1

@@ -9,8 +9,8 @@
 // trits and the UI decides how to render them. We only use c.system to pick
 // which gate table (balanced vs unbalanced) applies, via gatesFor().
 
-import { GateName, GATE_ARITY, gatesFor } from "./gates";
-import { System, Trit } from "./trit";
+import { GateName, GATE_ARITY, gatesFor, isGateName } from "./gates";
+import { System, Trit, isBalancedTrit, isSystem, isUnbalancedTrit } from "./trit";
 
 export type NodeKind = "input" | "gate" | "output";
 
@@ -41,11 +41,20 @@ export interface Circuit {
 export const MAX_CIRCUIT_NODES = 100;
 export const MAX_CIRCUIT_EDGES = 300;
 
-/** Required input count: input=0, output=1, gate=its GATE_ARITY. */
+/** Required input count: input=0, output=1, gate=its GATE_ARITY. Unknown gates count as 0. */
 function arityOf(node: CircuitNode): number {
   if (node.kind === "input") return 0;
   if (node.kind === "output") return 1;
-  return node.gate ? GATE_ARITY[node.gate] : 0;
+  if (node.kind !== "gate" || typeof node.gate !== "string" || !isGateName(node.gate)) return 0;
+  return GATE_ARITY[node.gate];
+}
+
+function isLegalInputTrit(trit: number, system: System): boolean {
+  return system === "balanced" ? isBalancedTrit(trit) : isUnbalancedTrit(trit);
+}
+
+function isInputRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Kahn topological order over known nodes; null if a cycle prevents covering
@@ -99,6 +108,9 @@ export function validate(c: Circuit): { ok: boolean; errors: string[] } {
   if (c.edges.length > MAX_CIRCUIT_EDGES)
     errors.push(`too many edges: ${c.edges.length} > ${MAX_CIRCUIT_EDGES}`);
 
+  const system = isSystem(c.system) ? c.system : null;
+  if (!system) errors.push(`unknown system ${JSON.stringify(c.system)}`);
+
   const nodeMap = new Map<string, CircuitNode>();
   let hasDup = false;
   for (const n of c.nodes) {
@@ -107,10 +119,30 @@ export function validate(c: Circuit): { ok: boolean; errors: string[] } {
       hasDup = true;
     }
     nodeMap.set(n.id, n);
-    if (n.kind === "gate" && !n.gate)
-      errors.push(`gate node "${n.id}" has no gate`);
-    if (n.kind !== "gate" && n.gate)
+    if (n.kind === "gate") {
+      const gate = n.gate;
+      if (typeof gate !== "string") errors.push(`gate node "${n.id}" has no gate`);
+      else if (!isGateName(gate)) errors.push(`node "${n.id}" has unknown gate "${gate}"`);
+    } else if (n.gate) {
       errors.push(`node "${n.id}" is ${n.kind} but carries a gate`);
+    }
+  }
+
+  if (system && !isInputRecord(c.inputs)) {
+    errors.push("inputs must be an object");
+  } else if (system && isInputRecord(c.inputs)) {
+    const inputIds = new Set(
+      c.nodes.filter((n) => n.kind === "input").map((n) => n.id),
+    );
+    for (const [id, trit] of Object.entries(c.inputs)) {
+      if (!inputIds.has(id)) {
+        errors.push(`input value for unknown input "${id}"`);
+        continue;
+      }
+      if (typeof trit !== "number" || !isLegalInputTrit(trit, system)) {
+        errors.push(`input "${id}" trit ${String(trit)} is illegal for ${system}`);
+      }
+    }
   }
 
   // Edge validity: existing endpoints, in-range distinct ports.
