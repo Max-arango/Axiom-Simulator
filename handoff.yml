@@ -8,9 +8,9 @@ work_completed:
   - Created ThermalWorkspace.tsx with canvas rendering, parameter controls, and animation
   - Updated App.tsx to import ThermalWorkspace and add case for "thermal" mode
 files_changed:
-  - /home/fellcrack/Trabajo/Personal/Proyects/Axiom-Simulator/src/simulator/mathlab/pde/heat2d.ts: Fixed syntax error in validation throw statement (missing closing parenthesis)
-  - /home/fellcrack/Trabajo/Personal/Proyects/Axiom-Simulator/src/simulator/components/thermal/ThermalWorkspace.tsx: New component implementing thermal lab workspace with WebGL-free canvas, controls for alpha/dt/steps, play/pause, time stepping, and basic UI
-  - /home/fellcrack/Trabajo/Personal/Proyects/Axiom-Simulator/src/simulator/App.tsx: Added import for ThermalWorkspace and conditional rendering for appMode === "thermal"
+  - src/simulator/mathlab/pde/heat2d.ts: Fixed syntax error in validation throw statement (missing closing parenthesis)
+  - src/simulator/components/thermal/ThermalWorkspace.tsx: New component implementing thermal lab workspace with WebGL-free canvas, controls for alpha/dt/steps, play/pause, time stepping, and basic UI
+  - src/simulator/App.tsx: Added import for ThermalWorkspace and conditional rendering for appMode === "thermal"
 tests:
   added_or_changed: []
   command: npm run test

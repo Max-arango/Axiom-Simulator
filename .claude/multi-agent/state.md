@@ -1,3 +1,7 @@
+> **HISTÓRICO (Quantum Lab, sept. 2026).** Este archivo describe una tarea antigua (módulo Quantum Lab)
+> y **no** refleja la tarea actual. El estado vigente está en `.claude/multi-agent/state/current-task.md`
+> (TASK-003: recuperación P0 Thermal/Topology) y `.claude/multi-agent/state/project-state.md`.
+
 # MAE State — AXIOM Quantum Lab
 
 **Task:** New "Quantum Lab" module in the in-app simulator — interactive up-to-6-qubit

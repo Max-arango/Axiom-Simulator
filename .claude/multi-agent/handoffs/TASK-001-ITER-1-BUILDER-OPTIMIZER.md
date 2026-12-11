@@ -57,9 +57,9 @@ The Builder agent has implemented the Thermal Lab workspace rebuild according to
   - No unnecessary dependencies introduced
 
 ### Files Modified
-- `/home/fellcrack/Trabajo/Personal/Proyects/Axiom-Simulator/src/simulator/components/thermal/ThermalWorkspace.tsx` - Main implementation with derived fields, visualization, UI
-- `/home/fellcrack/Trabajo/Personal/Proyects/Axiom-Simulator/src/simulator/mathlab/pde/heat2d.ts` - Fixed syntax error (missing parenthesis in throw statement)
-- `/home/fellcrack/Trabajo/Personal/Proyects/Axiom-Simulator/src/simulator/App.tsx` - Added Thermal workspace to App mode switch
+- `src/simulator/components/thermal/ThermalWorkspace.tsx` - Main implementation with derived fields, visualization, UI
+- `src/simulator/mathlab/pde/heat2d.ts` - Fixed syntax error (missing parenthesis in throw statement)
+- `src/simulator/App.tsx` - Added Thermal workspace to App mode switch
 
 ### Current State
 - Implementation is functionally complete and passes all existing tests (Tests: 1629 passed)

@@ -4,7 +4,65 @@ import { heat2d } from "@/simulator/mathlab/pde/heat2d.ts";
 import type { Heat2DParams, Heat2DResult } from "@/simulator/mathlab/pde/heat2d.ts";
 import { buildGrid } from "@/simulator/mathlab/pde/grid.ts";
 import type { Grid1D } from "@/simulator/mathlab/pde/types.ts";
+import { computeDerivedFields } from "@/simulator/mathlab/pde/derivedFields";
 import { NumericalInstabilityError, InvalidInputError, ResourceLimitError } from "@/simulator/mathlab/core/errors.ts";
+
+type VisualizationMode = 'temperature' | 'gradient' | 'heatFlux';
+type InitialPreset = 'hot-center' | 'hot-edge' | 'uniform';
+
+export function computeGridIndex(
+  coord: number,
+  gridSize: number
+): number {
+  // Invalid gridSize: return explicit invalid index
+  if (!Number.isFinite(gridSize) || gridSize < 1) return -1;
+  // Invalid coordinate: return explicit invalid index
+  if (!Number.isFinite(coord)) return -1;
+  // Map canvas coordinate (0..1) to grid index, clamped to valid range
+  const rel = Math.max(0, Math.min(1, coord));
+  return Math.floor(rel * (gridSize - 1));
+}
+
+/**
+ * Canonical index → normalized canvas position [0,1] for vertex/node positions.
+ * Used for axis labels, vector endpoints, and probe position reporting.
+ * This is the mathematical inverse of the bin-mapping used by computeGridIndex:
+ *   computeGridIndex(indexToCanvasPoint(k, n), n) ≈ k  (for interior indices),
+ * but indexToCanvasPoint uses exact division (not floor), so edge indices can
+ * produce values slightly outside [0,1] when rounded back via computeGridIndex.
+ * gridSize === 1 always maps to 0.0 (single node at center).
+ *
+ * NOTES:
+ * - Returns value in [0,1] for valid index ∈ [0, gridSize-1].
+ * - NOT the same as the "center of bin" semantics used internally by computeGridIndex.
+ * - canvas coordinate 0 = left/top, canvas coordinate 1 = right/bottom; Y increases
+ *   downward (screen convention, so a larger Y value sits lower on the canvas).
+ */
+export function indexToCanvasPoint(index: number, gridSize: number): number {
+  if (!Number.isFinite(gridSize) || gridSize < 1) return NaN;
+  if (!Number.isFinite(index) || index < 0 || index > gridSize - 1) return NaN;
+  if (gridSize === 1) return 0;
+  return index / (gridSize - 1);
+}
+
+export function temperatureColor(value: number, min: number, max: number): string {
+  const range = max - min;
+  let t = Number.isFinite(range) && range > 1e-12 ? (value - min) / range : 0.5;
+  if (!Number.isFinite(t)) t = 0.5;
+  t = Math.max(0, Math.min(1, t));
+  return `rgb(${Math.round(255 * t)},0,${Math.round(255 * (1 - t))})`;
+}
+
+/** Parse a numeric text input. Returns the finite number, or null when the input is
+ * empty/blank, non-numeric, or NaN/±Infinity (null/undefined included) — callers skip
+ * the state update instead of writing invalid values into simParams. */
+export function parseFiniteInput(raw: string | null | undefined): number | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? value : null;
+}
 
 function makeGrid1D(xMin: number, xMax: number, nx: number): Grid1D {
   return { xMin, xMax, nx };
@@ -26,17 +84,21 @@ const DEFAULT_ALPHA = 0.5;
 const DEFAULT_DT = computeMaxStableDt(DEFAULT_GRID_X, DEFAULT_GRID_Y, DEFAULT_ALPHA) * 0.8; // 80% of stability limit for safety margin
 const DEFAULT_STEPS = 50;
 
+/** Initial-condition presets selectable in the panel. Pure functions of (x, y);
+ * 'hot-edge' is pinned to the left edge of the (fixed) default domain [-5, 5]. */
+const initialPresetFns: Record<InitialPreset, (x: number, y: number) => number> = {
+  'hot-center': (x, y) => Math.exp(-(x * x + y * y) / 2), // Gaussian hotspot at the domain center
+  'hot-edge': (x) => Math.exp(-((x + 5) * (x + 5)) / 2), // Gaussian against the left edge
+  uniform: () => 1, // flat interior; Dirichlet boundary stays 0
+};
+
 const defaultSimParams: Heat2DParams = {
   gridX: DEFAULT_GRID_X,
   gridY: DEFAULT_GRID_Y,
   alpha: DEFAULT_ALPHA,
   dt: DEFAULT_DT,
   steps: DEFAULT_STEPS,
-  initial: (x: number, y: number) => {
-    // Initial condition: a hot spot at the center
-    const r = Math.sqrt(x * x + y * y);
-    return Math.exp(-(r * r) / 2); // Gaussian
-  },
+  initial: initialPresetFns['hot-center'],
   boundary: {
     bottom: 0,
     top: 0,
@@ -44,85 +106,6 @@ const defaultSimParams: Heat2DParams = {
     right: 0,
   },
 };
-
-/**
- * Compute derived fields from a temperature slice.
- * Returns gradient components, gradient magnitude, Laplacian, and heat flux.
- */
-function computeDerivedFields(
-  temperatureSlice: number[][],
-  xGrid: number[],
-  yGrid: number[]
-): {
-  gradX: number[][];
-  gradY: number[][];
-  gradMag: number[][];
-  laplacian: number[][];
-  heatFluxX: number[][];
-  heatFluxY: number[][];
-} {
-  const nx = xGrid.length;
-  const ny = yGrid.length;
-  const dx = xGrid[1] - xGrid[0];
-  const dy = yGrid[1] - yGrid[0];
-  const twoDx = 2 * dx;
-  const twoDy = 2 * dy;
-  const dxSq = dx * dx;
-  const dySq = dy * dy;
-
-  // Initialize result arrays
-  const gradX: number[][] = new Array(nx);
-  const gradY: number[][] = new Array(nx);
-  const gradMag: number[][] = new Array(nx);
-  const laplacian: number[][] = new Array(nx);
-  const heatFluxX: number[][] = new Array(nx);
-  const heatFluxY: number[][] = new Array(nx);
-
-  for (let i = 0; i < nx; i++) {
-    gradX[i] = new Array(ny);
-    gradY[i] = new Array(ny);
-    gradMag[i] = new Array(ny);
-    laplacian[i] = new Array(ny);
-    heatFluxX[i] = new Array(ny);
-    heatFluxY[i] = new Array(ny);
-  }
-
-  // Single pass through all points (including boundaries)
-  for (let i = 0; i < nx; i++) {
-    for (let j = 0; j < ny; j++) {
-      // Handle boundaries
-      if (i === 0 || i === nx - 1 || j === 0 || j === ny - 1) {
-        // Boundary values are set to 0
-        gradX[i][j] = 0;
-        gradY[i][j] = 0;
-        gradMag[i][j] = 0;
-        laplacian[i][j] = 0;
-        heatFluxX[i][j] = 0;
-        heatFluxY[i][j] = 0;
-        continue;
-      }
-
-      // Interior points
-      // Central differences for first derivatives
-      gradX[i][j] = (temperatureSlice[i + 1][j] - temperatureSlice[i - 1][j]) / twoDx;
-      gradY[i][j] = (temperatureSlice[i][j + 1] - temperatureSlice[i][j - 1]) / twoDy;
-
-      // Gradient magnitude
-      gradMag[i][j] = Math.sqrt(gradX[i][j] * gradX[i][j] + gradY[i][j] * gradY[i][j]);
-
-      // Second derivatives for Laplacian
-      const d2x = (temperatureSlice[i + 1][j] - 2 * temperatureSlice[i][j] + temperatureSlice[i - 1][j]) / dxSq;
-      const d2y = (temperatureSlice[i][j + 1] - 2 * temperatureSlice[i][j] + temperatureSlice[i][j - 1]) / dySq;
-      laplacian[i][j] = d2x + d2y;
-
-      // Heat flux: q = -k * gradient (assuming k=1 for simplicity)
-      heatFluxX[i][j] = -gradX[i][j];
-      heatFluxY[i][j] = -gradY[i][j];
-    }
-  }
-
-  return { gradX, gradY, gradMag, laplacian, heatFluxX, heatFluxY };
-}
 
 /**
  * Thermal workspace for simulating heat diffusion.
@@ -134,18 +117,9 @@ export function ThermalWorkspace() {
   const [simParams, setSimParams] = useState<Heat2DParams>(defaultSimParams);
   const [playing, setPlaying] = useState(false);
   const [currentTimeIndex, setCurrentTimeIndex] = useState(0);
-  const [showGradient, setShowGradient] = useState(true);
-  const [showHeatFlux, setShowHeatFlux] = useState(false);
+  const [visualizationMode, setVisualizationMode] = useState<VisualizationMode>('temperature');
+  const [initialPreset, setInitialPreset] = useState<InitialPreset>('hot-center');
   const [probePosition, setProbePosition] = useState<{ x: number; y: number } | null>(null);
-  const [probeData, setProbeData] = useState<{
-    temperature: number;
-    gradX: number;
-    gradY: number;
-    gradMag: number;
-    heatFluxX: number;
-    heatFluxY: number;
-    heatFluxMag: number;
-  } | null>(null);
 
   // Memoize simulation result (no side effects)
   const simulationData = useMemo(() => {
@@ -195,12 +169,59 @@ export function ThermalWorkspace() {
     : 0;
 
   // Compute derived fields (gradient, Laplacian, heat flux) for current time slice
+  // via the canonical P0-02 module. The canonical function throws InvalidInputError
+  // on malformed input (the removed local copy silently zeroed boundaries), so the
+  // call site degrades to "no derived fields" instead of crashing the render.
   const derivedFields = useMemo(() => {
     if (!result) return null;
     const { u, x, y } = result;
     const temperatureSlice = u[clampedTimeIndex];
-    return computeDerivedFields(temperatureSlice, x, y);
+    if (!temperatureSlice) return null;
+    try {
+      return computeDerivedFields(temperatureSlice, x, y);
+    } catch {
+      return null;
+    }
   }, [result, clampedTimeIndex]);
+
+  // Derive probeData from probePosition/result/clampedTimeIndex/derivedFields
+  // No setState in effect — eliminates react-hooks/set-state-in-effect finding
+  const probeData = useMemo(() => {
+    if (!probePosition || !result || !derivedFields) return null;
+
+    const { u, x, y } = result;
+    const nx = x.length;
+    const ny = y.length;
+
+    // Closest grid point to probe position
+    const pxIndex = Math.min(nx - 1, Math.max(0, Math.round((probePosition.x - x[0]) / (x[nx - 1] - x[0]) * (nx - 1))));
+    const pyIndex = Math.min(ny - 1, Math.max(0, Math.round((probePosition.y - y[0]) / (y[ny - 1] - y[0]) * (ny - 1))));
+
+    // Use clamped time index for the temperature slice
+    const temperatureSlice = u[clampedTimeIndex];
+    if (!temperatureSlice) return null;
+
+    const temperature = temperatureSlice[pxIndex][pyIndex];
+
+    // Derived field values at that grid point
+    let gradX = 0;
+    let gradY = 0;
+    let gradMag = 0;
+    let heatFluxX = 0;
+    let heatFluxY = 0;
+    let heatFluxMag = 0;
+
+    if (derivedFields) {
+      gradX = derivedFields.gradX[pxIndex][pyIndex];
+      gradY = derivedFields.gradY[pxIndex][pyIndex];
+      gradMag = derivedFields.gradMag[pxIndex][pyIndex];
+      heatFluxX = derivedFields.heatFluxX[pxIndex][pyIndex];
+      heatFluxY = derivedFields.heatFluxY[pxIndex][pyIndex];
+      heatFluxMag = Math.sqrt(heatFluxX * heatFluxX + heatFluxY * heatFluxY);
+    }
+
+    return { temperature, gradX, gradY, gradMag, heatFluxX, heatFluxY, heatFluxMag };
+  }, [probePosition, result, clampedTimeIndex, derivedFields]);
 
   // Animation controls for time
   const animationFrameRef = useRef<number | null>(null);
@@ -266,104 +287,25 @@ export function ThermalWorkspace() {
     const gridX = canvasX / canvas.width;
     const gridY = canvasY / canvas.height;
 
-    // Convert grid coordinates to array indices
+    // Convert grid coordinates to array indices using computeGridIndex (inverse mapping)
     const nx = result.x.length;
     const ny = result.y.length;
-    const xIndex = Math.floor(gridX * (nx - 1));
-    const yIndex = Math.floor(gridY * (ny - 1));
+    const xIndex = computeGridIndex(gridX, nx);
+    const yIndex = computeGridIndex(gridY, ny);
 
     // Clamp indices to valid range
     const clampedXIndex = Math.max(0, Math.min(nx - 1, xIndex));
     const clampedYIndex = Math.max(0, Math.min(ny - 1, yIndex));
 
-    // Get the actual coordinates from the grid
-    const xCoord = result.x[clampedXIndex];
-    const yCoord = result.y[clampedYIndex];
+    // Guard: the current time slice must exist before probing
+    const temperatureSlice = result.u[clampedTimeIndex];
+    if (!temperatureSlice) return;
 
-    // Get data from the current time slice
-    const { u, x, y } = result;
-    const temperatureSlice = u[currentTimeIndex];
-
-    // Get temperature value
-    const temperature = temperatureSlice[clampedXIndex][clampedYIndex];
-
-    // Get derived field values (if available)
-    let gradX = 0;
-    let gradY = 0;
-    let gradMag = 0;
-    let heatFluxX = 0;
-    let heatFluxY = 0;
-    let heatFluxMag = 0;
-
-    if (derivedFields) {
-      gradX = derivedFields.gradX[clampedXIndex][clampedYIndex];
-      gradY = derivedFields.gradY[clampedXIndex][clampedYIndex];
-      gradMag = derivedFields.gradMag[clampedXIndex][clampedYIndex];
-      heatFluxX = derivedFields.heatFluxX[clampedXIndex][clampedYIndex];
-      heatFluxY = derivedFields.heatFluxY[clampedXIndex][clampedYIndex];
-      heatFluxMag = Math.sqrt(heatFluxX * heatFluxX + heatFluxY * heatFluxY);
-    }
-
-    // Update probe state
-    setProbePosition({ x: xCoord, y: yCoord });
-    setProbeData({
-      temperature,
-      gradX,
-      gradY,
-      gradMag,
-      heatFluxX,
-      heatFluxY,
-      heatFluxMag,
-    });
+    // Store the probed grid coordinates; the probeData memo derives all displayed
+    // values (temperature, gradient, heat flux) from them. Screen Y increases
+    // downward; the mapping above keeps click ↔ grid indices consistent.
+    setProbePosition({ x: result.x[clampedXIndex], y: result.y[clampedYIndex] });
   };
-
-  // Update probe data when time index or derived fields change
-  useEffect(() => {
-    if (!probePosition || !result || !derivedFields) {
-      setProbeData(null);
-      return;
-    }
-
-    // Find the closest grid point to the probe position
-    const nx = result.x.length;
-    const ny = result.y.length;
-    const xIndex = Math.min(nx - 1, Math.max(0, Math.round((probePosition.x - result.x[0]) / (result.x[nx - 1] - result.x[0]) * (nx - 1))));
-    const yIndex = Math.min(ny - 1, Math.max(0, Math.round((probePosition.y - result.y[0]) / (result.y[ny - 1] - result.y[0]) * (ny - 1))));
-
-    // Get data from the current time slice
-    const { u, x, y } = result;
-    const temperatureSlice = u[currentTimeIndex];
-
-    // Get temperature value
-    const temperature = temperatureSlice[xIndex][yIndex];
-
-    // Get derived field values (if available)
-    let gradX = 0;
-    let gradY = 0;
-    let gradMag = 0;
-    let heatFluxX = 0;
-    let heatFluxY = 0;
-    let heatFluxMag = 0;
-
-    if (derivedFields) {
-      gradX = derivedFields.gradX[xIndex][yIndex];
-      gradY = derivedFields.gradY[xIndex][yIndex];
-      gradMag = derivedFields.gradMag[xIndex][yIndex];
-      heatFluxX = derivedFields.heatFluxX[xIndex][yIndex];
-      heatFluxY = derivedFields.heatFluxY[xIndex][yIndex];
-      heatFluxMag = Math.sqrt(heatFluxX * heatFluxX + heatFluxY * heatFluxY);
-    }
-
-    setProbeData({
-      temperature,
-      gradX,
-      gradY,
-      gradMag,
-      heatFluxX,
-      heatFluxY,
-      heatFluxMag,
-    });
-  }, [probePosition, result, currentTimeIndex, derivedFields]);
 
   // Handler for parameter updates that accepts both direct values and updater functions
   const handleParamsChange = useCallback(
@@ -377,6 +319,27 @@ export function ThermalWorkspace() {
     []
   );
 
+  // Selecting a preset updates both the selector state and the actual initial
+  // condition used by the solver; handleParamsChange restarts time/playback.
+  const handleInitialPresetChange = useCallback(
+    (preset: InitialPreset) => {
+      setInitialPreset(preset);
+      handleParamsChange((prev) => ({ ...prev, initial: initialPresetFns[preset] }));
+    },
+    [handleParamsChange]
+  );
+
+  // Full reset: restore default parameters (hot-center initial), preset selector,
+  // time index, playback and visualization mode. Lives here because it touches
+  // several state atoms the toolbar does not own.
+  const handleResetAll = useCallback(() => {
+    setSimParams(defaultSimParams);
+    setInitialPreset('hot-center');
+    setCurrentTimeIndex(0);
+    setPlaying(false);
+    setVisualizationMode('temperature');
+  }, []);
+
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden">
       <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
@@ -389,8 +352,8 @@ export function ThermalWorkspace() {
             globalMin={globalMin}
             globalMax={globalMax}
             derivedFields={derivedFields}
-            showGradient={showGradient}
-            showHeatFlux={showHeatFlux}
+            visualizationMode={visualizationMode}
+            onCanvasClick={handleCanvasClick}
           />
         ) : (
           <div className="text-white text-center p-4">
@@ -408,18 +371,18 @@ export function ThermalWorkspace() {
             playing={playing}
             onPlayPause={() => setPlaying((p) => !p)}
             onResetTime={() => setCurrentTimeIndex(0)}
+            onResetAll={handleResetAll}
             onSimulationParamsChange={handleParamsChange}
-            defaultSimParams={defaultSimParams}
             simulationError={simulationError}
-            showGradient={showGradient}
-            setShowGradient={setShowGradient}
-            showHeatFlux={showHeatFlux}
-            setShowHeatFlux={setShowHeatFlux}
+            visualizationMode={visualizationMode}
+            onVisualizationModeChange={setVisualizationMode}
           />
 
-          <div className="absolute bottom-3 left-3 top-[68px] z-20 w-[300px]">
+          <div className="absolute left-3 top-[68px] z-20 w-[300px]">
             <ThermalPanel
               simParams={simParams}
+              initialPreset={initialPreset}
+              onInitialPresetChange={handleInitialPresetChange}
               onChange={handleParamsChange}
             />
           </div>
@@ -427,7 +390,7 @@ export function ThermalWorkspace() {
           <CanvasControls />
           {/* Probe display */}
           {probePosition && probeData && (
-            <div className="absolute left-4 top-4 z-20 flex flex-col gap-1 text-xs text-stone-100 bg-stone-900/50 rounded-lg p-2 pointer-events-none">
+            <div data-testid="thermal-probe" className="absolute left-[328px] top-4 z-20 flex flex-col gap-1 text-xs text-stone-100 bg-stone-900/50 rounded-lg p-2 pointer-events-none">
               <div>Position: ({probePosition.x.toFixed(2)}, {probePosition.y.toFixed(2)})</div>
               <div>Temperature: {probeData.temperature.toFixed(4)}</div>
               <div>Gradient: ({probeData.gradX.toFixed(4)}, {probeData.gradY.toFixed(4)})</div>
@@ -486,8 +449,8 @@ function ThermalCanvas({
   globalMin,
   globalMax,
   derivedFields,
-  showGradient,
-  showHeatFlux,
+  visualizationMode,
+  onCanvasClick,
 }: {
   result: Heat2DResult;
   timeIndex: number;
@@ -501,8 +464,8 @@ function ThermalCanvas({
     heatFluxX: number[][];
     heatFluxY: number[][];
   } | null;
-  showGradient: boolean;
-  showHeatFlux: boolean;
+  visualizationMode: VisualizationMode;
+  onCanvasClick: (e: React.MouseEvent<HTMLCanvasElement>) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
@@ -550,16 +513,8 @@ function ThermalCanvas({
     // Use precomputed global min and max for coloring
     const range = globalMax - globalMin;
     const epsilon = 1e-12;
-    const getColor = (value: number) => {
-      // Map value to 0-1 range with robust handling of zero range
-      let t = range > epsilon ? (value - globalMin) / range : 0.5;
-      if (isNaN(t)) t = 0.5;
-      t = Math.max(0, Math.min(1, t));
-      // Blue cold -> red hot
-      const r = Math.round(255 * t);
-      const b = Math.round(255 * (1 - t));
-      return `rgb(${r},0,${b})`;
-    };
+    // Map each temperature value to a color using the shared temperatureColor helper
+    const getColor = (value: number) => temperatureColor(value, globalMin, globalMax);
 
     const width = canvas.width;
     const height = canvas.height;
@@ -649,26 +604,26 @@ function ThermalCanvas({
     ctx.restore();
 
     // Draw gradient or heat flux vectors (if derived fields available)
-    if (derivedFields && (showGradient || showHeatFlux)) {
+    if (derivedFields && visualizationMode !== 'temperature') {
       // Decimate grid for vector display (show every Nth point to avoid clutter)
       const stride = Math.max(1, Math.floor(nx / 20)); // Aim for ~20 points in each direction
 
-      // Determine which field to show and its color
+      // Determine which field to show based on visualizationMode
       let fieldX: number[][], fieldY: number[][];
       let strokeColor: string, fillColor: string;
 
-      if (showGradient && !showHeatFlux) {
+      if (visualizationMode === 'gradient') {
         fieldX = derivedFields.gradX;
         fieldY = derivedFields.gradY;
         strokeColor = "rgba(0, 255, 0, 0.7)"; // Green for gradient
         fillColor = "rgba(0, 255, 0, 0.9)";
-      } else if (showHeatFlux && !showGradient) {
+      } else if (visualizationMode === 'heatFlux') {
         fieldX = derivedFields.heatFluxX;
         fieldY = derivedFields.heatFluxY;
         strokeColor = "rgba(255, 0, 0, 0.7)"; // Red for heat flux
         fillColor = "rgba(255, 0, 0, 0.9)";
       } else {
-        // Default to gradient if both or neither specified
+        // Default to gradient (should not happen since we check !== 'temperature')
         fieldX = derivedFields.gradX;
         fieldY = derivedFields.gradY;
         strokeColor = "rgba(0, 255, 0, 0.7)";
@@ -696,9 +651,11 @@ function ThermalCanvas({
           const scaledVecX = vecX * scale;
           const scaledVecY = vecY * scale;
 
-          // Convert grid coordinates to canvas coordinates
-          const canvasX1 = (i / (nx - 1)) * width;
-          const canvasY1 = (j / (ny - 1)) * height;
+          // Convert grid indices to canvas coordinates using canonical transform
+          // indexToCanvasPoint gives vertex-normalized position in [0,1];
+          // multiply by canvas dimension for pixel positions.
+          const canvasX1 = indexToCanvasPoint(i, nx) * width;
+          const canvasY1 = indexToCanvasPoint(j, ny) * height;
           const canvasX2 = canvasX1 + scaledVecX;
           const canvasY2 = canvasY1 + scaledVecY;
 
@@ -740,8 +697,8 @@ function ThermalCanvas({
 
       // Draw color gradient
       const gradient = ctx.createLinearGradient(0, legendY, 0, legendY + legendHeight);
-      gradient.addColorStop(0, `rgb(0,0,255)`); // Blue for min
-      gradient.addColorStop(1, `rgb(255,0,0)`); // Red for max
+      gradient.addColorStop(0, temperatureColor(globalMax, globalMin, globalMax)); // Red for max (top)
+      gradient.addColorStop(1, temperatureColor(globalMin, globalMin, globalMax)); // Blue for min (bottom)
 
       ctx.fillStyle = gradient;
       ctx.fillRect(legendX, legendY, legendWidth, legendHeight);
@@ -762,14 +719,15 @@ function ThermalCanvas({
       ctx.textBaseline = "top";
       ctx.fillText(globalMax.toFixed(2), legendX - 5, legendY - 5);
     }
-  }, [result, timeIndex, globalMin, globalMax, canvasSize, derivedFields, showGradient, showHeatFlux]);
+  }, [result, timeIndex, globalMin, globalMax, canvasSize, derivedFields, visualizationMode]);
 
   return (
     <canvas
       ref={canvasRef}
+      data-testid="thermal-canvas"
       className="w-full h-full border border-white/20"
       style={{ width: "100%", height: "100%" }}
-      onClick={handleCanvasClick}
+      onClick={onCanvasClick}
     />
   );
 }
@@ -784,13 +742,11 @@ function ThermalToolbar({
   playing,
   onPlayPause,
   onResetTime,
+  onResetAll,
   onSimulationParamsChange,
-  defaultSimParams,
   simulationError,
-  showGradient,
-  setShowGradient,
-  showHeatFlux,
-  setShowHeatFlux,
+  visualizationMode,
+  onVisualizationModeChange,
 }: {
   simParams: Heat2DParams;
   result: Heat2DResult | null;
@@ -798,35 +754,29 @@ function ThermalToolbar({
   playing: boolean;
   onPlayPause: () => void;
   onResetTime: () => void;
+  onResetAll: () => void;
   onSimulationParamsChange: (update: Heat2DParams | ((prev: Heat2DParams) => Heat2DParams)) => void;
-  defaultSimParams: Heat2DParams;
   simulationError: Error | null;
-  showGradient: boolean;
-  setShowGradient: (value: boolean) => void;
-  showHeatFlux: boolean;
-  setShowHeatFlux: (value: boolean) => void;
+  visualizationMode: VisualizationMode;
+  onVisualizationModeChange: (mode: VisualizationMode) => void;
 }) {
   const handleAlphaChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFloat(e.target.value);
+    const value = parseFiniteInput(e.target.value);
+    if (value === null) return;
     onSimulationParamsChange((prev) => ({ ...prev, alpha: value }));
   };
 
   const handleDtChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFloat(e.target.value);
+    const value = parseFiniteInput(e.target.value);
+    if (value === null) return;
     onSimulationParamsChange((prev) => ({ ...prev, dt: value }));
   };
 
   const handleStepsChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseInt(e.target.value, 10);
+    const raw = e.target.value;
+    const value = parseFiniteInput(raw);
+    if (value === null) return;
     onSimulationParamsChange((prev) => ({ ...prev, steps: value }));
-  };
-
-  const handleResetAll = () => {
-    onSimulationParamsChange(defaultSimParams);
-    onResetTime();
-    if (playing) {
-      onPlayPause();
-    }
   };
 
   // Memoize expensive computations that depend on simParams
@@ -843,7 +793,7 @@ function ThermalToolbar({
   const ry = (simParams.alpha * simParams.dt) / (dy * dy);
 
   return (
-    <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap gap-2 items-end">
+    <div className="absolute bottom-3 left-3 right-3 z-30 flex flex-wrap gap-2 items-end">
       <div className="flex flex-col gap-1">
         <label className="text-xs text-graphite">α (diffusivity)</label>
         <input
@@ -887,6 +837,7 @@ function ThermalToolbar({
         <button
           onClick={onPlayPause}
           disabled={!result || simulationError !== null}
+          aria-label={playing ? "Pause" : "Play"}
           className="flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {playing ? "❚❚" : "▶"}
@@ -894,12 +845,13 @@ function ThermalToolbar({
         <button
           onClick={onResetTime}
           disabled={!result}
+          aria-label="Reset time"
           className="flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           ⟲
         </button>
         <button
-          onClick={handleResetAll}
+          onClick={onResetAll}
           title="Reset All"
           className="flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200"
         >
@@ -924,22 +876,32 @@ function ThermalToolbar({
           <div className="font-medium">Visualization</div>
           <div className="flex space-x-2">
             <button
-              onClick={() => setShowGradient(true)}
-              onBlur={() => setShowGradient(false)}
-              className={showGradient && !showHeatFlux ? "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200" : "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/50 text-[17px] leading-none text-graphite shadow-sm"}
+              onClick={() => onVisualizationModeChange('temperature')}
+              className={visualizationMode === 'temperature' ? "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200" : "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/50 text-[17px] leading-none text-graphite shadow-sm"}
+              aria-pressed={visualizationMode === 'temperature'}
+              title="Temperature mode"
             >
               ∇T
             </button>
             <button
-              onClick={() => setShowHeatFlux(true)}
-              onBlur={() => setShowHeatFlux(false)}
-              className={showHeatFlux && !showGradient ? "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200" : "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/50 text-[17px] leading-none text-graphite shadow-sm"}
+              onClick={() => onVisualizationModeChange('gradient')}
+              className={visualizationMode === 'gradient' ? "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200" : "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/50 text-[17px] leading-none text-graphite shadow-sm"}
+              aria-pressed={visualizationMode === 'gradient'}
+              title="Gradient mode"
+            >
+              ∇
+            </button>
+            <button
+              onClick={() => onVisualizationModeChange('heatFlux')}
+              className={visualizationMode === 'heatFlux' ? "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/80 text-[17px] leading-none text-ink shadow-lg backdrop-blur-md transition hover:border-vermilion-400/50 hover:text-vermilion-200" : "flex size-9 items-center justify-center rounded-lg border border-line bg-void-soft/50 text-[17px] leading-none text-graphite shadow-sm"}
+              aria-pressed={visualizationMode === 'heatFlux'}
+              title="Heat flux mode"
             >
               q
             </button>
           </div>
           <div className="text-[10px] text-stone-500">
-            Gradient (green) vs Heat Flux (red)
+            Temperature (blue→red) vs Gradient (green) vs Heat Flux (red)
           </div>
         </div>
       )}
@@ -954,42 +916,23 @@ function ThermalToolbar({
  */
 function ThermalPanel({
   simParams,
+  initialPreset,
+  onInitialPresetChange,
   onChange,
 }: {
   simParams: Heat2DParams;
+  initialPreset: InitialPreset;
+  onInitialPresetChange: (preset: InitialPreset) => void;
   onChange: (update: Heat2DParams | ((prev: Heat2DParams) => Heat2DParams)) => void;
 }) {
-  const [initialPreset, setInitialPreset] = useState<'hot-center' | 'hot-edge' | 'uniform'>('hot-center');
-
   const handleInitialPresetChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const preset = e.target.value as 'hot-center' | 'hot-edge' | 'uniform';
-    setInitialPreset(preset);
-    let initialFn: Heat2DParams['initial'];
-    switch (preset) {
-      case 'hot-center':
-        initialFn = (x: number, y: number) => {
-          const r = Math.sqrt(x * x + y * y);
-          return Math.exp(-(r * r) / 2);
-        };
-        break;
-      case 'hot-edge':
-        initialFn = (x: number, y: number) => {
-          const maxX = simParams.gridX.xMax;
-          const maxY = simParams.gridY.xMax;
-          const dx = Math.abs(x) / maxX;
-          const dy = Math.abs(y) / maxY;
-          return Math.max(dx, dy);
-        };
-        break;
-      case 'uniform':
-        initialFn = () => 1.0;
-        break;
-    }
-    onChange((prev) => ({ ...prev, initial: initialFn }));
+    const preset = e.target.value as InitialPreset;
+    onInitialPresetChange(preset);
   };
 
   const handleGridXChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseInt(e.target.value, 10);
+    const value = parseFiniteInput(e.target.value);
+    if (value === null) return;
     onChange((prev) => ({
       ...prev,
       gridX: { ...prev.gridX, nx: value },
@@ -997,7 +940,8 @@ function ThermalPanel({
   };
 
   const handleGridYChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseInt(e.target.value, 10);
+    const value = parseFiniteInput(e.target.value);
+    if (value === null) return;
     onChange((prev) => ({
       ...prev,
       gridY: { ...prev.gridY, nx: value },
