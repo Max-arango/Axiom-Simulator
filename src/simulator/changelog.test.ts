@@ -1,0 +1,167 @@
+// Vitest only collects src/simulator/**/*.test.ts (see vitest.config.ts).
+// This file checks the changelog data and the public README / CHANGELOG.md copies.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  CHANGELOG_CATEGORIES,
+  CHANGELOG_RELEASES,
+  changelogCommitUrl,
+  filterChangelog,
+  type ChangelogCategory,
+  type ChangelogItem,
+  type ChangelogRelease,
+} from "@/data/changelog.ts";
+
+const SHORT_SHA = /^[0-9a-f]{7}$/;
+const FULL_SHA = /^[0-9a-f]{40}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const ANCHORS: Record<string, { commit: string; date: string; committedAt: string }> = {
+  "p1-complete": { commit: "cdb7cb0", date: "2026-12-11", committedAt: "2026-12-11T07:02:28.000Z" },
+  "p1-wave-1": { commit: "62dd6fe", date: "2026-12-11", committedAt: "2026-12-11T05:43:55.000Z" },
+  "p0-confirmation": { commit: "2d0eea9", date: "2026-12-11", committedAt: "2026-12-11T05:18:01.000Z" },
+  "p0-recovery": { commit: "dfa2613", date: "2026-12-10", committedAt: "2026-12-11T01:58:05.000Z" },
+};
+
+function readRepoFile(relativePath: string): string {
+  return readFileSync(new URL(`../../${relativePath}`, import.meta.url), "utf8");
+}
+
+function allItems(releases: readonly ChangelogRelease[]): ChangelogItem[] {
+  return releases.flatMap((release) => [...release.items]);
+}
+
+describe("changelog milestones", () => {
+  it("lists the four verified releases, newest commit first", () => {
+    expect(CHANGELOG_RELEASES.map((release) => release.id)).toEqual([
+      "p1-complete",
+      "p1-wave-1",
+      "p0-confirmation",
+      "p0-recovery",
+    ]);
+    const times = CHANGELOG_RELEASES.map((release) => Date.parse(release.committedAt));
+    const sorted = [...times].sort((a, b) => b - a);
+    expect(times).toEqual(sorted);
+  });
+
+  it("pins each anchor to the commit and author date recorded in git", () => {
+    for (const release of CHANGELOG_RELEASES) {
+      const expected = ANCHORS[release.id];
+      if (!expected) throw new Error(`missing anchor for ${release.id}`);
+      expect(release.commit).toBe(expected.commit);
+      expect(release.date).toBe(expected.date);
+      expect(release.committedAt).toBe(expected.committedAt);
+      expect(release.commitFull.startsWith(release.commit)).toBe(true);
+      expect(release.commit).toMatch(SHORT_SHA);
+      expect(release.commitFull).toMatch(FULL_SHA);
+      expect(release.date).toMatch(DAY);
+      expect(release.packageVersion).toBe("0.2.1");
+      expect(Number.isNaN(Date.parse(release.committedAt))).toBe(false);
+    }
+  });
+
+  it("gives every entry both languages, a real category, and cited commits", () => {
+    const ids = new Set<string>();
+    const seen = new Set<ChangelogCategory>();
+    for (const item of allItems(CHANGELOG_RELEASES)) {
+      expect(ids.has(item.id), item.id).toBe(false);
+      ids.add(item.id);
+      expect(CHANGELOG_CATEGORIES).toContain(item.category);
+      seen.add(item.category);
+      expect(item.title.en.trim().length).toBeGreaterThan(0);
+      expect(item.title.es.trim().length).toBeGreaterThan(0);
+      expect(item.detail.en.trim().length).toBeGreaterThan(0);
+      expect(item.detail.es.trim().length).toBeGreaterThan(0);
+      expect(item.detail.en).not.toBe(item.detail.es);
+      expect(item.commits.length).toBeGreaterThan(0);
+      for (const sha of item.commits) {
+        expect(sha).toMatch(SHORT_SHA);
+        expect(item.detail.en).toContain(sha);
+        expect(item.detail.es).toContain(sha);
+      }
+    }
+    expect([...seen].sort()).toEqual([...CHANGELOG_CATEGORIES].sort());
+  });
+
+  it("names the P1 labs without inventing a later version", () => {
+    const p1 = CHANGELOG_RELEASES.find((release) => release.id === "p1-complete");
+    expect(p1).toBeDefined();
+    const english = p1!.items.map((item) => `${item.title.en}\n${item.detail.en}`).join("\n");
+    for (const phrase of [
+      "ThermalField",
+      "Copper",
+      "Aluminum",
+      "Water",
+      "Air",
+      "Glass",
+      "marching-squares",
+      "adiabatic",
+      "Klein",
+      "RP²",
+      "pretzel",
+      "MathResult",
+      "Born",
+      "cdb7cb0",
+    ]) {
+      expect(english).toContain(phrase);
+    }
+    const serialized = JSON.stringify(CHANGELOG_RELEASES);
+    for (const banned of ["0.3.0", "1.0.0", "Unreleased", "TODO", "TBD"]) {
+      expect(serialized.includes(banned), banned).toBe(false);
+    }
+  });
+
+  it("filters by category and search without dropping the release order", () => {
+    const fixed = filterChangelog(CHANGELOG_RELEASES, { category: "fixed" });
+    expect(fixed.length).toBeGreaterThan(0);
+    for (const release of fixed) {
+      expect(release.items.every((item) => item.category === "fixed")).toBe(true);
+    }
+
+    const klein = filterChangelog(CHANGELOG_RELEASES, { query: "Klein" });
+    expect(klein.map((release) => release.id)).toEqual(["p1-complete"]);
+    expect(klein[0]?.items.some((item) => item.detail.en.includes("Klein"))).toBe(true);
+
+    const anchor = filterChangelog(CHANGELOG_RELEASES, { query: "dfa2613" });
+    expect(anchor.map((release) => release.id)).toContain("p0-recovery");
+
+    expect(filterChangelog(CHANGELOG_RELEASES, { query: "not-a-real-milestone-xyz" })).toEqual([]);
+    expect(filterChangelog(CHANGELOG_RELEASES).map((release) => release.id)).toEqual(
+      CHANGELOG_RELEASES.map((release) => release.id),
+    );
+  });
+
+  it("builds a commit URL on the repository", () => {
+    expect(changelogCommitUrl("cdb7cb0efe29a770271c837f7e8b1948c8dba7fb")).toBe(
+      "https://github.com/Max-arango/Axiom-Simulator/commit/cdb7cb0efe29a770271c837f7e8b1948c8dba7fb",
+    );
+  });
+
+  it("keeps CHANGELOG.md and the README on the same anchors", () => {
+    const changelog = readRepoFile("CHANGELOG.md");
+    const readme = readRepoFile("README.md");
+    for (const release of CHANGELOG_RELEASES) {
+      expect(changelog).toContain(release.commit);
+      expect(changelog).toContain(release.commitFull);
+      expect(changelog).toContain(release.date);
+    }
+    for (const phrase of [
+      "CHANGELOG.md",
+      "/changelog",
+      "13 live workspaces",
+      "ThermalField",
+      "Klein",
+      "Mathematical Core",
+      "pnpm typecheck",
+      "pnpm e2e",
+      "cdb7cb0",
+      "dfa2613",
+      "2d0eea9",
+    ]) {
+      expect(readme).toContain(phrase);
+    }
+    expect(readme).toMatch(/Vitest 3 \(\d+ tests\)/);
+    expect(changelog).not.toContain("Unreleased");
+    expect(changelog).not.toContain("0.3.0");
+  });
+});

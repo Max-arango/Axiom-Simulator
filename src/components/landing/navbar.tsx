@@ -11,10 +11,10 @@ import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 const NAV_LINKS = [
-  { label: "Explore", href: "#play" },
-  { label: "Features", href: "#features" },
-  { label: "Workspaces", href: "#workspaces" },
-  { label: "Open Source", href: "#open-source" },
+  { label: "Explore", href: "/#play" },
+  { label: "Features", href: "/#features" },
+  { label: "Workspaces", href: "/#workspaces" },
+  { label: "Open Source", href: "/#open-source" },
 ] as const;
 
 export function Navbar() {
@@ -49,19 +49,19 @@ export function Navbar() {
         className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6"
       >
         <a
-          href="#top"
+          href="/#top"
           className="focusable rounded-md transition-opacity hover:opacity-80"
           aria-label="AXIOM — back to top"
         >
           <Logo />
         </a>
 
-        <ul className="hidden items-center gap-1 md:flex">
+        <ul className="hidden items-center gap-0.5 md:flex">
           {NAV_LINKS.map((link) => (
             <li key={link.href}>
               <a
                 href={link.href}
-                className="focusable rounded-md px-3 py-2 text-sm font-medium text-graphite transition-colors hover:bg-secondary hover:text-ink"
+                className="focusable rounded-md px-2 py-2 text-sm font-medium text-graphite transition-colors hover:bg-secondary hover:text-ink"
               >
                 {link.label}
               </a>
@@ -69,9 +69,18 @@ export function Navbar() {
           ))}
           <li>
             <Link
+              href="/changelog"
+              data-testid="nav-changelog"
+              className="focusable rounded-md px-2 py-2 text-sm font-medium text-graphite transition-colors hover:bg-secondary hover:text-ink"
+            >
+              Changelog
+            </Link>
+          </li>
+          <li>
+            <Link
               href="/ternary"
               data-cta="navbar-ternary"
-              className="focusable inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-graphite transition-colors hover:bg-secondary hover:text-ink"
+              className="focusable inline-flex items-center gap-1.5 rounded-md px-2 py-2 text-sm font-medium text-graphite transition-colors hover:bg-secondary hover:text-ink"
             >
               Ternary Beta
               <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-graphite">
@@ -140,6 +149,16 @@ export function Navbar() {
               </a>
             </li>
           ))}
+          <li>
+            <Link
+              href="/changelog"
+              onClick={() => setOpen(false)}
+              data-testid="nav-changelog-mobile"
+              className="focusable block rounded-md px-3 py-2.5 text-[15px] font-medium text-ink transition-colors hover:bg-secondary"
+            >
+              Changelog
+            </Link>
+          </li>
           <li>
             <Link
               href="/ternary"
