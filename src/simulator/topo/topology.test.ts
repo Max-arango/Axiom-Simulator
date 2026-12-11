@@ -28,3 +28,20 @@ describe("FINDING-001/003 regression: computed genus backs the declared label", 
     });
   }
 });
+
+// ---------------------------------------------------------------------------
+// P0-05 / FINDING-013 (id API): four-state verdicts. Unknown ids and invalid
+// resolutions must yield invalid_input with homeomorphic:null, never a
+// crash or a two-state boolean. Mesh-level verdicts (homeomorphic /
+// not_homeomorphic / cannot_classify via homeomorphicMeshes) are exercised in
+// adversarial.test.ts, which already imports buildTopoMesh.
+// ---------------------------------------------------------------------------
+
+describe("FINDING-013: homeomorphicSurfaces statuses on the id API", () => {
+  it("unknown ids and bad resolutions are invalid_input, homeomorphic null", () => {
+    expect(homeomorphicSurfaces("nope", "sphere").status).toBe("invalid_input");
+    expect(homeomorphicSurfaces("nope", "sphere").homeomorphic).toBeNull();
+    expect(homeomorphicSurfaces("sphere", "torus", 1).status).toBe("invalid_input");
+    expect(homeomorphicSurfaces("sphere", "torus", 1).homeomorphic).toBeNull();
+  });
+});
