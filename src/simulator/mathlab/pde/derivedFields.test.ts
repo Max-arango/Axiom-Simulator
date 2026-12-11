@@ -110,6 +110,50 @@ describe("computeDerivedFields — analytical contracts", () => {
     }
   });
 
+  describe("quartic field u = x^4 + y^4 (order check the quadratic cannot see)", () => {
+    // x^2 is annihilated by every consistent second-derivative stencil, so a
+    // wrong one-sided formula can still report laplacian 4. x^4 has f'''' = 24,
+    // and a second-order boundary formula must improve by about 4 when h halves.
+    function boundaryErrors(n: number): { grad: number; lap: number } {
+      const lo = -2;
+      const hi = 2;
+      const h = (hi - lo) / (n - 1);
+      const axis = Array.from({ length: n }, (_, i) => (i === n - 1 ? hi : lo + i * h));
+      const temp = axis.map((xi) => axis.map((yi) => xi ** 4 + yi ** 4));
+      const result = computeDerivedFields(temp, axis, axis);
+      const i = n - 1;
+      const j = Math.floor(n / 2);
+      return {
+        grad: Math.abs(result.gradX[i][j] - 4 * axis[i] ** 3),
+        lap: Math.abs(result.laplacian[i][i] - (12 * axis[i] ** 2 + 12 * axis[i] ** 2)),
+      };
+    }
+
+    it("boundary error drops by about 4 when the spacing is halved", () => {
+      const coarse = boundaryErrors(9);
+      const fine = boundaryErrors(17);
+      expect(coarse.grad / fine.grad).toBeGreaterThan(3.5);
+      expect(coarse.lap / fine.lap).toBeGreaterThan(3.5);
+      expect(fine.grad).toBeLessThan(1);
+      expect(fine.lap).toBeLessThan(3);
+    });
+
+    it("heat flux stays the negation of the gradient on the boundary", () => {
+      const n = 9;
+      const lo = -2;
+      const hi = 2;
+      const h = (hi - lo) / (n - 1);
+      const axis = Array.from({ length: n }, (_, i) => (i === n - 1 ? hi : lo + i * h));
+      const temp = axis.map((xi) => axis.map((yi) => xi ** 4 + yi ** 4));
+      const result = computeDerivedFields(temp, axis, axis);
+      const i = n - 1;
+      expect(result.heatFluxX[i][0]).toBeCloseTo(-result.gradX[i][0], 12);
+      expect(result.heatFluxY[i][0]).toBeCloseTo(-result.gradY[i][0], 12);
+      expect(result.gradX[i][0]).toBeGreaterThan(0);
+      expect(result.heatFluxX[i][0]).toBeLessThan(0);
+    });
+  });
+
   describe("constant field", () => {
     const nx = 5;
     const ny = 5;

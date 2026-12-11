@@ -451,3 +451,43 @@ describe("topology: homeomorphicMeshes distinguishes all four verdicts", () => {
     expect(r.reason).toMatch(/out of range/i);
   });
 });
+
+describe("topology: isolated vertices are not a classification", () => {
+  const tet = {
+    gridPos: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
+    indices: new Uint32Array([0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2]),
+  };
+  const tetPlusPoint = {
+    gridPos: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0]),
+    indices: tet.indices,
+  };
+  const tetPlusTwo = {
+    gridPos: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0, 6, 0, 0]),
+    indices: tet.indices,
+  };
+
+  it("S² ⊔ {pt} vs S² is cannot_classify, not a χ comparison", () => {
+    const r = homeomorphicMeshes(tetPlusPoint, tet);
+    expect(r.status).toBe("cannot_classify");
+    expect(r.homeomorphic).toBeNull();
+    expect(r.reason).toMatch(/isolated/i);
+    expect(r.reason).toMatch(/component/i);
+    expect(r.reason).not.toMatch(/not homeomorphic/i);
+  });
+
+  it("two copies of S² ⊔ {pt} are not declared homeomorphic via χ = 3", () => {
+    const r = homeomorphicMeshes(tetPlusPoint, tetPlusPoint);
+    expect(r.status).toBe("cannot_classify");
+    expect(r.homeomorphic).toBeNull();
+    expect(r.reason).not.toMatch(/⇒ homeomorphic/);
+  });
+
+  it("S² ⊔ {pt, pt} is not declared homeomorphic via χ = 4 (genus would be −1)", () => {
+    const r = homeomorphicMeshes(tetPlusTwo, tetPlusTwo);
+    expect(r.status).toBe("cannot_classify");
+    expect(r.homeomorphic).toBeNull();
+    expect(r.a.genus).toBeNull();
+    expect(r.a.components).toBe(3);
+    expect(r.reason).not.toMatch(/⇒ homeomorphic/);
+  });
+});
