@@ -11,13 +11,16 @@ export type WorkspaceId =
   | "calculator"
   | "fractal_lab"
   | "bloch_sphere"
+  | "quantum_lab"
   | "four_d"
   | "topology"
   | "dynamics"
+  | "dynamics_3d"
   | "game_of_life"
   | "inspector"
   | "notebook"
-  | "docs";
+  | "docs"
+  | "thermal_lab";
 
 export interface Workspace {
   id: WorkspaceId;
@@ -62,6 +65,16 @@ export const workspaceMetadata: Workspace[] = [
     sortOrder: 3,
   },
   {
+    id: "quantum_lab",
+    workspace: "quantum_lab",
+    name: "Quantum Lab",
+    description: "Qubit circuits, gates, and measurement",
+    icon: "quantum",
+    route: "/quantum",
+    enabled: true,
+    sortOrder: 4,
+  },
+  {
     id: "four_d",
     workspace: "four_d",
     name: "4D",
@@ -69,7 +82,7 @@ export const workspaceMetadata: Workspace[] = [
     icon: "four-d",
     route: "/4d", // maps to /simulator/4d
     enabled: true,
-    sortOrder: 4,
+    sortOrder: 5,
   },
   {
     id: "topology",
@@ -79,7 +92,7 @@ export const workspaceMetadata: Workspace[] = [
     icon: "topology",
     route: "/topology",
     enabled: true,
-    sortOrder: 5,
+    sortOrder: 6,
   },
   {
     id: "dynamics",
@@ -89,7 +102,17 @@ export const workspaceMetadata: Workspace[] = [
     icon: "dynamics",
     route: "/dynamics",
     enabled: true,
-    sortOrder: 6,
+    sortOrder: 7,
+  },
+  {
+    id: "dynamics_3d",
+    workspace: "dynamics_3d",
+    name: "Dynamics 3D",
+    description: "Gravity, orbits, and spacetime",
+    icon: "dynamics-3d",
+    route: "/dynamics-3d",
+    enabled: true,
+    sortOrder: 8,
   },
   {
     id: "game_of_life",
@@ -99,7 +122,7 @@ export const workspaceMetadata: Workspace[] = [
     icon: "life",
     route: "/life",
     enabled: true,
-    sortOrder: 7,
+    sortOrder: 9,
   },
   {
     id: "inspector",
@@ -109,7 +132,7 @@ export const workspaceMetadata: Workspace[] = [
     icon: "inspector",
     route: "/inspector",
     enabled: true,
-    sortOrder: 8,
+    sortOrder: 10,
   },
   {
     id: "notebook",
@@ -119,7 +142,7 @@ export const workspaceMetadata: Workspace[] = [
     icon: "notebook",
     route: "/notebook",
     enabled: true,
-    sortOrder: 9,
+    sortOrder: 11,
   },
   {
     id: "docs",
@@ -129,7 +152,17 @@ export const workspaceMetadata: Workspace[] = [
     icon: "docs",
     route: "/docs",
     enabled: true,
-    sortOrder: 10,
+    sortOrder: 12,
+  },
+  {
+    id: "thermal_lab",
+    workspace: "thermal_lab",
+    name: "Thermal Lab",
+    description: "2D heat equation, gradients, and probes",
+    icon: "thermal",
+    route: "/thermal",
+    enabled: true,
+    sortOrder: 13,
   },
 ];
 
@@ -172,7 +205,7 @@ export const engineCapabilities: string[] = [
 export const stackChips: string[] = [
   "React 19",
   "TypeScript",
-  "Vite",
+  "Next.js",
   "TailwindCSS",
   "Zustand",
   "WebGL",

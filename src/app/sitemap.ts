@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { MODE_TO_SEGMENT } from "@/simulator/routes";
 
 const BASE = "https://axiom-simulator.vercel.app";
 
@@ -18,21 +19,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "weekly",
       priority: 0.9,
     },
-    // Per-workspace URLs
-    ...([
-      "calculator",
-      "fractal",
-      "bloch",
-      "quantum",
-      "4d",
-      "topology",
-      "dynamics",
-      "dynamics-3d",
-      "life",
-      "inspector",
-      "notebook",
-      "docs",
-    ] as const).map((seg) => ({
+    // Per-workspace URLs — every segment in routes.ts, including thermal.
+    ...Object.values(MODE_TO_SEGMENT).map((seg) => ({
       url: `${BASE}/simulator/${seg}`,
       lastModified: now,
       changeFrequency: "monthly" as const,
