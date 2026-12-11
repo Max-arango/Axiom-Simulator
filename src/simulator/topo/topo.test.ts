@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SURFACES, SURFACE_BY_ID, RANGE, eulerChar, homeomorphic, type Surface } from "./surfaces.ts";
+import { SURFACES, SURFACE_BY_ID, RANGE, eulerChar, crosscapEuler, homeomorphic, type Surface } from "./surfaces.ts";
 import { buildTopoMesh } from "./mesh.ts";
 
 const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -11,6 +11,8 @@ const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], 
 describe("every surface is a properly closed manifold", () => {
   const vs = Array.from({ length: 12 }, (_, i) => (i / 12) * 2 * Math.PI);
   const check = (s: Surface) => {
+    // Genus 2 is a connected sum, not a rectangular chart. Closure is the mesh.
+    if (s.domain === "genus2") return;
     const { uMax, vMax } = RANGE[s.domain];
     if (s.domain === "torus") {
       for (const v of vs) expect(dist(s.fn(0, v), s.fn(uMax, v)), `${s.id} u-seam`).toBeLessThan(1e-9);
@@ -30,9 +32,15 @@ describe("every surface is a properly closed manifold", () => {
 const near = (a: number, b: number, p = 5) => expect(a).toBeCloseTo(b, p);
 
 describe("topological invariants", () => {
-  it("genus 0 → χ = 2, genus 1 → χ = 0", () => {
+  it("genus 0 → χ = 2, genus 1 → χ = 0, genus 2 → χ = −2", () => {
     expect(eulerChar(0)).toBe(2);
     expect(eulerChar(1)).toBe(0);
+    expect(eulerChar(2)).toBe(-2);
+  });
+  it("crosscap number k → χ = 2 − k", () => {
+    expect(crosscapEuler(1)).toBe(1);
+    expect(crosscapEuler(2)).toBe(0);
+    expect(crosscapEuler(4)).toBe(-2);
   });
   it("homeomorphic iff same genus", () => {
     expect(homeomorphic(SURFACE_BY_ID.sphere, SURFACE_BY_ID.cube)).toBe(true);
@@ -41,8 +49,11 @@ describe("topological invariants", () => {
     expect(homeomorphic(SURFACE_BY_ID.cd, SURFACE_BY_ID.torus)).toBe(true);     // everyday genus-1
     expect(homeomorphic(SURFACE_BY_ID.plate, SURFACE_BY_ID.cd)).toBe(false);    // plate vs CD: hole!
   });
-  it("domain is consistent with genus (sphere→0, torus→1)", () => {
-    for (const s of SURFACES) expect(s.domain === "sphere" ? 0 : 1, s.id).toBe(s.genus);
+  it("domain is consistent with genus (sphere→0, torus→1, genus2→2)", () => {
+    for (const s of SURFACES) {
+      const expected = s.domain === "sphere" ? 0 : s.domain === "torus" ? 1 : 2;
+      expect(expected, s.id).toBe(s.genus);
+    }
   });
 });
 

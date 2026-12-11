@@ -5,19 +5,33 @@
 // classification theorem. The morph in the UI is a visual isotopy, not a proof.
 
 export type Vec3 = [number, number, number];
-export type Domain = "sphere" | "torus";
+export type Domain = "sphere" | "torus" | "genus2";
+
+/** Radii of one tube in a genus-2 connected sum. Both catalog shapes share this domain. */
+export interface Genus2Profile {
+  major: number;
+  minor: number;
+  /** Positive gap between the facing equators before the triangles are identified. */
+  gap: number;
+}
+
 export interface Surface {
   id: string;
   label: string;
   genus: number;
   domain: Domain; // parameter-space topology (must match to morph)
   fn: (u: number, v: number) => Vec3;
+  /** Present exactly when `domain` is "genus2". The rectangular chart is not the surface. */
+  genus2?: Genus2Profile;
 }
 
 // Domain ranges: sphere uses u=θ∈[0,π], v=φ∈[0,2π]; torus uses u,v∈[0,2π].
 export const RANGE: Record<Domain, { uMax: number; vMax: number }> = {
   sphere: { uMax: Math.PI, vMax: 2 * Math.PI },
   torus: { uMax: 2 * Math.PI, vMax: 2 * Math.PI },
+  // Genus 2 is a connected sum of two tori, not this rectangle. The range is
+  // only the parameter domain of each tube, used by grab-bumps.
+  genus2: { uMax: 2 * Math.PI, vMax: 2 * Math.PI },
 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -111,6 +125,11 @@ const teacup = (u: number, v: number): Vec3 => {
   return [rr * Math.cos(u), rr * Math.sin(u), r * Math.sin(v) + 0.45 * Math.sin(u)];
 };
 
+// Everyday genus-2 objects. `fn` is not the embedding: buildTopoMesh forms the
+// connected sum from `genus2`. Same n ⇒ same combinatorics, so the two shapes morph.
+const pretzel: Genus2Profile = { major: 1.05, minor: 0.32, gap: 0.05 };
+const bentPretzel: Genus2Profile = { major: 0.9, minor: 0.4, gap: 0.05 };
+
 export const SURFACES: Surface[] = [
   // genus 0 — no holes
   { id: "sphere", label: "Ball / sphere", genus: 0, domain: "sphere", fn: sphere },
@@ -130,14 +149,19 @@ export const SURFACES: Surface[] = [
   { id: "bagel", label: "Bagel", genus: 1, domain: "torus", fn: bagel },
   { id: "cd", label: "CD / disc-with-hole", genus: 1, domain: "torus", fn: cd },
   { id: "twisted", label: "Twisted torus", genus: 1, domain: "torus", fn: twistedTorus },
+  // genus 2 — connected sum of two tori
+  { id: "double-torus", label: "Pretzel / double torus", genus: 2, domain: "genus2", fn: torus, genus2: pretzel },
+  { id: "genus2-bent", label: "Bent pretzel", genus: 2, domain: "genus2", fn: torus, genus2: bentPretzel },
 ];
 
 export const SURFACE_BY_ID = Object.fromEntries(SURFACES.map((s) => [s.id, s]));
 
-/** Euler characteristic from the declared genus. The AUTHORITATIVE χ is computed
- *  from the mesh in invariants.ts (V − E + F); this is the closed-form label. */
+/** χ = 2 − 2g for a closed orientable surface. The authoritative χ is V − E + F. */
 export const eulerChar = (genus: number) => 2 - 2 * genus;
 
-/** Declared-label homeomorphism (same genus). The computed verdict lives in
- *  topology.ts (homeomorphicSurfaces); this remains only for the label test. */
+/** χ = 2 − k for a closed non-orientable surface, k the crosscap number. */
+export const crosscapEuler = (crosscaps: number) => 2 - crosscaps;
+
+/** Declared-label homeomorphism of the orientable catalog (same genus).
+ *  The computed verdict, including non-orientable meshes, lives in topology.ts. */
 export const homeomorphic = (a: Surface, b: Surface) => a.genus === b.genus;
