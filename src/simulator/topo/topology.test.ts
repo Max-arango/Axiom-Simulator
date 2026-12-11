@@ -29,6 +29,34 @@ describe("FINDING-001/003 regression: computed genus backs the declared label", 
   }
 });
 
+describe("UI resolutions used by the topology workspace", () => {
+  it("torus at the default slider (60) and at 16 keeps χ=0, genus 1, V=n²", () => {
+    const coarse = classifySurface("torus", 16);
+    expect(coarse.V).toBe(256);
+    expect(coarse.euler).toBe(0);
+    expect(coarse.genus).toBe(1);
+    const fine = classifySurface("torus", 60);
+    expect(fine.V).toBe(3600);
+    expect(fine.euler).toBe(0);
+    expect(fine.genus).toBe(1);
+  });
+
+  it("at res 60 a genus mismatch is not homeomorphic and a same-genus pair is", () => {
+    for (const s of SURFACES) expect(classifySurface(s.id, 60).genus, s.id).toBe(s.genus);
+    const mismatch = homeomorphicSurfaces("cup", "torus", 60);
+    expect(mismatch.status).toBe("not_homeomorphic");
+    expect(mismatch.homeomorphic).toBe(false);
+    expect(mismatch.a.genus).toBe(0);
+    expect(mismatch.b.genus).toBe(1);
+    expect(mismatch.a.euler).toBe(2);
+    expect(mismatch.b.euler).toBe(0);
+    const same = homeomorphicSurfaces("cup", "sphere", 60);
+    expect(same.status).toBe("homeomorphic");
+    expect(same.a.genus).toBe(0);
+    expect(same.b.genus).toBe(0);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // P0-05 / FINDING-013 (id API): four-state verdicts. Unknown ids and invalid
 // resolutions must yield invalid_input with homeomorphic:null, never a

@@ -41,7 +41,9 @@ Branch: `cursor/topology-isolated-vertices-cff5`. No thermal files, configs, or 
 - `src/simulator/topo/invariants.ts`
 - `src/simulator/topo/topology.ts`
 - `src/simulator/topo/invariants.test.ts`
+- `src/simulator/topo/topology.test.ts` (UI resolutions 16 and 60)
 - `src/simulator/topo/adversarial.test.ts`
+- `e2e/topology-p0-08.spec.ts` (surface switch, genus mismatch, orbit, wireframe, resolution, picking)
 - `.claude/multi-agent/reports/review-2026-12/topology.md` (this report)
 
 No shared file with the thermal lane.
@@ -57,6 +59,8 @@ Toolchain: Node v22.24.0, `pnpm install --frozen-lockfile` (907 packages), Vites
 | After the fix | `./node_modules/.bin/eslint src/simulator/topo/invariants.ts src/simulator/topo/topology.ts src/simulator/topo/invariants.test.ts src/simulator/topo/adversarial.test.ts` | exit 0, no findings |
 | After the fix | `./node_modules/.bin/vitest run --reporter=dot` | **141 files, 1817 passed, 0 failed** (12.54s). 1817 = 1809 + 8 new tests. |
 | After the fix | `pnpm build` (`prisma generate && next build &&` standalone copy) | **exit 0**. Turbopack compiled successfully in 7.8s. Log: “Skipping validation of types”. 22/22 static pages. |
+| P0-08 follow-up | `./node_modules/.bin/vitest run --reporter=dot` | **141 files, 1819 passed, 0 failed** (17.54s). 1819 = 1817 + 2 resolution/genus tests. |
+| P0-08 follow-up | `./node_modules/.bin/playwright test --reporter=list` | **8 passed, 0 failed** (18.5s). 3 in `e2e/p0-recovery.spec.ts`, 5 in `e2e/topology-p0-08.spec.ts`. |
 
 Reproduction probes (not part of the suite) were `node --experimental-strip-types` scripts that import `meshInvariants`, `homeomorphicMeshes`, and `buildTopoMesh`. They were run before the fix and again after it. Catalog sweep, Klein, RP², Möbius, annulus, disk, genus-2 connected sum, pillow, open book, and the isolated-vertex cases are the evidence in the table.
 
@@ -64,15 +68,31 @@ Reproduction probes (not part of the suite) were `node --experimental-strip-type
 
 | ID | Status | Note |
 | --- | --- | --- |
-| P0-04 Finite spaces | **DONE** | Current `finiteSpace.ts` matches the plan. No new defect. Covered by the passing suite. |
-| P0-05 Invariants and classification | **DONE** | TOPO-ISO-01 was a remaining hole in the component count, the link test, and the theorem gate. It is fixed. Boundary orientability and non-orientable classification stay deferred, as the P0 text allowed a documented closed-mesh winding check and an orientable-only theorem. |
-| P0-06 Honest UI and abstract topology | **DONE** | Source matches the plan (tabs, both invariant columns, hypotheses, `verdict.reason`, morph disclaimer, finite-space panel). Not re-checked in a browser this session. |
-| P0-08 WebGL indices and picking | **DONE** | `selectIndexBuffer` and `selectVertex` match the plan. Unit tests passed. WebGL e2e not re-run; those files were not modified. |
+| P0-04 Finite spaces | **DONE** | `finiteSpace.ts` matches the plan. Unit tests are in the 1819 run. Browser: `p0-recovery` “validates finite spaces” passed (invalid topology → Topology of X “no”; discrete rename → homeomorphism). |
+| P0-05 Invariants and classification | **DONE** | TOPO-ISO-01 fixed. At the UI resolutions, `topology.test.ts` locks torus res 16 (V=256, χ=0, g=1) and res 60 (V=3600), and cup vs torus is `not_homeomorphic` (g 0 vs 1). Boundary orientability and non-orientable classification stay P1, as the P0 text allowed. |
+| P0-06 Honest UI and abstract topology | **DONE** | Browser: both genus columns, “✗ Not homeomorphic” with χ 2 vs 0, morph only for Cup ↔ Ball, no morph across domains, hypothesis text visible. Abstract tab covered by the passing recovery spec. |
+| P0-08 WebGL, interaction, picking | **DONE** | Flows exercised on the built app in Chromium + SwiftShader. No product defect reproduced. Index-type selection remains the existing unit tests (in the 1819 run); the plan allows that in place of a missing-extension browser mock. |
 | P0-09 Quality gate | **PARTIAL** | Unit suite and production build passed here. Typecheck is still skipped inside `next build` (FINDING-017). Full `tsc` and repo `eslint` were not re-run. |
 | P0-01, P0-02, P0-03, P0-07 (thermal) | not assessed | Thermal lane. This review did not open those files and does not stamp them. |
 | P1 geometric topology (higher genus in the catalog, embeddings, deformations, boundary orientability, non-orientable classification, duplicate co-oriented faces) | **NOT_STARTED** | Recorded above. Not implemented. |
 | P1 abstract topology beyond finite spaces, math-core contracts, README/catalog (FINDING-018), ternary persistence, quantum regression | **NOT_STARTED** | Out of this lane’s P0 scope. |
 | P2 (unified PDE lab, homology, qutrit, experiment system, GPU) | **NOT_STARTED** | Not started. |
+
+## P0-08 UI follow-up (same branch)
+
+Checked on the standalone server from the previous production build (`node .next/standalone/server.js`), Chromium with SwiftShader, via `e2e/topology-p0-08.spec.ts`. `e2e/p0-recovery.spec.ts` was not edited. No thermal spec was edited. No product defect reproduced, so no engine change was made in this pass.
+
+| Flow | Result |
+| --- | --- |
+| Surface switch torus → sphere → torus | HUD, χ, and genus follow the mesh. The framebuffer changes. Declared option “genus 0” matches the computed column. |
+| Same domain (Cup ↔ Ball) | Both genus 0, χ = 2, “✓ Homeomorphic”, morph control present. |
+| Genus mismatch (cup → torus) | Source genus 0 / target genus 1, χ 2 vs 0, “✗ Not homeomorphic”, morph absent. Closed and orientable stay “yes” on both. |
+| Orbit | Deform then orbit updates the HUD (“drag to rotate”). A canvas drag changes the frame. Orbit does not record a pick. |
+| Wireframe | Off: fewer than 20 line-colored samples. On: more than 100. Off again returns under 20. |
+| Resolution 60 → 16 | V goes from 3600 to 256 on source and target, genus stays 1, χ stays 0. The mesh is visibly coarser. |
+| Picking after resolution and after switching to the sphere | Empty corner stays a miss. A hit index is inside the new grid (`< 17²`). A fine-grid pixel may miss on the coarse mesh because vertices are farther apart than the 14px threshold; that miss is not a stale high-resolution index. A nearby click still hits. |
+
+One full `playwright test` run that overlapped the unit suite failed the landing test with `EAGAIN: resource temporarily unavailable, close` before any assertion. Re-running the suite alone: **8 passed, 0 failed**.
 
 ## Limitations left in the engine
 
