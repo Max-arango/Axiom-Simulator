@@ -1,7 +1,7 @@
 # Handoff from Optimizer to QA
 task: Thermal Lab performance optimization
 files_modified:
-  - /home/fellcrack/Trabajo/Personal/Proyects/Axiom-Simulator/src/simulator/components/thermal/ThermalWorkspace.tsx
+  - src/simulator/components/thermal/ThermalWorkspace.tsx
 optimizations_applied:
   - Optimized computeDerivedFields function:
     * Precomputed constants (twoDx, twoDy, dxSq, dySq) outside loops

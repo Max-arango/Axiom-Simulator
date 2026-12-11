@@ -27,7 +27,7 @@ The Optimizer agent has reviewed the Thermal Lab implementation for performance 
 - Performance improvements should be most noticeable during parameter changes and UI interactions where memoization prevents expensive recomputations
 
 ### Files Modified
-- `/home/fellcrack/Trabajo/Personal/Proyects/Axiom-Simulator/src/simulator/components/thermal/ThermalWorkspace.tsx` - Applied performance optimizations to derived fields computation and added memoization
+- `src/simulator/components/thermal/ThermalWorkspace.tsx` - Applied performance optimizations to derived fields computation and added memoization
 
 ### Current State
 - Implementation maintains all functionality from Builder phase

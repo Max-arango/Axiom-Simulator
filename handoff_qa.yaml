@@ -12,6 +12,6 @@ validation_details:
   - Performance optimizations applied correctly
   - No functional regressions detected
 files_validated:
-  - /home/fellcrack/Trabajo/Personal/Proyects/Axiom-Simulator/src/simulator/components/thermal/ThermalWorkspace.tsx
-  - /home/fellcrack/Trabajo/Personal/Proyects/Axiom-Simulator/src/simulator/mathlab/pde/heat2d.ts
-  - /home/fellcrack/Trabajo/Personal/Proyects/Axiom-Simulator/src/simulator/mathlab/pde/heat2d.test.ts
+  - src/simulator/components/thermal/ThermalWorkspace.tsx
+  - src/simulator/mathlab/pde/heat2d.ts
+  - src/simulator/mathlab/pde/heat2d.test.ts
