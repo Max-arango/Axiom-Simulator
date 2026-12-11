@@ -53,17 +53,27 @@ export interface RawMesh {
   indices: Uint32Array;
 }
 
-const classifiable = (m: MeshInvariants) => m.closedManifold && m.components === 1 && m.orientable;
+const classifiable = (m: MeshInvariants) =>
+  m.closedManifold && m.components === 1 && m.orientable && m.genus !== null && m.genus >= 0;
 
 const whyUnclassifiable = (m: MeshInvariants): string => {
   const problems: string[] = [];
   if (!m.closedManifold) {
     if (!m.edgeManifold)
       problems.push(m.maxEdgeMultiplicity > 2 ? "an edge is shared by more than 2 faces" : `it has ${m.boundaryEdges} boundary edge(s)`);
+    else if (m.isolatedVertices > 0)
+      problems.push(m.isolatedVertices === 1
+        ? "1 isolated vertex is not incident to any face (not a pure 2-manifold)"
+        : `${m.isolatedVertices} isolated vertices are not incident to any face (not a pure 2-manifold)`);
     else problems.push("a vertex link is not a single cycle (pinched / non-manifold vertex)");
   }
   if (m.components !== 1) problems.push(`it has ${m.components} connected components`);
-  if (!m.orientable) problems.push("it is not orientable");
+  // `orientable: false` on a non-closed mesh means "no closed coherent orientation
+  // was established", not "this surface is non-orientable". Only say the latter
+  // when the mesh actually is a closed manifold with a contradictory winding.
+  if (!m.orientable && m.closedManifold) problems.push("it is not orientable");
+  if (m.closedManifold && m.components === 1 && m.orientable && (m.genus === null || m.genus < 0))
+    problems.push(`Euler characteristic χ = ${m.euler} is not 2 − 2g for an integer genus g ≥ 0`);
   return problems.join("; ");
 };
 
