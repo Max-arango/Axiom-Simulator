@@ -178,6 +178,28 @@ export function colormapRgb(id: ColormapId, t: number): Rgb {
   });
 }
 
+export const COLORMAP_LUT_SIZE = 256;
+
+const LUT_CACHE = new Map<ColormapId, Uint8ClampedArray>();
+
+/**
+ * 256 RGB triples (r, g, b, r, g, b, …) sampling the map at k / 255.
+ * Built once per colormap and shared, so callers must not mutate it.
+ */
+export function colormapLut(id: ColormapId): Uint8ClampedArray {
+  const cached = LUT_CACHE.get(id);
+  if (cached) return cached;
+  const lut = new Uint8ClampedArray(COLORMAP_LUT_SIZE * 3);
+  for (let k = 0; k < COLORMAP_LUT_SIZE; k++) {
+    const { r, g, b } = colormapRgb(id, k / (COLORMAP_LUT_SIZE - 1));
+    lut[k * 3] = r;
+    lut[k * 3 + 1] = g;
+    lut[k * 3 + 2] = b;
+  }
+  LUT_CACHE.set(id, lut);
+  return lut;
+}
+
 export function colormapCss(id: ColormapId, t: number): string {
   const { r, g, b } = colormapRgb(id, t);
   return `rgb(${r},${g},${b})`;

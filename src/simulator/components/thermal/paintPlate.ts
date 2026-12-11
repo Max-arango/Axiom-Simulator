@@ -1,11 +1,19 @@
-// Paint a thermal plate into a canvas: smooth bilinear color, isotherms with
+// Paint a thermal plate into a canvas: smooth color (one pixel per node, scaled
+// up with bilinear smoothing), isotherms with
 // labels, normalized flux or gradient arrows, and a probe pin. The live view
 // and the PNG export share this so a download matches the instrument.
 
-import { colormapRgb, formatTemperature, temperatureUnit, type ColormapId } from "@/thermal/colormaps.ts";
+import { InvalidInputError } from "@/simulator/mathlab/core/errors.ts";
+import {
+  COLORMAP_LUT_SIZE,
+  colormapLut,
+  colormapRgb,
+  formatTemperature,
+  temperatureUnit,
+  type ColormapId,
+} from "@/thermal/colormaps.ts";
 import { fluxArrowScale, type FluxSample } from "@/thermal/fluxOverlay.ts";
 import { isothermCanvasPoint, type Isotherm } from "@/thermal/isotherms.ts";
-import { bilinearTemperature } from "@/thermal/sampleField.ts";
 
 export interface PlateScene {
   temperature: readonly (readonly number[])[];
@@ -39,25 +47,31 @@ function drawVectors(
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
   ctx.lineWidth = Math.max(1, Math.min(width, height) / 420);
+  // One path per color: all shafts stroked together, all heads filled together.
+  ctx.beginPath();
+  for (const sample of samples) {
+    if (!(sample.magnitude > 0)) continue;
+    const x0 = ((sample.x - xMin) / (xMax - xMin)) * width;
+    const y0 = ((sample.y - yMin) / (yMax - yMin)) * height;
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x0 + sample.qx * scale, y0 + sample.qy * scale);
+  }
+  ctx.stroke();
+  ctx.beginPath();
   for (const sample of samples) {
     if (!(sample.magnitude > 0)) continue;
     const x0 = ((sample.x - xMin) / (xMax - xMin)) * width;
     const y0 = ((sample.y - yMin) / (yMax - yMin)) * height;
     const x1 = x0 + sample.qx * scale;
     const y1 = y0 + sample.qy * scale;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.lineTo(x1, y1);
-    ctx.stroke();
     const angle = Math.atan2(y1 - y0, x1 - x0);
     const head = Math.max(3.5, Math.hypot(x1 - x0, y1 - y0) * 0.38);
-    ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x1 - head * Math.cos(angle - 0.42), y1 - head * Math.sin(angle - 0.42));
     ctx.lineTo(x1 - head * Math.cos(angle + 0.42), y1 - head * Math.sin(angle + 0.42));
     ctx.closePath();
-    ctx.fill();
   }
+  ctx.fill();
   ctx.restore();
 }
 
@@ -77,40 +91,62 @@ function drawIsotherms(
   ctx.font = `${Math.max(10, Math.round(Math.min(width, height) / 48))}px ui-sans-serif, system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  // Every line in one path: two strokes (halo, then core) for all isotherms.
+  const labels: { text: string; x: number; y: number }[] = [];
+  ctx.beginPath();
   for (const iso of isotherms) {
     let labelAt: { x: number; y: number } | null = null;
     let longest = 0;
     for (const line of iso.lines) {
       if (line.points.length < 2) continue;
-      ctx.beginPath();
       for (let k = 0; k < line.points.length; k++) {
         const mapped = isothermCanvasPoint(line.points[k].x, line.points[k].y, xMin, xMax, yMin, yMax, width, height);
         if (k === 0) ctx.moveTo(mapped.x, mapped.y);
         else ctx.lineTo(mapped.x, mapped.y);
       }
       if (line.closed) ctx.closePath();
-      ctx.lineWidth = 3.2;
-      ctx.strokeStyle = "rgba(8, 7, 6, 0.72)";
-      ctx.stroke();
-      ctx.lineWidth = 1.15;
-      ctx.strokeStyle = "rgba(255, 250, 240, 0.92)";
-      ctx.stroke();
       if (line.points.length > longest) {
         longest = line.points.length;
         const mid = line.points[Math.floor(line.points.length / 2)];
         labelAt = isothermCanvasPoint(mid.x, mid.y, xMin, xMax, yMin, yMax, width, height);
       }
     }
-    if (labelAt && longest >= 4) {
-      const text = formatTemperature(iso.level);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(8, 7, 6, 0.85)";
-      ctx.strokeText(text, labelAt.x, labelAt.y);
-      ctx.fillStyle = "rgba(255, 250, 240, 0.96)";
-      ctx.fillText(text, labelAt.x, labelAt.y);
-    }
+    if (labelAt && longest >= 4) labels.push({ text: formatTemperature(iso.level), x: labelAt.x, y: labelAt.y });
+  }
+  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = "rgba(8, 7, 6, 0.72)";
+  ctx.stroke();
+  ctx.lineWidth = 1.15;
+  ctx.strokeStyle = "rgba(255, 250, 240, 0.92)";
+  ctx.stroke();
+  for (const label of labels) {
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(8, 7, 6, 0.85)";
+    ctx.strokeText(label.text, label.x, label.y);
+    ctx.fillStyle = "rgba(255, 250, 240, 0.96)";
+    ctx.fillText(label.text, label.x, label.y);
   }
   ctx.restore();
+}
+
+interface GridSurface {
+  canvas: HTMLCanvasElement | OffscreenCanvas;
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+}
+
+let scratch: GridSurface | null = null;
+
+/** Reusable nx×ny scratch canvas for the color grid (no allocation per frame). */
+function gridSurface(nx: number, ny: number): GridSurface | null {
+  if (!scratch) {
+    const canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(nx, ny) : document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    scratch = { canvas, ctx: context };
+  }
+  if (scratch.canvas.width !== nx) scratch.canvas.width = nx;
+  if (scratch.canvas.height !== ny) scratch.canvas.height = ny;
+  return scratch;
 }
 
 export function paintThermalPlate(
@@ -125,22 +161,33 @@ export function paintThermalPlate(
   const ny = y.length;
   if (nx < 2 || ny < 2 || temperature.length !== nx) return;
 
-  const image = ctx.createImageData(width, height);
+  const surface = gridSurface(nx, ny);
+  if (!surface) return;
+  const lut = colormapLut(plate.colormap);
+  const image = ctx.createImageData(nx, ny);
   const buffer = image.data;
-  for (let py = 0; py < height; py++) {
-    const v = (py + 0.5) / height;
-    for (let px = 0; px < width; px++) {
-      const u = (px + 0.5) / width;
-      const value = bilinearTemperature(temperature, u, v);
-      const rgb = colormapRgb(plate.colormap, temperatureUnit(value, plate.min, plate.max));
-      const offset = (py * width + px) * 4;
-      buffer[offset] = rgb.r;
-      buffer[offset + 1] = rgb.g;
-      buffer[offset + 2] = rgb.b;
+  // Image row j, column i holds node (i, j): one LUT lookup per node, not per pixel.
+  for (let i = 0; i < nx; i++) {
+    const column = temperature[i];
+    if (!column || column.length !== ny) throw new InvalidInputError(`thermal plate column ${i} is ragged`);
+    for (let j = 0; j < ny; j++) {
+      const value = column[j];
+      if (!Number.isFinite(value)) throw new InvalidInputError(`thermal plate temperature (${i}, ${j}) is not finite`);
+      const k = Math.round(temperatureUnit(value, plate.min, plate.max) * (COLORMAP_LUT_SIZE - 1)) * 3;
+      const offset = (j * nx + i) * 4;
+      buffer[offset] = lut[k];
+      buffer[offset + 1] = lut[k + 1];
+      buffer[offset + 2] = lut[k + 2];
       buffer[offset + 3] = 255;
     }
   }
-  ctx.putImageData(image, 0, 0);
+  surface.ctx.putImageData(image, 0, 0);
+  // Node centers are the pixel centers, so sample the half-pixel-inset source:
+  // node 0 lands on the left/top edge and node n−1 on the right/bottom edge.
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(surface.canvas, 0.5, 0.5, nx - 1, ny - 1, 0, 0, width, height);
+  ctx.restore();
 
   const xMin = x[0];
   const xMax = x[nx - 1];

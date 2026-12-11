@@ -61,4 +61,16 @@ describe("fluxArrowScale", () => {
     expect(fluxStride(4)).toBe(1);
     expect(() => fluxStride(10, 1)).toThrow(InvalidInputError);
   });
+
+  it("a strided pass returns exactly the matching samples of the full pass", () => {
+    const x = [0, 1, 2, 3, 4, 5];
+    const y = [0, 1, 3, 4, 6];
+    const field = x.map((xv) => y.map((yv) => xv * xv - 2 * xv * yv + yv));
+    const full = sampleHeatFlux(field, x, y);
+    const strided = sampleHeatFlux(field, x, y, { stride: 2 });
+    expect(strided.length).toBeGreaterThan(0);
+    for (const sample of strided) {
+      expect(full).toContainEqual(sample);
+    }
+  });
 });

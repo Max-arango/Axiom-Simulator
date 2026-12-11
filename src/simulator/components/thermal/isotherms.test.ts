@@ -179,4 +179,20 @@ describe("extractIsotherms", () => {
       InvalidInputError,
     );
   });
+
+  it("stitches a diagonal level set into one open polyline", () => {
+    const x = axis(0, 2, 3);
+    const y = axis(0, 2, 3);
+    const field = sample(x, y, (xv, yv) => xv + yv);
+    const [iso] = extractIsotherms(field, x, y, [1.5]);
+    expect(iso.lines).toHaveLength(1);
+    const line = iso.lines[0];
+    expect(line.closed).toBe(false);
+    for (const point of line.points) expect(point.x + point.y).toBeCloseTo(1.5, 12);
+  });
+
+  it("rejects a non-finite canvas mapping input", () => {
+    expect(() => isothermCanvasPoint(Number.NaN, 0, 0, 1, 0, 1, 100, 100)).toThrow(InvalidInputError);
+    expect(() => isothermCanvasPoint(0, 0, 0, 1, 0, 1, Number.POSITIVE_INFINITY, 100)).toThrow(InvalidInputError);
+  });
 });
