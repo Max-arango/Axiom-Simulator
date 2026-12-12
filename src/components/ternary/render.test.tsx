@@ -21,6 +21,7 @@ import { TryteInspector } from "./tryte-inspector";
 import { TruthTableExplorer } from "./truth-table-explorer";
 import { MultiTritArith } from "./multi-trit-arith";
 import { LogicalWaveform } from "./logical-waveform";
+import { SequentialWorkbench } from "./sequential-workbench";
 
 const TAB_LABELS = [
   "Converter",
@@ -31,6 +32,7 @@ const TAB_LABELS = [
   "Multi-Trit",
   "Circuits",
   "Waveform",
+  "Sequential",
 ] as const;
 
 describe("Ternary lab renders and integrates the engine", () => {
@@ -72,7 +74,7 @@ describe("Ternary lab renders and integrates the engine", () => {
     expect(html).toContain("✓"); // sum matched the decimal oracle
   });
 
-  it("TernaryLab mounts with all eight tabs", () => {
+  it("TernaryLab mounts with all nine tabs", () => {
     const html = renderToString(<TernaryLab />);
     expect(html).toContain("Ternary Lab");
     for (const label of TAB_LABELS) {
@@ -132,6 +134,19 @@ describe("P1 explorers render engine-derived HTML in both systems", () => {
       expect(html).toContain("Logical waveform");
       expect(html).toContain("9 steps");
       expect(html).toContain("6 signals");
+      expect(html).toContain(`${system} domain`);
+    }
+  });
+
+  it("SequentialWorkbench renders in both systems", () => {
+    for (const system of systems) {
+      const html = renderToString(<SequentialWorkbench system={system} />);
+      expect(html.length).toBeGreaterThan(0);
+      expect(html).toContain("Sequential workbench");
+      expect(html).toContain("Step");
+      expect(html).toContain("Run (+4 cycles)");
+      expect(html).toContain("Reset");
+      expect(html).toContain("Combinational Graph Verification");
       expect(html).toContain(`${system} domain`);
     }
   });
