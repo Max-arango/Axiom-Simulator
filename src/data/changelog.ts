@@ -66,6 +66,88 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "grokbot-docs",
+    milestone: "grokbot/ documentation",
+    title: copy("Grok Bot documentation folder", "Carpeta de documentación de Grok Bot"),
+    summary: copy(
+      "Pull request #26 merged onto main as 8dd7ade on 2026-12-11. It adds the grokbot/ documentation folder describing how Grok Bot operated, in five files and 385 insertions. Package version 0.2.1.",
+      "El pull request #26 se fusionó en main como 8dd7ade el 2026-12-11. Añade la carpeta de documentación grokbot/, que describe cómo operó Grok Bot, en cinco archivos y 385 inserciones. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-11",
+    committedAt: "2026-12-12T04:37:58.000Z",
+    commit: "8dd7ade",
+    commitFull: "8dd7ade04a8142bfe908fe8121a124d85ed051bb",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "grokbot-docs-folder",
+        category: "added",
+        title: copy("grokbot/ documentation folder", "Carpeta de documentación grokbot/"),
+        detail: copy(
+          "Adds grokbot/README.md, grokbot/01-modus-operandi.md, grokbot/02-opencode-orchestration.md, grokbot/03-progress-and-roadmap.md and grokbot/04-architecture-and-decisions.md (5 files, 385 insertions), describing how Grok Bot operated. Merged as 8dd7ade (PR #26).",
+          "Añade grokbot/README.md, grokbot/01-modus-operandi.md, grokbot/02-opencode-orchestration.md, grokbot/03-progress-and-roadmap.md y grokbot/04-architecture-and-decisions.md (5 archivos, 385 inserciones), que describen cómo operó Grok Bot. Fusionado como 8dd7ade (PR #26).",
+        ),
+        commits: ["8dd7ade"],
+      },
+    ],
+  },
+  {
+    id: "ternary-p3",
+    milestone: "Ternary Lab P3",
+    title: copy("Research Workbench, reproducible experiments, and binary baseline", "Banco de trabajo de investigación, experimentos reproducibles y línea base binaria"),
+    summary: copy(
+      "Pull request #25 merged onto main as 1656dbd on 2026-12-11. It lands Ternary Lab Phase P3, the Research Workbench, deterministic experiments and a binary baseline comparator, completing the P0 -> P3 roadmap. Package version 0.2.1.",
+      "El pull request #25 se fusionó en main como 1656dbd el 2026-12-11. Trae la fase P3 de Ternary Lab, el banco de trabajo de investigación, experimentos deterministas y un comparador de línea base binaria, y completa el roadmap P0 -> P3. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-11",
+    committedAt: "2026-12-12T04:25:23.000Z",
+    commit: "1656dbd",
+    commitFull: "1656dbd24de23eb23bc37bf1a497831b971ca124",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "ternary-p3-research-metrics",
+        category: "added",
+        title: copy("Research metrics and binary baseline", "Métricas de investigación y línea base binaria"),
+        detail: copy(
+          "src/lib/ternary/research-metrics.ts adds computeCircuitMetrics, computeSwitchingActivity, computeConversionCost and compareWithBinaryBaseline with explicit assumptions. Merged as 1656dbd (PR #25).",
+          "src/lib/ternary/research-metrics.ts añade computeCircuitMetrics, computeSwitchingActivity, computeConversionCost y compareWithBinaryBaseline con supuestos explícitos. Fusionado como 1656dbd (PR #25).",
+        ),
+        commits: ["1656dbd"],
+      },
+      {
+        id: "ternary-p3-experiment-manager",
+        category: "added",
+        title: copy("Deterministic, versioned experiment manager", "Gestor de experimentos determinista y versionado"),
+        detail: copy(
+          "src/lib/ternary/experiments.ts adds a deterministic seeded generator (mulberry32), a versioned experiment config, parameter sweeps, strict serialization, a canonical digest, a reproducibility check and 5 presets. Merged as 1656dbd (PR #25).",
+          "src/lib/ternary/experiments.ts añade un generador determinista con semilla (mulberry32), una configuración de experimento versionada, barridos de parámetros, serialización estricta, un digest canónico, una comprobación de reproducibilidad y 5 preajustes. Fusionado como 1656dbd (PR #25).",
+        ),
+        commits: ["1656dbd"],
+      },
+      {
+        id: "ternary-p3-research-tab",
+        category: "added",
+        title: copy("Tenth Research tab and workbench", "Décima pestaña Research y banco de trabajo"),
+        detail: copy(
+          "The 10th tab \"Research\" is rendered by ResearchWorkbench (src/components/ternary/research-workbench.tsx) under Research & Reproducibility, with a preset selector, an editable seed, reproducibility verification with digest, a sweep table, JSON export and a binary baseline comparator. Merged as 1656dbd (PR #25).",
+          "La décima pestaña \"Research\" la renderiza ResearchWorkbench (src/components/ternary/research-workbench.tsx) bajo Research & Reproducibility, con selector de preajustes, semilla editable, verificación de reproducibilidad con digest, tabla de barridos, exportación JSON y comparador de línea base binaria. Fusionado como 1656dbd (PR #25).",
+        ),
+        commits: ["1656dbd"],
+      },
+      {
+        id: "ternary-p3-verified",
+        category: "verified",
+        title: copy("Full suite green and roadmap complete", "Suite completa en verde y roadmap completo"),
+        detail: copy(
+          "Verified with 182 test files and 2,355 tests green. Phase P3 completes the roadmap P0 -> P3. Merged as 1656dbd (PR #25).",
+          "Verificado con 182 archivos de prueba y 2,355 pruebas en verde. La fase P3 completa el roadmap P0 -> P3. Fusionado como 1656dbd (PR #25).",
+        ),
+        commits: ["1656dbd"],
+      },
+    ],
+  },
+  {
     id: "ternary-quantum-ui",
     milestone: "Ternary Lab · scientific workbench UI",
     title: copy("Quantum-Lab-style scientific workbench UI", "Interfaz de banco de trabajo científico estilo Quantum Lab"),

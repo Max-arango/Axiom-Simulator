@@ -4,6 +4,28 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## grokbot/ documentation — 2026-12-11
+
+Anchor: [`8dd7ade`](https://github.com/Max-arango/Axiom-Simulator/commit/8dd7ade04a8142bfe908fe8121a124d85ed051bb) (merge of pull request #26). It adds the `grokbot/` documentation folder describing how Grok Bot operated, in five files and 385 insertions.
+
+### Added
+
+- **grokbot/ documentation folder** (`8dd7ade`, pull request #26). `grokbot/README.md`, `grokbot/01-modus-operandi.md`, `grokbot/02-opencode-orchestration.md`, `grokbot/03-progress-and-roadmap.md`, and `grokbot/04-architecture-and-decisions.md` (5 files, 385 insertions) describe how Grok Bot operated.
+
+## Ternary Lab P3 — 2026-12-11
+
+Anchor: [`1656dbd`](https://github.com/Max-arango/Axiom-Simulator/commit/1656dbd24de23eb23bc37bf1a497831b971ca124) (merge of pull request #25). It lands Ternary Lab Phase P3, the Research Workbench, deterministic experiments, and a binary baseline comparator.
+
+### Added
+
+- **Research metrics and binary baseline** (`1656dbd`, pull request #25). `src/lib/ternary/research-metrics.ts` adds `computeCircuitMetrics`, `computeSwitchingActivity`, `computeConversionCost`, and `compareWithBinaryBaseline` with explicit assumptions.
+- **Deterministic, versioned experiment manager** (`1656dbd`, pull request #25). `src/lib/ternary/experiments.ts` adds a deterministic seeded generator (`mulberry32`), a versioned experiment config, parameter sweeps, strict serialization, a canonical digest, a reproducibility check, and 5 presets.
+- **Tenth Research tab and workbench** (`1656dbd`, pull request #25). The 10th tab "Research" is rendered by `ResearchWorkbench` (`src/components/ternary/research-workbench.tsx`) under Research & Reproducibility, with a preset selector, an editable seed, reproducibility verification with digest, a sweep table, JSON export, and a binary baseline comparator.
+
+### Verified
+
+- **Full suite green and roadmap complete** (`1656dbd`, pull request #25). Verified with 182 test files and 2,355 tests green. Phase P3 completes the roadmap P0 -> P3.
+
 ## Ternary Lab · scientific workbench UI — 2026-12-11
 
 Anchor: [`e6d8a88`](https://github.com/Max-arango/Axiom-Simulator/commit/e6d8a88a18225aaedcb275980869ff794e0f9708) (merge of pull request #23). The Ternary Lab gets a full-bleed, Quantum-Lab-style scientific workbench.
