@@ -7,7 +7,8 @@ export type ModuleId =
   | "converter"
   | "tryte"
   | "arithmetic"
-  | "multi-trit";
+  | "multi-trit"
+  | "research";
 
 export interface ModuleDefinition {
   readonly id: ModuleId;
@@ -43,6 +44,10 @@ export const MODULE_GROUPS: readonly ModuleGroup[] = [
       { id: "arithmetic", label: "Arithmetic" },
       { id: "multi-trit", label: "Multi-Trit" },
     ],
+  },
+  {
+    title: "Research & Reproducibility",
+    modules: [{ id: "research", label: "Research" }],
   },
 ];
 

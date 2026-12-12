@@ -11,6 +11,7 @@ import { TruthTableExplorer } from "./truth-table-explorer";
 import { MultiTritArith } from "./multi-trit-arith";
 import { LogicalWaveform } from "./logical-waveform";
 import { SequentialWorkbench } from "./sequential-workbench";
+import { ResearchWorkbench } from "./research-workbench";
 import { TernaryMetricsBar } from "./workbench/metrics-bar";
 import { SystemSwitcher } from "./workbench/system-switcher";
 import { ModuleNav } from "./workbench/module-nav";
@@ -43,6 +44,8 @@ function ModuleWorkspace({
       return <ArithmeticTrace />;
     case "multi-trit":
       return <MultiTritArith system={system} />;
+    case "research":
+      return <ResearchWorkbench system={system} />;
     default:
       return <Converter system={system} />;
   }

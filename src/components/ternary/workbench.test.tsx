@@ -13,6 +13,7 @@ const TAB_NAMES = [
   "Tryte",
   "Arithmetic",
   "Multi-Trit",
+  "Research",
 ] as const;
 
 afterEach(() => {
@@ -46,7 +47,7 @@ describe("Ternary lab workbench shell", () => {
     expect(within(metrics).getByText("Classical logic")).toBeTruthy();
   });
 
-  it("groups all nine modules under the three navigation headings", () => {
+  it("groups all ten modules under the navigation headings", () => {
     render(<TernaryLab />);
     for (const heading of [
       "Circuits & Execution",
@@ -86,6 +87,28 @@ describe("Ternary lab workbench shell", () => {
     expect(screen.getByTestId("metric-active-module").textContent).toBe(
       "Sequential",
     );
+  });
+
+  it("renders all ten tabs in both balanced and unbalanced modes", () => {
+    for (const system of ["balanced", "unbalanced"] as const) {
+      cleanup();
+      render(<TernaryLab />);
+      if (system === "unbalanced") {
+        fireEvent.click(screen.getByRole("button", { name: /unbalanced/i }));
+        expect(screen.getByTestId("metric-active-system").textContent).toBe(
+          "Unbalanced",
+        );
+      }
+      for (const name of TAB_NAMES) {
+        const tab = screen.getByRole("tab", { name });
+        fireEvent.click(tab);
+        expect(tab.getAttribute("aria-selected")).toBe("true");
+        expect(screen.getByRole("tabpanel")).toBeTruthy();
+        expect(screen.getByTestId("metric-active-module").textContent).toBe(
+          name,
+        );
+      }
+    }
   });
 
   it("updates metrics and the trit legend when the system switches", () => {

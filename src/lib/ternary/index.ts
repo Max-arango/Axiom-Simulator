@@ -10,3 +10,5 @@ export * as contracts from "./contracts";
 export * from "./waveform";
 export * from "./circuit-validator";
 export * from "./sequential";
+export * from "./research-metrics";
+export * from "./experiments";
