@@ -11,12 +11,27 @@
 // we assert on the engine-derived markup (trit cells, truth tables, results).
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
-import { GATE_DOC } from "@/lib/ternary";
+import { GATE_DOC, type System } from "@/lib/ternary";
 import { Converter } from "./converter";
 import { GateExplorer } from "./gate-explorer";
 import { ArithmeticTrace } from "./arithmetic-trace";
 import { TernaryLab } from "./ternary-lab";
 import { TritRow } from "./trit-cell";
+import { TryteInspector } from "./tryte-inspector";
+import { TruthTableExplorer } from "./truth-table-explorer";
+import { MultiTritArith } from "./multi-trit-arith";
+import { LogicalWaveform } from "./logical-waveform";
+
+const TAB_LABELS = [
+  "Converter",
+  "Tryte",
+  "Gates",
+  "Truth Table",
+  "Arithmetic",
+  "Multi-Trit",
+  "Circuits",
+  "Waveform",
+] as const;
 
 describe("Ternary lab renders and integrates the engine", () => {
   it("TritRow renders a balanced vector MSB-first with place captions", () => {
@@ -57,17 +72,67 @@ describe("Ternary lab renders and integrates the engine", () => {
     expect(html).toContain("✓"); // sum matched the decimal oracle
   });
 
-  it("TernaryLab mounts with the three tabs", () => {
+  it("TernaryLab mounts with all eight tabs", () => {
     const html = renderToString(<TernaryLab />);
     expect(html).toContain("Ternary Lab");
-    expect(html).toContain("Converter");
-    expect(html).toContain("Gates");
-    expect(html).toContain("Arithmetic");
+    for (const label of TAB_LABELS) {
+      expect(html).toContain(label);
+    }
   });
 
   it("engine data drives the AXIOM-defined badge branch", () => {
     expect(GATE_DOC.XOR).toContain("AXIOM-defined");
     expect(GATE_DOC.XNOR).toContain("AXIOM-defined");
     expect(GATE_DOC.AND).not.toContain("AXIOM-defined");
+  });
+});
+
+describe("P1 explorers render engine-derived HTML in both systems", () => {
+  const systems: System[] = ["balanced", "unbalanced"];
+
+  it("TryteInspector renders the default tryte in both systems", () => {
+    for (const system of systems) {
+      const html = renderToString(<TryteInspector system={system} />);
+      expect(html.length).toBeGreaterThan(0);
+      expect(html).toContain("Exact decimal value");
+      expect(html).toContain(`${system} → ${system === "balanced" ? "unbalanced" : "balanced"}`);
+    }
+  });
+
+  it("TruthTableExplorer renders the AND table in both systems", () => {
+    for (const system of systems) {
+      const html = renderToString(<TruthTableExplorer system={system} />);
+      expect(html.length).toBeGreaterThan(0);
+      expect(html).toContain("MIN(a,b)");
+      expect(html).toContain(
+        system === "balanced"
+          ? "Domain-closed: { -1, 0, 1 }"
+          : "Domain-closed: { 0, 1, 2 }",
+      );
+    }
+  });
+
+  it("MultiTritArith renders 5 + B in both systems", () => {
+    const expected: Record<System, string> = {
+      balanced: "5 + -3 = 2",
+      unbalanced: "5 + 3 = 8",
+    };
+    for (const system of systems) {
+      const html = renderToString(<MultiTritArith system={system} />);
+      expect(html.length).toBeGreaterThan(0);
+      expect(html).toContain("Multi-trit arithmetic");
+      expect(html).toContain(expected[system]);
+    }
+  });
+
+  it("LogicalWaveform renders the half-adder trace in both systems", () => {
+    for (const system of systems) {
+      const html = renderToString(<LogicalWaveform system={system} />);
+      expect(html.length).toBeGreaterThan(0);
+      expect(html).toContain("Logical waveform");
+      expect(html).toContain("9 steps");
+      expect(html).toContain("6 signals");
+      expect(html).toContain(`${system} domain`);
+    }
   });
 });

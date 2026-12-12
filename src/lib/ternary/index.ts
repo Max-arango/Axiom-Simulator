@@ -7,3 +7,4 @@ export * from "./truth-table";
 export * from "./circuit";
 export * from "./persist";
 export * as contracts from "./contracts";
+export * from "./waveform";

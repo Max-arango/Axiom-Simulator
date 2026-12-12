@@ -4,6 +4,19 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## Ternary Lab public · P0 — 2026-12-11
+
+Anchor: [`76ec76b`](https://github.com/Max-arango/Axiom-Simulator/commit/76ec76b326ae33dd5f6867ac78df4ac1b98352e3) (merge of pull request #18). The P0 ternary architecture and hardening landed on top of the public Ternary Lab.
+
+### Added
+
+- **Ternary Lab opens to the public** (`078c7a0`, pull request #17). The limited-beta gate was removed, so `/ternary` is reachable without an access guard or beta badges.
+- **P0 ternary architecture and contracts** (`76ec76b`, pull request #18). ADR-001 through ADR-008 in `docs/ternary/ADR-P0.md`, plus versioned Zod v1 contracts under `src/lib/ternary/contracts/`.
+
+### Fixed
+
+- **Bug A and Bug B closure** (`76ec76b`, pull request #18). Domain closure for `bCOMPARE` and `uCOMPARE`, BigInt safe-integer conversion in `convert.ts` with `neg()` validation, guarded balanced ↔ unbalanced switching for `SUM`/`CARRY` (`SystemSwitchBlockedError`), and an exhaustive `3^n` QA suite.
+
 ## P1 Complete — 2026-12-11
 
 Anchor: [`cdb7cb0`](https://github.com/Max-arango/Axiom-Simulator/commit/cdb7cb0efe29a770271c837f7e8b1948c8dba7fb) (merge of pull request #12). The README at this commit records Vitest 3 (1991 tests).

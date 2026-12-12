@@ -17,6 +17,7 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const ANCHORS: Record<string, { commit: string; date: string; committedAt: string }> = {
+  "ternary-public-p0": { commit: "76ec76b", date: "2026-12-11", committedAt: "2026-12-12T01:31:53.000Z" },
   "p1-complete": { commit: "cdb7cb0", date: "2026-12-11", committedAt: "2026-12-11T07:02:28.000Z" },
   "p1-wave-1": { commit: "62dd6fe", date: "2026-12-11", committedAt: "2026-12-11T05:43:55.000Z" },
   "p0-confirmation": { commit: "2d0eea9", date: "2026-12-11", committedAt: "2026-12-11T05:18:01.000Z" },
@@ -34,6 +35,7 @@ function allItems(releases: readonly ChangelogRelease[]): ChangelogItem[] {
 describe("changelog milestones", () => {
   it("lists the four verified releases, newest commit first", () => {
     expect(CHANGELOG_RELEASES.map((release) => release.id)).toEqual([
+      "ternary-public-p0",
       "p1-complete",
       "p1-wave-1",
       "p0-confirmation",
