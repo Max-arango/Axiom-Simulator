@@ -4,6 +4,42 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## Ternary Lab · scientific workbench UI — 2026-12-11
+
+Anchor: [`e6d8a88`](https://github.com/Max-arango/Axiom-Simulator/commit/e6d8a88a18225aaedcb275980869ff794e0f9708) (merge of pull request #23). The Ternary Lab gets a full-bleed, Quantum-Lab-style scientific workbench.
+
+### Added
+
+- **Quantum-Lab-style workbench shell and metrics bar** (`e6d8a88`, pull request #23). A full-bleed shell with header, back link to `/simulator`, Balanced/Unbalanced system switcher (`workbench/system-switcher.tsx`) and live status pill, plus the `TernaryMetricsBar` telemetry strip (`workbench/metrics-bar.tsx`: system, alphabet, tryte radix `3^6 = 729`, active module, classical logic badge).
+- **Grouped module navigation and contextual side panel** (`e6d8a88`, pull request #23). `workbench/module-nav.tsx` and `workbench/modules.ts` group the modules into Circuits & Execution, Logic & Tables, and Representation & Arithmetic while preserving all 9 tabs and accessibility; `workbench/context-panel.tsx` adds a contextual side panel with trit legend, domain reference, and classical ternary scope note.
+- **Restyled circuit and sequential workbenches** (`e6d8a88`, pull request #23). Color-coded gate chips (`workbench/gate-chip.tsx`), trit badges (`trit-cell.tsx`), inspector cards, and monospace traces in the circuit editor and the sequential workbench. Classical ternary logic only; no quantum semantics.
+
+### Verified
+
+- **Workbench interaction tests** (`e6d8a88`, pull request #23). `src/components/ternary/workbench.test.tsx` uses jsdom and Testing Library, with `@testing-library/dom`, `@testing-library/react`, and `jsdom` added as dev dependencies.
+
+## Ternary Lab P2 — 2026-12-11
+
+Anchor: [`fafcea2`](https://github.com/Max-arango/Axiom-Simulator/commit/fafcea26e661ed8a99cc00f40c4cbd74739f3a19) (merge of pull request #22). The circuit graph validator, the sequential execution engine, and the ninth Sequential tab land.
+
+### Added
+
+- **Circuit graph validator and reference evaluator** (`fafcea2`, pull request #22). `src/lib/ternary/circuit-validator.ts` adds `validateCircuitGraph` (IDs, references, port bounds, duplicate drivers, floating inputs, domain closure, and cycle detection that reports the exact `cyclePath`), `evaluateReferenceCombinational`, and `verifyCircuitAgainstTruthTable` (exhaustive `3^n`).
+- **Sequential execution engine** (`fafcea2`, pull request #22). `src/lib/ternary/sequential.ts` adds clock, `TRIT_REG`, `TRYTE_REG`, and `TRIT_MEM` elements, a deterministic step / run / reset API, execution traces, `validateSequential`, and presets such as "Ternary Ring Counter (mod 3)". Both modules are exported from `src/lib/ternary/index.ts`.
+- **Sequential tab** (`fafcea2`, pull request #22). The 9th tab "Sequential" in `/ternary` is rendered by `SequentialWorkbench` (`src/components/ternary/sequential-workbench.tsx`) with presets, Step / Run / Reset controls, register and memory state, an execution trace, and combinational graph validation with `3^n` verification, covered by `circuit-validator.test.ts`, `sequential.test.ts`, and `sequential-workbench.test.tsx`.
+
+## Ternary Lab in the /simulator labs indexer — 2026-12-11
+
+Anchor: [`afe62a8`](https://github.com/Max-arango/Axiom-Simulator/commit/afe62a8802145a0d51d94f5931fb601b6327710d) (merge of pull request #21). The Ternary Lab appears in the `/simulator` labs indexer.
+
+### Added
+
+- **Ternary Lab card, search entry and navigation link in /simulator** (`afe62a8`, pull request #21). A Ternary Lab card linking to `/ternary` in the `/simulator` home grid ("All workspaces", `src/simulator/components/HomeView.tsx`), a new "lab" search kind in `src/simulator/search/mathSearch.ts` (ternary, trit, tryte, ternario) handled in `src/simulator/App.tsx`, and a "Ternary Lab ↗" link in the `ModeNav` workspace switcher.
+
+### Verified
+
+- **Indexer tests and metadata** (`afe62a8`, pull request #21). The `/simulator` metadata description and keywords mention the Ternary Lab (`src/app/simulator/page.tsx`), the indexer tests live in `src/simulator/simulator-index-ternary.test.ts`, and `workspaceMetadata` stays pinned to the 13 routed modes.
+
 ## Ternary Lab P1 — 2026-12-11
 
 Anchor: [`5beb5e5`](https://github.com/Max-arango/Axiom-Simulator/commit/5beb5e5971f5dc975d1dee4d4816f8d5d844d127) (merge of pull request #19). The P1 explorers, the logical waveform engine, and the landing labs index landed on top of the public Ternary Lab.
