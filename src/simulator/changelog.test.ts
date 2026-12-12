@@ -17,6 +17,9 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const ANCHORS: Record<string, { commit: string; date: string; committedAt: string }> = {
+  "ternary-quantum-ui": { commit: "e6d8a88", date: "2026-12-11", committedAt: "2026-12-12T03:24:09.000Z" },
+  "ternary-p2": { commit: "fafcea2", date: "2026-12-11", committedAt: "2026-12-12T03:08:07.000Z" },
+  "simulator-index-ternary": { commit: "afe62a8", date: "2026-12-11", committedAt: "2026-12-12T03:01:38.000Z" },
   "ternary-p1": { commit: "5beb5e5", date: "2026-12-11", committedAt: "2026-12-12T02:20:57.000Z" },
   "ternary-public-p0": { commit: "76ec76b", date: "2026-12-11", committedAt: "2026-12-12T01:31:53.000Z" },
   "thermal-p3-lanes": { commit: "9ceac56", date: "2026-12-11", committedAt: "2026-12-11T22:44:57.000Z" },
@@ -38,8 +41,11 @@ function allItems(releases: readonly ChangelogRelease[]): ChangelogItem[] {
 }
 
 describe("changelog milestones", () => {
-  it("lists the ten verified releases, newest commit first", () => {
+  it("lists the thirteen verified releases, newest commit first", () => {
     expect(CHANGELOG_RELEASES.map((release) => release.id)).toEqual([
+      "ternary-quantum-ui",
+      "ternary-p2",
+      "simulator-index-ternary",
       "ternary-p1",
       "ternary-public-p0",
       "thermal-p3-lanes",
@@ -56,7 +62,7 @@ describe("changelog milestones", () => {
     expect(times).toEqual(sorted);
 
     const commits = CHANGELOG_RELEASES.map((release) => release.commit);
-    for (const anchor of ["5beb5e5", "9ceac56", "42f79e7", "1c83be0", "644a6d5"]) {
+    for (const anchor of ["e6d8a88", "fafcea2", "afe62a8", "5beb5e5", "9ceac56", "42f79e7", "1c83be0", "644a6d5"]) {
       expect(commits).toContain(anchor);
     }
   });

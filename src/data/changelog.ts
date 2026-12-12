@@ -66,6 +66,144 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "ternary-quantum-ui",
+    milestone: "Ternary Lab · scientific workbench UI",
+    title: copy("Quantum-Lab-style scientific workbench UI", "Interfaz de banco de trabajo científico estilo Quantum Lab"),
+    summary: copy(
+      "Pull request #23 merged onto main as e6d8a88 on 2026-12-11. It replaces the Ternary Lab shell with a full-bleed, Quantum-Lab-style scientific workbench: metrics strip, grouped module navigation, and a contextual side panel. Package version 0.2.1.",
+      "El pull request #23 se fusionó en main como e6d8a88 el 2026-12-11. Sustituye el armazón de Ternary Lab por un banco de trabajo científico de borde completo al estilo Quantum Lab: tira de métricas, navegación de módulos agrupada y panel lateral contextual. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-11",
+    committedAt: "2026-12-12T03:24:09.000Z",
+    commit: "e6d8a88",
+    commitFull: "e6d8a88a18225aaedcb275980869ff794e0f9708",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "ternary-quantum-ui-shell",
+        category: "added",
+        title: copy("Quantum-Lab-style workbench shell and metrics bar", "Armazón de banco de trabajo y barra de métricas estilo Quantum Lab"),
+        detail: copy(
+          "A full-bleed workbench shell with header, back link to /simulator, Balanced/Unbalanced system switcher (workbench/system-switcher.tsx) and live status pill, plus the TernaryMetricsBar telemetry strip (workbench/metrics-bar.tsx: system, alphabet, tryte radix 3^6 = 729, active module, classical logic badge). Merged as e6d8a88 (PR #23).",
+          "Un armazón de banco de trabajo de borde completo con cabecera, enlace de vuelta a /simulator, conmutador de sistema Balanceado/No balanceado (workbench/system-switcher.tsx) y píldora de estado en vivo, además de la tira de telemetría TernaryMetricsBar (workbench/metrics-bar.tsx: sistema, alfabeto, radix del tryte 3^6 = 729, módulo activo, distintivo de lógica clásica). Fusionado como e6d8a88 (PR #23).",
+        ),
+        commits: ["e6d8a88"],
+      },
+      {
+        id: "ternary-quantum-ui-navigation",
+        category: "added",
+        title: copy("Grouped module navigation and contextual side panel", "Navegación de módulos agrupada y panel lateral contextual"),
+        detail: copy(
+          "Grouped module navigation (workbench/module-nav.tsx, workbench/modules.ts) in three groups — Circuits & Execution (Circuits, Sequential, Waveform), Logic & Tables (Gates, Truth Table), and Representation & Arithmetic (Converter, Tryte, Arithmetic, Multi-Trit) — preserving all 9 tabs and accessibility, plus a contextual side panel (workbench/context-panel.tsx) with trit legend, domain reference, and classical ternary scope note. Merged as e6d8a88 (PR #23).",
+          "Navegación de módulos agrupada (workbench/module-nav.tsx, workbench/modules.ts) en tres grupos — Circuits & Execution (Circuits, Sequential, Waveform), Logic & Tables (Gates, Truth Table) y Representation & Arithmetic (Converter, Tryte, Arithmetic, Multi-Trit) — conservando las 9 pestañas y la accesibilidad, además de un panel lateral contextual (workbench/context-panel.tsx) con leyenda de trits, referencia de dominio y nota sobre el alcance ternario clásico. Fusionado como e6d8a88 (PR #23).",
+        ),
+        commits: ["e6d8a88"],
+      },
+      {
+        id: "ternary-quantum-ui-restyle",
+        category: "added",
+        title: copy("Restyled circuit and sequential workbenches", "Bancos de trabajo de circuitos y secuencial con nuevo estilo"),
+        detail: copy(
+          "Color-coded gate chips (workbench/gate-chip.tsx), trit badges (trit-cell.tsx), inspector cards, and monospace traces in the circuit editor and the sequential workbench. Classical ternary logic only; no quantum semantics. Merged as e6d8a88 (PR #23).",
+          "Chips de compuertas con código de color (workbench/gate-chip.tsx), distintivos de trits (trit-cell.tsx), tarjetas de inspector y trazas monoespaciadas en el editor de circuitos y el banco de trabajo secuencial. Solo lógica ternaria clásica; sin semántica cuántica. Fusionado como e6d8a88 (PR #23).",
+        ),
+        commits: ["e6d8a88"],
+      },
+      {
+        id: "ternary-quantum-ui-verified",
+        category: "verified",
+        title: copy("Workbench interaction tests", "Pruebas de interacción del banco de trabajo"),
+        detail: copy(
+          "New workbench interaction tests (src/components/ternary/workbench.test.tsx) use jsdom and Testing Library, with the dev dependencies @testing-library/dom, @testing-library/react, and jsdom added. Merged as e6d8a88 (PR #23).",
+          "Las nuevas pruebas de interacción del banco de trabajo (src/components/ternary/workbench.test.tsx) usan jsdom y Testing Library, con las dependencias de desarrollo @testing-library/dom, @testing-library/react y jsdom añadidas. Fusionado como e6d8a88 (PR #23).",
+        ),
+        commits: ["e6d8a88"],
+      },
+    ],
+  },
+  {
+    id: "ternary-p2",
+    milestone: "Ternary Lab P2",
+    title: copy("Sequential workbench, circuit validator, and sequential engine", "Banco de trabajo secuencial, validador de circuitos y motor secuencial"),
+    summary: copy(
+      "Pull request #22 merged onto main as fafcea2 on 2026-12-11. It adds the circuit graph validator, the sequential execution engine, and the ninth Sequential tab of the Ternary Lab. Package version 0.2.1.",
+      "El pull request #22 se fusionó en main como fafcea2 el 2026-12-11. Añade el validador de grafos de circuitos, el motor de ejecución secuencial y la novena pestaña Sequential de Ternary Lab. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-11",
+    committedAt: "2026-12-12T03:08:07.000Z",
+    commit: "fafcea2",
+    commitFull: "fafcea26e661ed8a99cc00f40c4cbd74739f3a19",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "ternary-p2-validator",
+        category: "added",
+        title: copy("Circuit graph validator and reference evaluator", "Validador de grafos de circuitos y evaluador de referencia"),
+        detail: copy(
+          "src/lib/ternary/circuit-validator.ts adds validateCircuitGraph (IDs, references, port bounds, duplicate drivers, floating inputs, domain closure, and cycle detection that reports the exact cyclePath), evaluateReferenceCombinational, and verifyCircuitAgainstTruthTable (exhaustive 3^n). Merged as fafcea2 (PR #22).",
+          "src/lib/ternary/circuit-validator.ts añade validateCircuitGraph (IDs, referencias, límites de puertos, controladores duplicados, entradas flotantes, cierre de dominio y detección de ciclos que informa el cyclePath exacto), evaluateReferenceCombinational y verifyCircuitAgainstTruthTable (exhaustivo 3^n). Fusionado como fafcea2 (PR #22).",
+        ),
+        commits: ["fafcea2"],
+      },
+      {
+        id: "ternary-p2-sequential-engine",
+        category: "added",
+        title: copy("Sequential execution engine", "Motor de ejecución secuencial"),
+        detail: copy(
+          "src/lib/ternary/sequential.ts adds a sequential execution engine with clock, TRIT_REG, TRYTE_REG and TRIT_MEM elements, a deterministic step / run / reset API, execution traces, validateSequential, and presets such as \"Ternary Ring Counter (mod 3)\". Both modules are exported from src/lib/ternary/index.ts. Merged as fafcea2 (PR #22).",
+          "src/lib/ternary/sequential.ts añade un motor de ejecución secuencial con reloj y elementos TRIT_REG, TRYTE_REG y TRIT_MEM, una API determinista de step / run / reset, trazas de ejecución, validateSequential y preajustes como \"Ternary Ring Counter (mod 3)\". Ambos módulos se exportan desde src/lib/ternary/index.ts. Fusionado como fafcea2 (PR #22).",
+        ),
+        commits: ["fafcea2"],
+      },
+      {
+        id: "ternary-p2-sequential-tab",
+        category: "added",
+        title: copy("Sequential tab", "Pestaña Sequential"),
+        detail: copy(
+          "The 9th tab \"Sequential\" in /ternary is rendered by SequentialWorkbench (src/components/ternary/sequential-workbench.tsx) with presets, Step / Run / Reset controls, register and memory state, an execution trace, and combinational graph validation with 3^n verification, covered by circuit-validator.test.ts, sequential.test.ts, and sequential-workbench.test.tsx. Merged as fafcea2 (PR #22).",
+          "La novena pestaña \"Sequential\" de /ternary la renderiza SequentialWorkbench (src/components/ternary/sequential-workbench.tsx) con preajustes, controles Step / Run / Reset, estado de registros y memoria, una traza de ejecución y validación de grafos combinacionales con verificación 3^n, cubierta por circuit-validator.test.ts, sequential.test.ts y sequential-workbench.test.tsx. Fusionado como fafcea2 (PR #22).",
+        ),
+        commits: ["fafcea2"],
+      },
+    ],
+  },
+  {
+    id: "simulator-index-ternary",
+    milestone: "Ternary Lab in the /simulator labs indexer",
+    title: copy("Ternary Lab in the /simulator labs indexer", "Ternary Lab en el índice de laboratorios de /simulator"),
+    summary: copy(
+      "Pull request #21 merged onto main as afe62a8 on 2026-12-11. It surfaces the Ternary Lab in the /simulator labs indexer with a card, a search entry, and a navigation link. Package version 0.2.1.",
+      "El pull request #21 se fusionó en main como afe62a8 el 2026-12-11. Expone Ternary Lab en el índice de laboratorios de /simulator con una tarjeta, una entrada de búsqueda y un enlace de navegación. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-11",
+    committedAt: "2026-12-12T03:01:38.000Z",
+    commit: "afe62a8",
+    commitFull: "afe62a8802145a0d51d94f5931fb601b6327710d",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "simulator-index-ternary-entry",
+        category: "added",
+        title: copy("Ternary Lab card, search entry and navigation link in /simulator", "Tarjeta, entrada de búsqueda y enlace de navegación de Ternary Lab en /simulator"),
+        detail: copy(
+          "A Ternary Lab card linking to /ternary in the /simulator home grid (\"All workspaces\", src/simulator/components/HomeView.tsx), a new \"lab\" search kind in src/simulator/search/mathSearch.ts (ternary, trit, tryte, ternario) handled in src/simulator/App.tsx, and a \"Ternary Lab ↗\" link in the ModeNav workspace switcher. Merged as afe62a8 (PR #21).",
+          "Una tarjeta de Ternary Lab que enlaza a /ternary en la cuadrícula de inicio de /simulator (\"All workspaces\", src/simulator/components/HomeView.tsx), un nuevo tipo de búsqueda \"lab\" en src/simulator/search/mathSearch.ts (ternary, trit, tryte, ternario) tratado en src/simulator/App.tsx, y un enlace \"Ternary Lab ↗\" en el selector de espacios ModeNav. Fusionado como afe62a8 (PR #21).",
+        ),
+        commits: ["afe62a8"],
+      },
+      {
+        id: "simulator-index-ternary-verified",
+        category: "verified",
+        title: copy("Indexer tests and metadata", "Pruebas del índice y metadatos"),
+        detail: copy(
+          "The /simulator metadata description and keywords mention the Ternary Lab (src/app/simulator/page.tsx), the indexer tests live in src/simulator/simulator-index-ternary.test.ts, and workspaceMetadata stays pinned to the 13 routed modes. Merged as afe62a8 (PR #21).",
+          "La descripción y las palabras clave de los metadatos de /simulator mencionan Ternary Lab (src/app/simulator/page.tsx), las pruebas del índice viven en src/simulator/simulator-index-ternary.test.ts, y workspaceMetadata sigue fijado a los 13 modos enrutados. Fusionado como afe62a8 (PR #21).",
+        ),
+        commits: ["afe62a8"],
+      },
+    ],
+  },
+  {
     id: "ternary-p1",
     milestone: "Ternary Lab P1",
     title: copy("Ternary Lab P1 - explorers, waveform, landing labs index", "Ternary Lab P1 - exploradores, waveform e índice de laboratorios"),
