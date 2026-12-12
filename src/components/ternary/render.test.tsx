@@ -22,6 +22,7 @@ import { TruthTableExplorer } from "./truth-table-explorer";
 import { MultiTritArith } from "./multi-trit-arith";
 import { LogicalWaveform } from "./logical-waveform";
 import { SequentialWorkbench } from "./sequential-workbench";
+import { ResearchWorkbench } from "./research-workbench";
 
 const TAB_LABELS = [
   "Converter",
@@ -33,6 +34,7 @@ const TAB_LABELS = [
   "Circuits",
   "Waveform",
   "Sequential",
+  "Research",
 ] as const;
 
 describe("Ternary lab renders and integrates the engine", () => {
@@ -74,9 +76,10 @@ describe("Ternary lab renders and integrates the engine", () => {
     expect(html).toContain("✓"); // sum matched the decimal oracle
   });
 
-  it("TernaryLab mounts with all nine tabs", () => {
+  it("TernaryLab mounts with all ten tabs", () => {
     const html = renderToString(<TernaryLab />);
     expect(html).toContain("Ternary Lab");
+    expect(TAB_LABELS).toHaveLength(10);
     for (const label of TAB_LABELS) {
       expect(html).toContain(label);
     }
@@ -148,6 +151,19 @@ describe("P1 explorers render engine-derived HTML in both systems", () => {
       expect(html).toContain("Reset");
       expect(html).toContain("Combinational Graph Verification");
       expect(html).toContain(`${system} domain`);
+    }
+  });
+
+  it("ResearchWorkbench renders experiment, sweep, export and baseline panels in both systems", () => {
+    for (const system of systems) {
+      const html = renderToString(<ResearchWorkbench system={system} />);
+      expect(html.length).toBeGreaterThan(0);
+      expect(html).toContain("Research workbench");
+      expect(html).toContain("Experiment runner");
+      expect(html).toContain("Sweep results");
+      expect(html).toContain("Export JSON");
+      expect(html).toContain("Equivalent Binary Baseline Comparator");
+      expect(html).toContain(`${system} system`);
     }
   });
 });
