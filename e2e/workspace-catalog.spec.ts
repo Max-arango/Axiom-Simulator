@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const NAMES = [
+const WORKSPACE_NAMES = [
   "Calculator",
   "Fractal Lab",
   "Bloch Sphere",
@@ -16,11 +16,14 @@ const NAMES = [
   "Thermal Lab",
 ] as const;
 
-test("landing and simulator home list all 13 workspaces", async ({ page }) => {
+const EXTERNAL_LAB_NAMES = ["Ternary Lab", "Qutrit Lab"] as const;
+const LANDING_NAMES = [...WORKSPACE_NAMES, ...EXTERNAL_LAB_NAMES] as const;
+
+test("landing and simulator home list all workspaces and public labs", async ({ page }) => {
   await page.goto("/");
   const cards = page.locator("#workspaces h3");
-  await expect(cards).toHaveCount(NAMES.length);
-  await expect(cards).toHaveText([...NAMES]);
+  await expect(cards).toHaveCount(LANDING_NAMES.length);
+  await expect(cards).toHaveText([...LANDING_NAMES]);
 
   const thermalCard = page.locator("#workspaces a", { hasText: "Thermal Lab" });
   await thermalCard.scrollIntoViewIfNeeded();
@@ -31,9 +34,9 @@ test("landing and simulator home list all 13 workspaces", async ({ page }) => {
   await page.goto("/simulator");
   await expect(page.getByRole("heading", { name: "What do you want to explore?" })).toBeVisible();
   const homeButtons = page.getByRole("button");
-  await expect(homeButtons).toHaveCount(NAMES.length);
+  await expect(homeButtons).toHaveCount(WORKSPACE_NAMES.length);
   const labels = (await homeButtons.allTextContents()).map((label) => label.replace(/\s+/g, " ").trim());
-  for (const name of NAMES) {
+  for (const name of WORKSPACE_NAMES) {
     const found = labels.some((label) =>
       name === "Dynamics"
         ? label.startsWith("Dynamics") && !label.startsWith("Dynamics 3D")

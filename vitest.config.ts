@@ -22,6 +22,7 @@ export default defineConfig({
       "src/lib/qutrit/**/*.test.ts",
       "src/lib/admin/**/*.test.ts",
       "src/components/ternary/**/*.test.tsx",
+      "src/components/qutrit/**/*.test.tsx",
       "src/components/admin/**/*.test.tsx",
     ],
     environment: "node",

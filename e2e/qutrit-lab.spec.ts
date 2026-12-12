@@ -1,0 +1,61 @@
+import { expect, test } from "@playwright/test";
+
+test("qutrit lab loads, presets, tabs, seeded shots and simulator index", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  // Vercel Analytics/Speed Insights scripts only exist on Vercel; off-platform they 404.
+  // Track failed responses by URL so those are the only tolerated resource errors.
+  page.on("response", (response) => {
+    const url = new URL(response.url());
+    if (response.status() >= 400 && !url.pathname.startsWith("/_vercel/")) {
+      errors.push(`response: ${response.status()} ${url.pathname}`);
+    }
+  });
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    if (message.text().startsWith("Failed to load resource")) return;
+    errors.push(`console: ${message.text()}`);
+  });
+
+  await page.goto("/qutrit");
+  await expect(page.getByTestId("qutrit-workbench")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Qutrit Lab" })).toBeVisible();
+  await expect(page.getByTestId("qutrit-metrics")).toBeVisible();
+  await expect(page.getByRole("link", { name: /simulator/i })).toHaveAttribute(
+    "href",
+    "/simulator",
+  );
+  await expect(page.getByRole("tab")).toHaveCount(3);
+
+  await page.getByTestId("qutrit-preset-generalized-bell").click();
+  await expect(page.getByTestId("qutrit-entropy-trits")).toContainText("1.000");
+  await expect(page.getByTestId("qutrit-entropy-bits")).toBeVisible();
+
+  await page.keyboard.press("2");
+  await expect(page.getByRole("tab", { name: "Density Matrix" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("tabpanel")).toContainText("Reduced density operators");
+
+  await page.getByRole("tab", { name: "Gell-Mann" }).click();
+  await expect(page.getByTestId("qutrit-gellmann")).toBeVisible();
+  await expect(page.getByTestId("qutrit-gellmann-component")).toHaveCount(16);
+
+  await page.getByRole("tab", { name: "Statevector" }).click();
+  await page.getByTestId("qutrit-run-shots").click();
+  await expect(page.getByTestId("qutrit-shot-results")).toBeVisible();
+  const first = await page.locator('[data-testid^="qutrit-shot-count-"]').allTextContents();
+  await page.getByTestId("qutrit-run-shots").click();
+  const second = await page.locator('[data-testid^="qutrit-shot-count-"]').allTextContents();
+  expect(second).toEqual(first);
+  expect(first.map(Number).reduce((sum, count) => sum + count, 0)).toBe(1024);
+
+  await page.keyboard.press("r");
+  await expect(page.getByTestId("qutrit-step")).toHaveCount(0);
+
+  await page.goto("/simulator");
+  await expect(page.locator('a[href="/qutrit"]')).toBeVisible();
+
+  expect(errors, errors.join("\n")).toEqual([]);
+});

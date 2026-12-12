@@ -243,6 +243,23 @@ export const HOME_EXTERNAL_LABS: ExternalLab[] = [
       </G>
     ),
   },
+  {
+    id: "qutrit",
+    name: "Qutrit Lab",
+    blurb: "3-level quantum states & Gell-Mann geometry.",
+    href: "/qutrit",
+    glyph: () => (
+      <G>
+        <line x1="10" y1="18" x2="54" y2="18" stroke="currentColor" strokeWidth="1.5" opacity="0.3" />
+        <line x1="10" y1="32" x2="54" y2="32" stroke="currentColor" strokeWidth="1.5" opacity="0.3" />
+        <line x1="10" y1="46" x2="54" y2="46" stroke="currentColor" strokeWidth="1.5" opacity="0.3" />
+        <circle cx="22" cy="18" r="5" stroke={V} strokeWidth="2.5" />
+        <circle cx="34" cy="32" r="4" fill={V} />
+        <circle cx="44" cy="46" r="3" stroke="currentColor" strokeWidth="1.5" opacity="0.6" />
+        <path d="M22 18 L 44 46" stroke={V} strokeWidth="1.75" strokeLinecap="round" opacity="0.8" />
+      </G>
+    ),
+  },
 ];
 
 const KIND_LABEL: Record<SearchEntry["kind"], string> = {

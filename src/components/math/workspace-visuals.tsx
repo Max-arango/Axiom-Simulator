@@ -733,6 +733,33 @@ function TernaryVisual() {
   );
 }
 
+function QutritVisual() {
+  const levels = [
+    { glyph: "|0⟩", color: "#c2451d", cy: 34 },
+    { glyph: "|1⟩", color: "#6e6b60", cy: 60 },
+    { glyph: "|2⟩", color: "#2e7d6e", cy: 86 },
+  ];
+  return (
+    <svg viewBox="0 0 200 120" className="h-full w-full" aria-hidden="true">
+      <line x1="34" y1="60" x2="166" y2="60" stroke="#1b1a16" strokeOpacity="0.12" strokeWidth="1" />
+      {levels.map((level, i) => (
+        <g
+          key={level.glyph}
+          style={{ transitionDelay: `${i * 70}ms` }}
+          className="transition-transform duration-300 group-hover:translate-x-1"
+        >
+          <text x="52" y={level.cy + 4} textAnchor="middle" fontSize="11" fontFamily="ui-monospace, monospace" fill={level.color}>
+            {level.glyph}
+          </text>
+          <line x1="70" y1={level.cy} x2="138" y2={level.cy} stroke={level.color} strokeOpacity="0.35" strokeWidth="1.4" />
+          <circle cx="112" cy={level.cy} r={i === 0 ? 9 : i === 1 ? 6 : 4} fill={level.color} fillOpacity={i === 0 ? 0.9 : 0.5} />
+        </g>
+      ))}
+      <text x="150" y="106" textAnchor="middle" fontSize="9" fontFamily="ui-monospace, monospace" fill="#1b1a16" fillOpacity="0.45">d = 3</text>
+    </svg>
+  );
+}
+
 /* ---------- dispatcher ---------- */
 
 export function WorkspaceVisual({ id }: { id: LandingLabId }) {
@@ -765,5 +792,7 @@ export function WorkspaceVisual({ id }: { id: LandingLabId }) {
       return <ThermalVisual />;
     case "ternary_lab":
       return <TernaryVisual />;
+    case "qutrit_lab":
+      return <QutritVisual />;
   }
 }
