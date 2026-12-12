@@ -25,6 +25,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 0.5,
     },
+    {
+      url: `${BASE}/ternary`,
+      lastModified: now,
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
     // Per-workspace URLs — every segment in routes.ts, including thermal.
     ...Object.values(MODE_TO_SEGMENT).map((seg) => ({
       url: `${BASE}/simulator/${seg}`,

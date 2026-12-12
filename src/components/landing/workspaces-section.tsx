@@ -3,8 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { Reveal } from "@/components/landing/reveal";
 import { SectionHeading } from "@/components/landing/section-heading";
 import { WorkspaceVisual } from "@/components/math/workspace-visuals";
-import { workspaceMetadata } from "@/data/workspaces";
-import { SITE } from "@/lib/site";
+import { landingLabIndex, workspaceMetadata } from "@/data/workspaces";
 import { cn } from "@/lib/utils";
 
 /**
@@ -25,17 +24,17 @@ export function WorkspacesSection() {
                 <em className="text-vermilion">mathematical universe.</em>
               </>
             }
-            description={`${workspaceMetadata.length} workspaces, one shared core. Each card is a small, live piece of the mathematics inside.`}
+            description={`${landingLabIndex.length} workspaces, one shared core: ${workspaceMetadata.length} routed simulator modes plus the Ternary Lab. Each card is a small, live piece of the mathematics inside.`}
           />
         </Reveal>
 
         <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
-          {workspaceMetadata.map((ws, i) => {
+          {landingLabIndex.map((ws, i) => {
             const dark = ws.id === "fractal_lab" || ws.id === "four_d" || ws.id === "game_of_life";
             return (
               <Reveal key={ws.id} delay={(i % 3) * 70}>
                 <Link
-                  href={`${SITE.simulatorPath}${ws.route}`}
+                  href={ws.href}
                   className="group focusable block overflow-hidden rounded-lg border border-line bg-card shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-ink/25 hover:shadow-lg"
                 >
                   <div
