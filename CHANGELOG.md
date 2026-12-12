@@ -4,6 +4,20 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## Ternary Lab P1 — 2026-12-11
+
+Anchor: [`5beb5e5`](https://github.com/Max-arango/Axiom-Simulator/commit/5beb5e5971f5dc975d1dee4d4816f8d5d844d127) (merge of pull request #19). The P1 explorers, the logical waveform engine, and the landing labs index landed on top of the public Ternary Lab.
+
+### Added
+
+- **Four new explorers and eight tabs** (`5beb5e5`, pull request #19). `TryteInspector` (Tryte tab), `TruthTableExplorer` (Truth Table tab), `MultiTritArith` (Multi-Trit tab), and `LogicalWaveform` (Waveform tab), with a responsive bar of 8 tabs: Converter, Tryte, Gates, Truth Table, Arithmetic, Multi-Trit, Circuits, Waveform.
+- **Logical waveform engine** (`5beb5e5`, pull request #19). `src/lib/ternary/waveform.ts` is pure and UI-free: it samples logical trit levels through an ordered stimulus, with exhaustive and preset stimulus generators, hold/ramp/sweep stimuli, and domain-closure checks. It is never a physical voltage (ADR-007), and it is exported from `src/lib/ternary/index.ts`.
+- **Ternary Lab moves to the landing labs index** (`5beb5e5`, pull request #19). Removed from the top navbar (`src/components/landing/navbar.tsx`) and listed in `landingLabIndex` (`src/data/workspaces.ts`, used by `workspaces-section.tsx`), plus a sitemap entry.
+
+### Verified
+
+- **Public changelog for the public Ternary Lab and P0** (`5beb5e5`, pull request #19). Added to `CHANGELOG.md` and `src/data/changelog.ts`.
+
 ## Ternary Lab public · P0 — 2026-12-11
 
 Anchor: [`76ec76b`](https://github.com/Max-arango/Axiom-Simulator/commit/76ec76b326ae33dd5f6867ac78df4ac1b98352e3) (merge of pull request #18). The P0 ternary architecture and hardening landed on top of the public Ternary Lab.
@@ -16,6 +30,58 @@ Anchor: [`76ec76b`](https://github.com/Max-arango/Axiom-Simulator/commit/76ec76b
 ### Fixed
 
 - **Bug A and Bug B closure** (`76ec76b`, pull request #18). Domain closure for `bCOMPARE` and `uCOMPARE`, BigInt safe-integer conversion in `convert.ts` with `neg()` validation, guarded balanced ↔ unbalanced switching for `SUM`/`CARRY` (`SystemSwitchBlockedError`), and an exhaustive `3^n` QA suite.
+
+## Thermal Lab P3 · lanes A and C — 2026-12-11
+
+Anchor: [`9ceac56`](https://github.com/Max-arango/Axiom-Simulator/commit/9ceac5615e0ea4f77427eb984ee8b2b288f2a431) (merge of pull request #16). Lane A hardens the numerics and adds a validated Web Worker solver; lane C improves canvas performance.
+
+### Added
+
+- **Validated Web Worker solver protocol** (`9ceac56`, pull request #16). `solverProtocol.ts`, `solverWorker.ts`, and `solverClient.ts` add a worker solver with a client fallback. Messages carry data only, and incoming messages are treated as untrusted.
+- **Lane C canvas performance** (`9ceac56`, pull request #16). A cached 256-entry colormap LUT (`colormaps.ts`), grid-resolution painting through a reusable scratch canvas (`paintPlate.ts`), and batched flux and isotherm strokes (`fluxOverlay.ts`, `isotherms.ts`).
+
+### Fixed
+
+- **Lane A numerical hardening** (`9ceac56`, pull request #16). Reject infinite or non-increasing grids (`grid.ts`), warn on non-monotone Crank-Nicolson (`crankNicolson.ts`), guard against overflow with hypot (`derivedFields.ts`), and compute the FTCS range in a single pass (`solver.ts`).
+
+## Thermal Lab · scientific instrument — 2026-12-11
+
+Anchor: [`42f79e7`](https://github.com/Max-arango/Axiom-Simulator/commit/42f79e7680c7cbeb0bca716dd9799e7421b526fa) (merge of pull request #15). The lab becomes a scientific instrument with six presets, colormaps, overlays, telemetry, and export.
+
+### Added
+
+- **Six physical presets** (`42f79e7`, pull request #15). `src/thermal/presets.ts` adds Copper Heat Conduction, Thermal Dipole (Source & Sink), Adiabatic Hot Spot, Standing Thermal Wave (AST Field), Stiff Large-Step Showcase (Crank-Nicolson), and Aluminum Quench / Multi-Source Plate.
+- **Colormaps, overlays, telemetry, and export** (`42f79e7`, pull request #15). Perceptually uniform inferno, viridis, magma, plasma, and coolwarm colormaps (`src/thermal/colormaps.ts`), isotherms, a normalized heat-flux overlay (`fluxOverlay.ts`), probe telemetry (`telemetry.ts`), and JSON/CSV/PNG export. Existing playback, probe, and FTCS contracts are unchanged.
+
+### Verified
+
+- **Browser coverage** (`42f79e7`, pull request #15). `e2e/thermal-lab-viz.spec.ts`.
+
+## Core hardening · quantum, topology, heat — 2026-12-11
+
+Anchor: [`1c83be0`](https://github.com/Max-arango/Axiom-Simulator/commit/1c83be085df1ce8505300d0dd086e0a31f170daf) (merge of pull request #14). Quantum entropy, embeddings, homology, and heat time-stepping are hardened.
+
+### Added
+
+- **Coplanar overlap detection and exact Betti numbers** (`1c83be0`, pull request #14). Topology detects coplanar non-adjacent triangle overlaps in the shared plane (`embedding.ts`) and computes exact simplicial Betti numbers over Z2 and Q (`homology.ts`), shown in `TopoView` and the inspector.
+- **Crank-Nicolson solver and field snapshots** (`1c83be0`, pull request #14). An unconditionally stable Crank-Nicolson solver (`crankNicolson.ts`) and JSON/CSV field snapshots (`fieldSnapshot.ts`).
+
+### Fixed
+
+- **Quantum entropy and result finiteness** (`1c83be0`, pull request #14). A Bloch-radius excess of at most `1e-9` is projected onto the unit ball, and larger radii are rejected (`density.ts`). `MathResult` `hasValue` uses the same depth-capped finiteness walk as `exact` (`result.ts`, `CONTRACT.md`).
+
+## Thermal Lab showcase · changelog — 2026-12-11
+
+Anchor: [`644a6d5`](https://github.com/Max-arango/Axiom-Simulator/commit/644a6d584b7a40662a9b40e7714e78a94c932adc) (merge of pull request #13). The Thermal Lab is showcased on the landing page and the P0/P1 changelog is published.
+
+### Added
+
+- **Bilingual Thermal Lab section** (`644a6d5`, pull request #13). A bilingual section on the landing page (`src/components/landing/thermal-section.tsx`) with a route to the lab, plus a landing language toggle (`lang-toggle.tsx`).
+- **Public changelog and /changelog page** (`644a6d5`, pull request #13). `CHANGELOG.md`, `src/data/changelog.ts`, the `/changelog` page (`src/app/changelog/`), and a sitemap entry document the P0 and P1 milestones.
+
+### Verified
+
+- **CI and browser coverage** (`644a6d5`, pull request #13). CI generates the Prisma client before typecheck (`.github/workflows/ci.yml`), and browser coverage lives in `e2e/landing-changelog.spec.ts`.
 
 ## P1 Complete — 2026-12-11
 
