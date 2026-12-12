@@ -76,15 +76,6 @@ export function Navbar() {
               Changelog
             </Link>
           </li>
-          <li>
-            <Link
-              href="/ternary"
-              data-cta="navbar-ternary"
-              className="focusable inline-flex items-center gap-1.5 rounded-md px-2 py-2 text-sm font-medium text-graphite transition-colors hover:bg-secondary hover:text-ink"
-            >
-              Ternary Lab
-            </Link>
-          </li>
         </ul>
 
         <div className="flex items-center gap-2">
@@ -154,16 +145,6 @@ export function Navbar() {
               className="focusable block rounded-md px-3 py-2.5 text-[15px] font-medium text-ink transition-colors hover:bg-secondary"
             >
               Changelog
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/ternary"
-              onClick={() => setOpen(false)}
-              data-cta="navbar-ternary"
-              className="focusable flex items-center gap-1.5 rounded-md px-3 py-2.5 text-[15px] font-medium text-ink transition-colors hover:bg-secondary"
-            >
-              Ternary Lab
             </Link>
           </li>
           <li className="flex items-center gap-2 pt-2">

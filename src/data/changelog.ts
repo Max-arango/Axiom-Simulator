@@ -66,6 +66,52 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "ternary-public-p0",
+    milestone: "Ternary Lab public · P0",
+    title: copy("Ternary Lab goes public and P0 lands", "Ternary Lab se abre al público y aterriza P0"),
+    summary: copy(
+      "The Ternary Lab opened to the public at 078c7a0 (PR #17) and the P0 architecture and hardening merged at 76ec76b (PR #18) on 2026-12-11. Package version 0.2.1.",
+      "El Ternary Lab se abrió al público en 078c7a0 (PR #17) y la arquitectura y el endurecimiento P0 se fusionaron en 76ec76b (PR #18) el 2026-12-11. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-11",
+    committedAt: "2026-12-12T01:31:53.000Z",
+    commit: "76ec76b",
+    commitFull: "76ec76b326ae33dd5f6867ac78df4ac1b98352e3",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "ternary-public",
+        category: "added",
+        title: copy("Ternary Lab opens to the public", "Ternary Lab se abre al público"),
+        detail: copy(
+          "The limited-beta gate on /ternary was removed, so the lab is reachable without an access guard or beta badges. Merged as 078c7a0 (PR #17).",
+          "Se retiró la compuerta de beta limitada de /ternary, así que el laboratorio queda accesible sin guardia de acceso ni distintivos beta. Fusionado como 078c7a0 (PR #17).",
+        ),
+        commits: ["078c7a0"],
+      },
+      {
+        id: "ternary-p0-architecture",
+        category: "added",
+        title: copy("P0 ternary architecture and contracts", "Arquitectura y contratos ternarios P0"),
+        detail: copy(
+          "ADR-001 through ADR-008 in docs/ternary/ADR-P0.md and versioned Zod v1 contracts under src/lib/ternary/contracts/. Merged as 76ec76b (PR #18).",
+          "ADR-001 a ADR-008 en docs/ternary/ADR-P0.md y contratos Zod v1 versionados en src/lib/ternary/contracts/. Fusionado como 76ec76b (PR #18).",
+        ),
+        commits: ["76ec76b"],
+      },
+      {
+        id: "ternary-p0-hardening",
+        category: "fixed",
+        title: copy("Bug A and Bug B closure", "Cierre de los errores A y B"),
+        detail: copy(
+          "Domain closure for bCOMPARE and uCOMPARE (Bug A), BigInt safe-integer conversion in convert.ts with neg() validation, guarded balanced <-> unbalanced switching for SUM and CARRY (Bug B, SystemSwitchBlockedError), and an exhaustive 3^n QA suite. Merged as 76ec76b (PR #18).",
+          "Cierre de dominio para bCOMPARE y uCOMPARE (error A), conversión BigInt de enteros seguros en convert.ts con validación de neg(), cambio balanceado <-> no balanceado protegido para SUM y CARRY (error B, SystemSwitchBlockedError), y una suite QA exhaustiva 3^n. Fusionado como 76ec76b (PR #18).",
+        ),
+        commits: ["76ec76b"],
+      },
+    ],
+  },
+  {
     id: "p1-complete",
     milestone: "P1 Complete",
     title: copy("P1 Complete", "P1 completo"),

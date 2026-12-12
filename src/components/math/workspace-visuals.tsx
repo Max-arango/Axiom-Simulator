@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useInView } from "@/components/math/hooks";
-import type { WorkspaceId } from "@/data/workspaces";
+import type { LandingLabId } from "@/data/workspaces";
 
 /**
  * Miniature mathematical exhibits for the workspace cards.
@@ -691,9 +691,51 @@ function ThermalVisual() {
   );
 }
 
+function TernaryVisual() {
+  const trits = [
+    { glyph: "−1", color: "#2e7d6e", cy: 34 },
+    { glyph: "0", color: "#6e6b60", cy: 60 },
+    { glyph: "+1", color: "#c2451d", cy: 86 },
+  ];
+  return (
+    <svg viewBox="0 0 200 120" className="h-full w-full" aria-hidden="true">
+      <line x1="30" y1="60" x2="170" y2="60" stroke="#1b1a16" strokeOpacity="0.1" strokeWidth="1" />
+      {trits.map((trit, i) => (
+        <g
+          key={trit.glyph}
+          style={{ transitionDelay: `${i * 80}ms` }}
+          className="transition-transform duration-300 group-hover:translate-x-1"
+        >
+          <rect
+            x="48"
+            y={trit.cy - 13}
+            width="82"
+            height="26"
+            rx="5"
+            fill="#ffffff"
+            stroke="#e5e2d6"
+            className="group-hover:stroke-vermilion/50"
+          />
+          <text
+            x="74"
+            y={trit.cy + 4}
+            textAnchor="middle"
+            fontSize="12"
+            fontFamily="ui-monospace, monospace"
+            fill={trit.color}
+          >
+            {trit.glyph}
+          </text>
+          <circle cx="118" cy={trit.cy} r="3.2" fill={trit.color} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 /* ---------- dispatcher ---------- */
 
-export function WorkspaceVisual({ id }: { id: WorkspaceId }) {
+export function WorkspaceVisual({ id }: { id: LandingLabId }) {
   switch (id) {
     case "calculator":
       return <CalculatorVisual />;
@@ -721,5 +763,7 @@ export function WorkspaceVisual({ id }: { id: WorkspaceId }) {
       return <DocsVisual />;
     case "thermal_lab":
       return <ThermalVisual />;
+    case "ternary_lab":
+      return <TernaryVisual />;
   }
 }

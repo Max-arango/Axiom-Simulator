@@ -1,3 +1,5 @@
+import { SITE } from "@/lib/site";
+
 /**
  * Local workspace metadata.
  *
@@ -163,6 +165,41 @@ export const workspaceMetadata: Workspace[] = [
     route: "/thermal",
     enabled: true,
     sortOrder: 13,
+  },
+];
+
+/**
+ * The landing "Workspaces" grid: the 13 routed simulator workspaces plus the
+ * public Ternary Lab, which lives at its own top-level route. The simulator
+ * catalog itself (`workspaceMetadata`) stays pinned to the 13 routed modes.
+ */
+export type LandingLabId = WorkspaceId | "ternary_lab";
+
+export interface LandingLabCard {
+  id: LandingLabId;
+  name: string;
+  description: string;
+  icon: string;
+  href: string;
+  sortOrder: number;
+}
+
+export const landingLabIndex: LandingLabCard[] = [
+  ...workspaceMetadata.map((ws) => ({
+    id: ws.id,
+    name: ws.name,
+    description: ws.description,
+    icon: ws.icon,
+    href: `${SITE.simulatorPath}${ws.route}`,
+    sortOrder: ws.sortOrder,
+  })),
+  {
+    id: "ternary_lab",
+    name: "Ternary Lab",
+    description: "Balanced ternary logic, arithmetic, and circuits",
+    icon: "ternary",
+    href: "/ternary",
+    sortOrder: 14,
   },
 ];
 
