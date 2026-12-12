@@ -33,6 +33,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TritCell, TritRow } from "./trit-cell";
+import { CategoryChip } from "./workbench/gate-chip";
 
 const DEFAULT_PRESET: SequentialPresetId = "mod3-counter";
 const RUN_CYCLES = 4;
@@ -287,13 +288,23 @@ function SequentialWorkbenchSession({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <h3 className="text-lg font-semibold">Sequential workbench</h3>
+    <div className="space-y-6 text-ink">
+      <div className="space-y-2 rounded-lg border border-line bg-void-soft/45 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-lg text-ink">Sequential workbench</h3>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] uppercase tracking-[0.14em] text-graphite/70">
+              Sequential state
+            </span>
+            <CategoryChip label="TRIT_REG" category="sequential" />
+            <CategoryChip label="TRYTE_REG" category="sequential" />
+            <CategoryChip label="TRIT_MEM" category="sequential" />
+          </div>
+        </div>
         <p className="text-muted-foreground text-sm">
           Clocked trit registers and a small ternary memory bank. Values are
-          strictly classical logical trits; no voltage, physical or quantum
-          quantity is modelled.
+          strictly classical logical trits; no voltage, physical quantity or
+          hardware state is modelled.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Badge>Classical logical trits</Badge>
@@ -338,6 +349,7 @@ function SequentialWorkbenchSession({
           type="button"
           size="sm"
           data-testid="seq-step"
+          className="font-mono tracking-wide"
           onClick={step}
         >
           Step
@@ -347,6 +359,7 @@ function SequentialWorkbenchSession({
           size="sm"
           variant="secondary"
           data-testid="seq-run"
+          className="font-mono tracking-wide"
           onClick={run}
         >
           Run (+4 cycles)
@@ -356,6 +369,7 @@ function SequentialWorkbenchSession({
           size="sm"
           variant="outline"
           data-testid="seq-reset"
+          className="font-mono tracking-wide"
           onClick={reset}
         >
           Reset
@@ -371,7 +385,10 @@ function SequentialWorkbenchSession({
 
       <Separator />
 
-      <section className="space-y-2" data-testid="seq-registers">
+      <section
+        className="space-y-2 rounded-lg border border-line bg-void-soft/40 p-3"
+        data-testid="seq-registers"
+      >
         <div className="mono-label text-muted-foreground text-xs uppercase">
           Register state
         </div>
@@ -384,7 +401,7 @@ function SequentialWorkbenchSession({
             {registerNodes.map((node) => (
               <div
                 key={node.id}
-                className="border-border flex flex-col gap-1 rounded-md border px-2 py-2"
+                className="flex flex-col gap-1 rounded-md border border-sky-400/30 bg-sky-500/5 px-2 py-2"
               >
                 <span className="font-mono text-xs">
                   {node.label ?? node.id}
@@ -402,7 +419,10 @@ function SequentialWorkbenchSession({
         )}
       </section>
 
-      <section className="space-y-2" data-testid="seq-memory">
+      <section
+        className="space-y-2 rounded-lg border border-line bg-void-soft/40 p-3"
+        data-testid="seq-memory"
+      >
         <div className="mono-label text-muted-foreground text-xs uppercase">
           Memory state
         </div>
@@ -441,11 +461,11 @@ function SequentialWorkbenchSession({
         )}
       </section>
 
-      <section className="space-y-2">
+      <section className="space-y-2 rounded-lg border border-line bg-void-soft/40 p-3">
         <div className="mono-label text-muted-foreground text-xs uppercase">
           Execution trace
         </div>
-        <Table data-testid="seq-trace">
+        <Table data-testid="seq-trace" className="font-mono text-[11px]">
           <TableHeader>
             <TableRow>
               <TableHead className="font-mono">cycle</TableHead>
@@ -504,11 +524,11 @@ function SequentialWorkbenchSession({
       <Separator />
 
       <section
-        className="space-y-3"
+        className="space-y-3 rounded-lg border border-line bg-void-soft/40 p-3"
         data-testid="combinational-verification"
       >
         <div className="space-y-1">
-          <h4 className="text-sm font-semibold">
+          <h4 className="font-display text-base text-ink">
             Combinational Graph Verification
           </h4>
           <p className="text-muted-foreground text-xs">

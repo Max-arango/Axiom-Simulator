@@ -35,6 +35,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TritCell } from "../trit-cell";
+import {
+  GATE_CATEGORY_GROUPS,
+  GateChip,
+} from "../workbench/gate-chip";
 
 const GATE_NAMES = Object.keys(GATE_ARITY) as GateName[];
 const NONE = "__none__"; // Radix Select can't hold value="" — sentinel to clear a wire.
@@ -349,6 +353,35 @@ export function CircuitEditor({
         Seeded with a half-adder (A + B → SUM, CARRY).
       </p>
 
+      <section className="space-y-2 rounded-lg border border-line bg-void-soft/40 p-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="mono-label text-[10px] text-graphite/70">
+            Gate palette
+          </span>
+          <span className="font-mono text-[10px] text-graphite/70">
+            {`selected ${gateToAdd}`}
+          </span>
+        </div>
+        <div className="flex flex-col gap-2">
+          {GATE_CATEGORY_GROUPS.map((group) => (
+            <div key={group.category} className="flex flex-wrap items-center gap-1.5">
+              <span className="w-16 shrink-0 text-[10px] uppercase tracking-[0.14em] text-graphite/70">
+                {group.title}
+              </span>
+              {group.gates.map((gate) => (
+                <GateChip
+                  key={gate}
+                  gate={gate}
+                  category={group.category}
+                  active={gateToAdd === gate}
+                  onClick={() => setGateToAdd(gate)}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* Blocked system switch: keep the circuit in its own alphabet, never throw. */}
       {systemSwitchBlocked && (
         <p
@@ -421,13 +454,13 @@ export function CircuitEditor({
 
       {/* Run controls */}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={run} disabled={!v.ok}>
+        <Button size="sm" className="font-mono tracking-wide" onClick={run} disabled={!v.ok}>
           Run
         </Button>
-        <Button size="sm" variant="secondary" onClick={stepOnce} disabled={!v.ok}>
+        <Button size="sm" variant="secondary" className="font-mono tracking-wide" onClick={stepOnce} disabled={!v.ok}>
           {stepLabel}
         </Button>
-        <Button size="sm" variant="outline" onClick={clearRun}>
+        <Button size="sm" variant="outline" className="font-mono tracking-wide" onClick={clearRun}>
           Reset
         </Button>
       </div>
@@ -463,8 +496,8 @@ export function CircuitEditor({
                   key={n.id}
                   className={
                     shownHighlight === n.id
-                      ? "gap-3 py-3 ring-2 ring-primary"
-                      : "gap-3 py-3"
+                      ? "gap-3 border-line bg-void-soft/60 py-3 ring-2 ring-primary"
+                      : "gap-3 border-line bg-void-soft/60 py-3"
                   }
                 >
                   <CardHeader className="px-3">

@@ -1,0 +1,58 @@
+"use client";
+
+import { tritValues, type System } from "@/lib/ternary";
+
+const SYSTEMS: readonly System[] = ["balanced", "unbalanced"];
+
+const systemTitle = (system: System): string =>
+  system === "balanced" ? "Balanced" : "Unbalanced";
+
+const alphabet = (system: System): string =>
+  tritValues(system)
+    .map((value) => (system === "balanced" && value === 1 ? "+1" : value))
+    .join(", ");
+
+export function SystemSwitcher({
+  system,
+  onChange,
+}: {
+  system: System;
+  onChange: (system: System) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Number system"
+      className="inline-flex items-center rounded-lg border border-line bg-void-soft/80 p-0.5"
+    >
+      {SYSTEMS.map((option) => {
+        const active = option === system;
+        return (
+          <button
+            key={option}
+            type="button"
+            aria-label={systemTitle(option)}
+            aria-pressed={active}
+            onClick={() => onChange(option)}
+            className={`focusable flex items-center gap-2 rounded-md px-3 py-1.5 text-left transition ${
+              active
+                ? "bg-vermilion-500/15 text-vermilion-100 ring-1 ring-vermilion-400/40"
+                : "text-graphite hover:bg-white/5 hover:text-ink"
+            }`}
+          >
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">
+              {systemTitle(option)}
+            </span>
+            <span
+              className={`font-mono text-[10px] tabular-nums ${
+                active ? "text-vermilion-200" : "text-graphite/70"
+              }`}
+            >
+              {`{ ${alphabet(option)} }`}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
