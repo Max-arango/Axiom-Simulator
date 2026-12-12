@@ -17,6 +17,7 @@ import { TryteInspector } from "./tryte-inspector";
 import { TruthTableExplorer } from "./truth-table-explorer";
 import { MultiTritArith } from "./multi-trit-arith";
 import { LogicalWaveform } from "./logical-waveform";
+import { SequentialWorkbench } from "./sequential-workbench";
 
 export function TernaryLab() {
   // Shared across tabs. Switching system keeps the conceptual value; the
@@ -29,8 +30,8 @@ export function TernaryLab() {
         <h1 className="text-2xl font-semibold tracking-tight">Ternary Lab</h1>
         <p className="text-muted-foreground text-sm">
           Explore balanced and unbalanced base-3: conversion, tryte inspection,
-          single-trit gates, truth tables, multi-trit arithmetic, and logical
-          waveforms.
+          single-trit gates, truth tables, multi-trit arithmetic, logical
+          waveforms, and sequential circuits.
         </p>
       </header>
 
@@ -68,6 +69,7 @@ export function TernaryLab() {
           <TabsTrigger value="multi-trit">Multi-Trit</TabsTrigger>
           <TabsTrigger value="circuits">Circuits</TabsTrigger>
           <TabsTrigger value="waveform">Waveform</TabsTrigger>
+          <TabsTrigger value="sequential">Sequential</TabsTrigger>
         </TabsList>
         <TabsContent value="converter">
           <Converter system={system} />
@@ -92,6 +94,9 @@ export function TernaryLab() {
         </TabsContent>
         <TabsContent value="waveform">
           <LogicalWaveform system={system} />
+        </TabsContent>
+        <TabsContent value="sequential">
+          <SequentialWorkbench system={system} />
         </TabsContent>
       </Tabs>
     </main>

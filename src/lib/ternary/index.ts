@@ -8,3 +8,5 @@ export * from "./circuit";
 export * from "./persist";
 export * as contracts from "./contracts";
 export * from "./waveform";
+export * from "./circuit-validator";
+export * from "./sequential";
