@@ -134,3 +134,131 @@ describe("Ternary lab workbench shell", () => {
     expect(unbalancedLegend.textContent).not.toContain("+1");
   });
 });
+
+describe("Ternary lab keyboard shortcuts", () => {
+  const MODULE_ORDER = TAB_NAMES;
+
+  const press = (key: string, init: KeyboardEventInit = {}) => {
+    fireEvent.keyDown(window, { key, ...init });
+  };
+
+  it("selects each module with number keys 1-9 and 0", () => {
+    render(<TernaryLab />);
+    for (let index = 0; index < 9; index += 1) {
+      press(String(index + 1));
+      const name = MODULE_ORDER[index];
+      expect(
+        screen.getByRole("tab", { name }).getAttribute("aria-selected"),
+      ).toBe("true");
+      expect(screen.getByTestId("metric-active-module").textContent).toBe(name);
+      expect(
+        screen.getByRole("tabpanel").getAttribute("aria-labelledby"),
+      ).toBe(`ternary-tab-${[
+        "circuits",
+        "sequential",
+        "waveform",
+        "gates",
+        "truth-table",
+        "converter",
+        "tryte",
+        "arithmetic",
+        "multi-trit",
+      ][index]}`);
+    }
+
+    press("0");
+    expect(
+      screen.getByRole("tab", { name: "Research" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(screen.getByTestId("metric-active-module").textContent).toBe(
+      "Research",
+    );
+  });
+
+  it("toggles the number system with the b key and back", () => {
+    render(<TernaryLab />);
+    expect(screen.getByTestId("metric-active-system").textContent).toBe(
+      "Balanced",
+    );
+
+    press("b");
+    expect(screen.getByTestId("metric-active-system").textContent).toBe(
+      "Unbalanced",
+    );
+
+    press("B");
+    expect(screen.getByTestId("metric-active-system").textContent).toBe(
+      "Balanced",
+    );
+  });
+
+  it("opens with ?, closes with ?, and closes with Escape", () => {
+    render(<TernaryLab />);
+    expect(screen.queryByTestId("shortcuts-panel")).toBeNull();
+
+    press("?");
+    expect(screen.getByTestId("shortcuts-panel")).toBeTruthy();
+    expect(
+      screen.getByRole("dialog", { name: "Keyboard shortcuts" }),
+    ).toBeTruthy();
+
+    press("?");
+    expect(screen.queryByTestId("shortcuts-panel")).toBeNull();
+
+    press("?");
+    expect(screen.getByTestId("shortcuts-panel")).toBeTruthy();
+
+    press("Escape");
+    expect(screen.queryByTestId("shortcuts-panel")).toBeNull();
+  });
+
+  it("does nothing on Escape while the help panel is closed", () => {
+    render(<TernaryLab />);
+    press("Escape");
+    expect(screen.queryByTestId("shortcuts-panel")).toBeNull();
+    expect(
+      screen
+        .getByTestId("shortcuts-trigger")
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+  });
+
+  it("opens the help panel from the trigger button", () => {
+    render(<TernaryLab />);
+    fireEvent.click(screen.getByTestId("shortcuts-trigger"));
+    expect(screen.getByTestId("shortcuts-panel")).toBeTruthy();
+  });
+
+  it("ignores shortcuts while typing in an input", () => {
+    render(<TernaryLab />);
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    try {
+      input.focus();
+      fireEvent.keyDown(input, { key: "1", bubbles: true });
+      expect(screen.getByTestId("metric-active-module").textContent).toBe(
+        "Converter",
+      );
+
+      fireEvent.keyDown(input, { key: "b", bubbles: true });
+      expect(screen.getByTestId("metric-active-system").textContent).toBe(
+        "Balanced",
+      );
+    } finally {
+      input.remove();
+    }
+  });
+
+  it("ignores shortcuts with ctrl or meta modifiers", () => {
+    render(<TernaryLab />);
+    press("2", { ctrlKey: true });
+    press("3", { metaKey: true });
+    press("b", { ctrlKey: true });
+    expect(screen.getByTestId("metric-active-module").textContent).toBe(
+      "Converter",
+    );
+    expect(screen.getByTestId("metric-active-system").textContent).toBe(
+      "Balanced",
+    );
+  });
+});

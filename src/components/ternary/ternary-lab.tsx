@@ -16,6 +16,7 @@ import { TernaryMetricsBar } from "./workbench/metrics-bar";
 import { SystemSwitcher } from "./workbench/system-switcher";
 import { ModuleNav } from "./workbench/module-nav";
 import { WorkbenchContextPanel } from "./workbench/context-panel";
+import { TernaryKeyboardShortcuts } from "./workbench/keyboard-shortcuts";
 import { moduleLabel, type ModuleId } from "./workbench/modules";
 
 function ModuleWorkspace({
@@ -97,6 +98,14 @@ export function TernaryLab() {
               <span className="text-graphite/60">·</span>
               {system}
             </span>
+            <TernaryKeyboardShortcuts
+              onSelectModule={setModule}
+              onToggleSystem={() =>
+                setSystem((previous) =>
+                  previous === "balanced" ? "unbalanced" : "balanced",
+                )
+              }
+            />
           </div>
         </div>
 
