@@ -24,7 +24,7 @@ export function WorkspacesSection() {
                 <em className="text-vermilion">mathematical universe.</em>
               </>
             }
-            description={`${landingLabIndex.length} workspaces, one shared core: ${workspaceMetadata.length} routed simulator modes plus the Ternary Lab. Each card is a small, live piece of the mathematics inside.`}
+            description={`${landingLabIndex.length} workspaces, one shared core: ${workspaceMetadata.length} routed simulator modes plus the Ternary and Qutrit labs. Each card is a small, live piece of the mathematics inside.`}
           />
         </Reveal>
 

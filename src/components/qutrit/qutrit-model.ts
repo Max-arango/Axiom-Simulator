@@ -1,0 +1,136 @@
+import {
+  QUTRIT_PRESETS,
+  sampleQutritMeasurements,
+  simulateQutritCircuit,
+  type QutritCircuit,
+  type QutritCircuitResult,
+  type QutritCircuitSnapshot,
+  type QutritGateStep,
+  type QutritMeasurementSample,
+  type QutritPreset,
+  type SingleGateName,
+  type TwoQutritGateName,
+} from "@/lib/qutrit";
+
+export type QutritMode = 1 | 2;
+
+export interface QutritLabState {
+  readonly mode: QutritMode;
+  readonly steps: readonly QutritGateStep[];
+}
+
+export interface SingleGateSpec {
+  readonly name: SingleGateName;
+  readonly label: string;
+  readonly kind: "basic" | "swap" | "rotation" | "phase";
+}
+
+export interface TwoQutritGateSpec {
+  readonly name: TwoQutritGateName;
+  readonly label: string;
+}
+
+export const SINGLE_GATES: readonly SingleGateSpec[] = [
+  { name: "X3", label: "X3", kind: "basic" },
+  { name: "X3_DAG", label: "X3†", kind: "basic" },
+  { name: "Z3", label: "Z3", kind: "basic" },
+  { name: "Z3_DAG", label: "Z3†", kind: "basic" },
+  { name: "H3", label: "H3", kind: "basic" },
+  { name: "H3_DAG", label: "H3†", kind: "basic" },
+  { name: "SWAP01", label: "SWAP01", kind: "swap" },
+  { name: "SWAP12", label: "SWAP12", kind: "swap" },
+  { name: "SWAP02", label: "SWAP02", kind: "swap" },
+  { name: "R01", label: "R01(θ)", kind: "rotation" },
+  { name: "R12", label: "R12(θ)", kind: "rotation" },
+  { name: "R02", label: "R02(θ)", kind: "rotation" },
+  { name: "P1", label: "P1(φ)", kind: "phase" },
+  { name: "P2", label: "P2(φ)", kind: "phase" },
+];
+
+export const TWO_QUTRIT_GATES: readonly TwoQutritGateSpec[] = [
+  { name: "CSUM", label: "CSUM" },
+  { name: "CSUM_DAG", label: "CSUM†" },
+  { name: "CZ3", label: "CZ3" },
+  { name: "SWAP3", label: "SWAP3" },
+];
+
+export const EMPTY_QUTRIT_STATE: QutritLabState = { mode: 1, steps: [] };
+
+export function emptyQutritState(mode: QutritMode): QutritLabState {
+  return { mode, steps: [] };
+}
+
+export function findPreset(id: string): QutritPreset | undefined {
+  return QUTRIT_PRESETS.find((preset) => preset.id === id);
+}
+
+export function loadPreset(id: string): QutritLabState {
+  const preset = findPreset(id);
+  if (!preset) throw new Error(`loadPreset: unknown preset "${id}"`);
+  return { mode: preset.circuit.numQutrits, steps: [...preset.circuit.steps] };
+}
+
+export function toQutritCircuit(state: QutritLabState): QutritCircuit {
+  return {
+    id: "qutrit-lab",
+    name: "Qutrit Lab circuit",
+    numQutrits: state.mode,
+    initial: 0,
+    steps: state.steps,
+  };
+}
+
+export function runQutritState(state: QutritLabState): QutritCircuitResult {
+  return simulateQutritCircuit(toQutritCircuit(state));
+}
+
+export function snapshotAt(
+  result: QutritCircuitResult,
+  index: number,
+): QutritCircuitSnapshot {
+  const clamped = Math.max(0, Math.min(index, result.snapshots.length - 1));
+  return result.snapshots[clamped];
+}
+
+export function addSingleGate(
+  state: QutritLabState,
+  gate: SingleGateName,
+  target: 0 | 1,
+  angle: number,
+): QutritLabState {
+  const step: QutritGateStep =
+    gate === "R01" || gate === "R12" || gate === "R02"
+      ? { kind: "single", gate, target, theta: angle }
+      : gate === "P1" || gate === "P2"
+        ? { kind: "single", gate, target, phi: angle }
+        : { kind: "single", gate, target };
+  return { ...state, steps: [...state.steps, step] };
+}
+
+export function addTwoQutritGate(
+  state: QutritLabState,
+  gate: TwoQutritGateName,
+  control: 0 | 1,
+  target: 0 | 1,
+): QutritLabState {
+  if (state.mode !== 2) throw new Error("addTwoQutritGate: requires 2-qutrit mode");
+  if (control === target) throw new Error("addTwoQutritGate: control and target must differ");
+  const step: QutritGateStep = { kind: "two", gate, control, target };
+  return { ...state, steps: [...state.steps, step] };
+}
+
+export function removeGate(state: QutritLabState, index: number): QutritLabState {
+  return { ...state, steps: state.steps.filter((_, i) => i !== index) };
+}
+
+export function clearGates(state: QutritLabState): QutritLabState {
+  return { ...state, steps: [] };
+}
+
+export function sampleSnapshot(
+  snapshot: QutritCircuitSnapshot,
+  shots: number,
+  seed: number,
+): QutritMeasurementSample {
+  return sampleQutritMeasurements(snapshot.probabilities, shots, seed);
+}

@@ -170,10 +170,11 @@ export const workspaceMetadata: Workspace[] = [
 
 /**
  * The landing "Workspaces" grid: the 13 routed simulator workspaces plus the
- * public Ternary Lab, which lives at its own top-level route. The simulator
- * catalog itself (`workspaceMetadata`) stays pinned to the 13 routed modes.
+ * public Ternary and Qutrit labs, which live at their own top-level routes.
+ * The simulator catalog itself (`workspaceMetadata`) stays pinned to the 13
+ * routed modes.
  */
-export type LandingLabId = WorkspaceId | "ternary_lab";
+export type LandingLabId = WorkspaceId | "ternary_lab" | "qutrit_lab";
 
 export interface LandingLabCard {
   id: LandingLabId;
@@ -200,6 +201,14 @@ export const landingLabIndex: LandingLabCard[] = [
     icon: "ternary",
     href: "/ternary",
     sortOrder: 14,
+  },
+  {
+    id: "qutrit_lab",
+    name: "Qutrit Lab",
+    description: "3-level quantum states, gates, and Gell-Mann geometry",
+    icon: "qutrit",
+    href: "/qutrit",
+    sortOrder: 15,
   },
 ];
 
