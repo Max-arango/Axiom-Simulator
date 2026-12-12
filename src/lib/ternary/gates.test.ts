@@ -75,8 +75,9 @@ describe("unbalanced truth tables (rows: a∈{0,1,2} × b∈{0,1,2})", () => {
   it("CARRY = floor((a+b)/3)", () => {
     expect(outs("unbalanced", "CARRY")).toEqual([0, 0, 0, 0, 0, 1, 0, 1, 1]);
   });
-  it("COMPARE = sign(a-b)", () => {
-    expect(outs("unbalanced", "COMPARE")).toEqual([0, -1, -1, 1, 0, -1, 1, 1, 0]);
+  it("COMPARE = 0 (A<B) / 1 (A=B) / 2 (A>B), in-domain", () => {
+    // Sign is shifted by +1 so the ordering result lives in {0,1,2}.
+    expect(outs("unbalanced", "COMPARE")).toEqual([1, 0, 0, 2, 1, 0, 2, 2, 1]);
   });
 });
 

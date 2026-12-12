@@ -3,6 +3,7 @@ import {
   simulate,
   simulateSteps,
   validate,
+  hasSystemSwitchSensitiveGates,
   MAX_CIRCUIT_NODES,
   Circuit,
   Edge,
@@ -114,6 +115,69 @@ describe("2-level tree AND(AND(a,b),c) matches nested gate calls", () => {
           }
     });
   }
+});
+
+// --- COMPARE returns an in-domain trit, including when chained into NOT. -----
+describe("unbalanced COMPARE stays in {0,1,2} through downstream gates", () => {
+  function compareToNot(system: System, a: Trit, b: Trit): Circuit {
+    return {
+      nodes: [
+        { id: "A", kind: "input" },
+        { id: "B", kind: "input" },
+        { id: "cmp", kind: "gate", gate: "COMPARE" },
+        { id: "n", kind: "gate", gate: "NOT" },
+        { id: "out", kind: "output" },
+      ],
+      edges: [
+        { from: "A", to: "cmp", port: 0 },
+        { from: "B", to: "cmp", port: 1 },
+        { from: "cmp", to: "n", port: 0 },
+        { from: "n", to: "out", port: 0 },
+      ],
+      inputs: { A: a, B: b },
+      system,
+    };
+  }
+
+  it("A=0,B=1 → COMPARE=0, NOT=2 (was 3 before Bug A fix)", () => {
+    const { values } = simulate(compareToNot("unbalanced", 0, 1));
+    expect(values.cmp).toBe(0);
+    expect(values.n).toBe(2);
+    expect(values.out).toBe(2);
+  });
+
+  it("every COMPARE→NOT combination is domain-closed in both systems", () => {
+    for (const system of ["balanced", "unbalanced"] as System[]) {
+      const legal = tritValues(system);
+      for (const a of legal)
+        for (const b of legal) {
+          const { values } = simulate(compareToNot(system, a, b));
+          expect(legal).toContain(values.cmp);
+          expect(legal).toContain(values.n);
+          expect(legal).toContain(values.out);
+        }
+    }
+  });
+});
+
+describe("system-switch sensitivity helper", () => {
+  it("flags SUM/CARRY circuits and clears pure-logic ones", () => {
+    expect(hasSystemSwitchSensitiveGates(halfAdder("balanced", 1, 1))).toBe(true);
+    const notChain: Circuit = {
+      nodes: [
+        { id: "A", kind: "input" },
+        { id: "n", kind: "gate", gate: "NOT" },
+        { id: "out", kind: "output" },
+      ],
+      edges: [
+        { from: "A", to: "n", port: 0 },
+        { from: "n", to: "out", port: 0 },
+      ],
+      inputs: { A: 1 },
+      system: "balanced",
+    };
+    expect(hasSystemSwitchSensitiveGates(notChain)).toBe(false);
+  });
 });
 
 // --- simulateSteps: frame count, last frame, no premature downstream. -------

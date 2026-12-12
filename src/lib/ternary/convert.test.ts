@@ -10,7 +10,7 @@ import {
   decode,
   toSystem,
 } from "./convert.ts";
-import { normalize, equals } from "./trit.ts";
+import { normalize, equals, Trit } from "./trit.ts";
 
 describe("balanced round-trip is exact over -1000..1000", () => {
   it("decode(encode(n)) === n and digits are all balanced", () => {
@@ -90,6 +90,53 @@ describe("edge cases", () => {
   it("non-integer input throws", () => {
     expect(() => decimalToBalanced(1.5)).toThrow();
     expect(() => decimalToUnbalanced(2.7)).toThrow();
+  });
+});
+
+describe("domain-boundary hardening (NaN, Infinity, unsafe integers)", () => {
+  const bad = [
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    Number.MAX_SAFE_INTEGER + 1,
+    -(Number.MAX_SAFE_INTEGER + 1),
+    1e300,
+  ];
+
+  it("decimalToBalanced rejects every non-finite / unsafe number", () => {
+    for (const n of bad) expect(() => decimalToBalanced(n)).toThrow(RangeError);
+  });
+
+  it("decimalToUnbalanced rejects every non-finite / unsafe number", () => {
+    for (const n of bad) {
+      expect(() => decimalToUnbalanced(n)).toThrow(RangeError);
+    }
+  });
+
+  it("encode rejects at both systems through the shared guard", () => {
+    for (const n of bad) {
+      expect(() => encode(n, "balanced")).toThrow(RangeError);
+      expect(() => encode(n, "unbalanced")).toThrow(RangeError);
+    }
+  });
+
+  it("decoders reject vectors whose value exceeds 2^53-1", () => {
+    const wide = new Array<Trit>(35).fill(0);
+    wide[34] = 1; // 3^34
+    expect(() => balancedToDecimal(wide)).toThrow(/safe integer/);
+    expect(() => unbalancedToDecimal(wide)).toThrow(/safe integer/);
+  });
+
+  it("boundary safe integers still round-trip exactly", () => {
+    expect(balancedToDecimal(decimalToBalanced(Number.MAX_SAFE_INTEGER))).toBe(
+      Number.MAX_SAFE_INTEGER,
+    );
+    expect(balancedToDecimal(decimalToBalanced(Number.MIN_SAFE_INTEGER))).toBe(
+      Number.MIN_SAFE_INTEGER,
+    );
+    expect(
+      unbalancedToDecimal(decimalToUnbalanced(Number.MAX_SAFE_INTEGER)),
+    ).toBe(Number.MAX_SAFE_INTEGER);
   });
 });
 
