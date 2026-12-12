@@ -20,6 +20,14 @@ interface Workspace {
   glyph: Glyph;
 }
 
+interface ExternalLab {
+  id: string;
+  name: string;
+  blurb: string;
+  href: string;
+  glyph: Glyph;
+}
+
 const V = "#e0673d";
 function G({ children }: { children: React.ReactNode }) {
   return (
@@ -216,11 +224,33 @@ export const HOME_WORKSPACES: Workspace[] = [
   },
 ];
 
+export const HOME_EXTERNAL_LABS: ExternalLab[] = [
+  {
+    id: "ternary",
+    name: "Ternary Lab",
+    blurb: "Balanced ternary logic & circuits.",
+    href: "/ternary",
+    glyph: () => (
+      <G>
+        <line x1="10" y1="32" x2="54" y2="32" stroke="currentColor" strokeWidth="1.5" opacity="0.3" />
+        <circle cx="18" cy="32" r="7" stroke="currentColor" strokeWidth="1.5" opacity="0.5" />
+        <line x1="14" y1="32" x2="22" y2="32" stroke={V} strokeWidth="2.5" strokeLinecap="round" />
+        <circle cx="32" cy="32" r="7" stroke={V} strokeWidth="2.5" />
+        <circle cx="32" cy="32" r="2.5" fill={V} />
+        <circle cx="46" cy="32" r="7" stroke="currentColor" strokeWidth="1.5" opacity="0.5" />
+        <line x1="42" y1="32" x2="50" y2="32" stroke={V} strokeWidth="2.5" strokeLinecap="round" />
+        <line x1="46" y1="28" x2="46" y2="36" stroke={V} strokeWidth="2.5" strokeLinecap="round" />
+      </G>
+    ),
+  },
+];
+
 const KIND_LABEL: Record<SearchEntry["kind"], string> = {
   workspace: "tool",
   doc: "doc",
   capability: "cap",
   example: "ex",
+  lab: "lab",
 };
 
 export function HomeView() {
@@ -238,6 +268,8 @@ export function HomeView() {
     } else if (e.kind === "example") {
       navigateTo("notebook");
       setTimeout(() => loadExample(e.route), 0);
+    } else if (e.kind === "lab") {
+      window.location.assign(e.href ?? e.route);
     } else {
       navigateTo("inspector");
     }
@@ -314,6 +346,25 @@ export function HomeView() {
                 →
               </span>
             </button>
+          ))}
+          {HOME_EXTERNAL_LABS.map((lab, i) => (
+            <a
+              key={lab.id}
+              href={lab.href}
+              style={{ animationDelay: `${60 + (HOME_WORKSPACES.length + i) * 30}ms` }}
+              className="fade-up group focusable flex items-center gap-4 rounded-xl border border-line bg-void-soft p-3.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-vermilion-400/40 hover:bg-vermilion-500/[0.05]"
+            >
+              <span className="graph-paper flex size-14 shrink-0 items-center justify-center rounded-lg border border-line bg-void transition-transform duration-300 group-hover:scale-105">
+                {lab.glyph()}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-display text-lg leading-tight tracking-tight text-ink">{lab.name}</span>
+                <span className="block truncate text-sm text-graphite">{lab.blurb}</span>
+              </span>
+              <span aria-hidden className="shrink-0 pr-1 text-graphite/40 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-vermilion-300">
+                →
+              </span>
+            </a>
           ))}
         </div>
       </div>

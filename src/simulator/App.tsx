@@ -78,12 +78,14 @@ function MathSearch() {
     } else if (e.kind === "example") {
       navigateTo("notebook");
       setTimeout(() => loadExample(e.route), 0);
+    } else if (e.kind === "lab") {
+      window.location.assign(e.href ?? e.route);
     } else {
       navigateTo("inspector");
     }
   };
 
-  const kindLabel: Record<SearchEntry["kind"], string> = { workspace: "wsp", doc: "doc", capability: "cap", example: "ex" };
+  const kindLabel: Record<SearchEntry["kind"], string> = { workspace: "wsp", doc: "doc", capability: "cap", example: "ex", lab: "lab" };
 
   return (
     <div className="relative ml-auto" ref={boxRef}>
@@ -153,6 +155,14 @@ function ModeNav() {
           {t.label}
         </button>
       ))}
+      <a
+        href="/ternary"
+        title="Ternary Lab — external lab"
+        className="flex shrink-0 items-center gap-1 rounded-sm px-3 py-1 text-xs font-medium text-graphite transition hover:bg-white/5 hover:text-ink"
+      >
+        Ternary Lab
+        <span aria-hidden className="text-[10px] opacity-70">↗</span>
+      </a>
       <MathSearch />
     </div>
   );

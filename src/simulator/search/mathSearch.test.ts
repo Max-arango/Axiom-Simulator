@@ -59,11 +59,12 @@ describe("searchGrouped", () => {
     expect(g.example.some((h) => h.route === "lin-svd")).toBe(true);
     expect(Array.isArray(g.workspace)).toBe(true);
     expect(Array.isArray(g.capability)).toBe(true);
+    expect(Array.isArray(g.lab)).toBe(true);
   });
 
-  it("always returns all four groups (possibly empty)", () => {
+  it("always returns all target groups (possibly empty)", () => {
     const g = searchGrouped("nothing-here");
-    expect(Object.keys(g).sort()).toEqual(["capability", "doc", "example", "workspace"]);
+    expect(Object.keys(g).sort()).toEqual(["capability", "doc", "example", "lab", "workspace"]);
   });
 });
 
@@ -87,9 +88,9 @@ describe("index integrity", () => {
     }
   });
 
-  it("covers all four target kinds", () => {
+  it("covers all target kinds", () => {
     const kinds = new Set<SearchEntry["kind"]>(SEARCH_INDEX.map((e) => e.kind));
-    for (const k of ["workspace", "doc", "capability", "example"] as const) {
+    for (const k of ["workspace", "doc", "capability", "example", "lab"] as const) {
       expect(kinds.has(k)).toBe(true);
     }
   });
