@@ -17,7 +17,12 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const ANCHORS: Record<string, { commit: string; date: string; committedAt: string }> = {
+  "ternary-p1": { commit: "5beb5e5", date: "2026-12-11", committedAt: "2026-12-12T02:20:57.000Z" },
   "ternary-public-p0": { commit: "76ec76b", date: "2026-12-11", committedAt: "2026-12-12T01:31:53.000Z" },
+  "thermal-p3-lanes": { commit: "9ceac56", date: "2026-12-11", committedAt: "2026-12-11T22:44:57.000Z" },
+  "thermal-instrument": { commit: "42f79e7", date: "2026-12-11", committedAt: "2026-12-11T09:36:04.000Z" },
+  "core-hardening-pr14": { commit: "1c83be0", date: "2026-12-11", committedAt: "2026-12-11T07:38:12.000Z" },
+  "thermal-showcase-changelog": { commit: "644a6d5", date: "2026-12-11", committedAt: "2026-12-11T07:35:33.000Z" },
   "p1-complete": { commit: "cdb7cb0", date: "2026-12-11", committedAt: "2026-12-11T07:02:28.000Z" },
   "p1-wave-1": { commit: "62dd6fe", date: "2026-12-11", committedAt: "2026-12-11T05:43:55.000Z" },
   "p0-confirmation": { commit: "2d0eea9", date: "2026-12-11", committedAt: "2026-12-11T05:18:01.000Z" },
@@ -33,9 +38,14 @@ function allItems(releases: readonly ChangelogRelease[]): ChangelogItem[] {
 }
 
 describe("changelog milestones", () => {
-  it("lists the four verified releases, newest commit first", () => {
+  it("lists the ten verified releases, newest commit first", () => {
     expect(CHANGELOG_RELEASES.map((release) => release.id)).toEqual([
+      "ternary-p1",
       "ternary-public-p0",
+      "thermal-p3-lanes",
+      "thermal-instrument",
+      "core-hardening-pr14",
+      "thermal-showcase-changelog",
       "p1-complete",
       "p1-wave-1",
       "p0-confirmation",
@@ -44,6 +54,11 @@ describe("changelog milestones", () => {
     const times = CHANGELOG_RELEASES.map((release) => Date.parse(release.committedAt));
     const sorted = [...times].sort((a, b) => b - a);
     expect(times).toEqual(sorted);
+
+    const commits = CHANGELOG_RELEASES.map((release) => release.commit);
+    for (const anchor of ["5beb5e5", "9ceac56", "42f79e7", "1c83be0", "644a6d5"]) {
+      expect(commits).toContain(anchor);
+    }
   });
 
   it("pins each anchor to the commit and author date recorded in git", () => {

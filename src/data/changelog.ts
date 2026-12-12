@@ -66,6 +66,62 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "ternary-p1",
+    milestone: "Ternary Lab P1",
+    title: copy("Ternary Lab P1 - explorers, waveform, landing labs index", "Ternary Lab P1 - exploradores, waveform e índice de laboratorios"),
+    summary: copy(
+      "Pull request #19 merged onto main as 5beb5e5 on 2026-12-11. It adds the P1 explorers, the logical waveform engine, and the landing labs index. Package version 0.2.1.",
+      "El pull request #19 se fusionó en main como 5beb5e5 el 2026-12-11. Añade los exploradores P1, el motor de formas de onda lógicas y el índice de laboratorios de la portada. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-11",
+    committedAt: "2026-12-12T02:20:57.000Z",
+    commit: "5beb5e5",
+    commitFull: "5beb5e5971f5dc975d1dee4d4816f8d5d844d127",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "ternary-p1-explorers",
+        category: "added",
+        title: copy("Four new explorers and eight tabs", "Cuatro nuevos exploradores y ocho pestañas"),
+        detail: copy(
+          "TryteInspector (Tryte tab), TruthTableExplorer (Truth Table tab), MultiTritArith (Multi-Trit tab) and LogicalWaveform (Waveform tab), with a responsive bar of 8 tabs: Converter, Tryte, Gates, Truth Table, Arithmetic, Multi-Trit, Circuits, Waveform. Merged as 5beb5e5 (PR #19).",
+          "TryteInspector (pestaña Tryte), TruthTableExplorer (pestaña Truth Table), MultiTritArith (pestaña Multi-Trit) y LogicalWaveform (pestaña Waveform), con una barra responsiva de 8 pestañas: Converter, Tryte, Gates, Truth Table, Arithmetic, Multi-Trit, Circuits, Waveform. Fusionado como 5beb5e5 (PR #19).",
+        ),
+        commits: ["5beb5e5"],
+      },
+      {
+        id: "ternary-p1-waveform",
+        category: "added",
+        title: copy("Logical waveform engine", "Motor de formas de onda lógicas"),
+        detail: copy(
+          "src/lib/ternary/waveform.ts is pure and UI-free: it samples logical trit levels through an ordered stimulus, with exhaustive and preset stimulus generators, hold/ramp/sweep stimuli, and domain-closure checks. It is never a physical voltage (ADR-007), and it is exported from src/lib/ternary/index.ts. Merged as 5beb5e5 (PR #19).",
+          "src/lib/ternary/waveform.ts es puro y sin interfaz: muestrea niveles de trits lógicos a través de un estímulo ordenado, con generadores de estímulo exhaustivos y predefinidos, estímulos hold/ramp/sweep y comprobaciones de cierre de dominio. Nunca es un voltaje físico (ADR-007), y se exporta desde src/lib/ternary/index.ts. Fusionado como 5beb5e5 (PR #19).",
+        ),
+        commits: ["5beb5e5"],
+      },
+      {
+        id: "ternary-p1-landing-index",
+        category: "added",
+        title: copy("Ternary Lab moves to the landing labs index", "Ternary Lab pasa al índice de laboratorios de la portada"),
+        detail: copy(
+          "The Ternary Lab was removed from the top navbar (src/components/landing/navbar.tsx) and listed in the landing labs index instead (landingLabIndex in src/data/workspaces.ts, used by workspaces-section.tsx), plus a sitemap entry. Merged as 5beb5e5 (PR #19).",
+          "El Ternary Lab se retiró de la barra de navegación superior (src/components/landing/navbar.tsx) y se listó en el índice de laboratorios de la portada (landingLabIndex en src/data/workspaces.ts, usado por workspaces-section.tsx), además de una entrada en el sitemap. Fusionado como 5beb5e5 (PR #19).",
+        ),
+        commits: ["5beb5e5"],
+      },
+      {
+        id: "ternary-p1-changelog-verified",
+        category: "verified",
+        title: copy("Public changelog for the public Ternary Lab and P0", "Registro de cambios público para el Ternary Lab público y P0"),
+        detail: copy(
+          "PR #19 also added the changelog entry for the public Ternary Lab and P0 (CHANGELOG.md, src/data/changelog.ts). Merged as 5beb5e5 (PR #19).",
+          "El PR #19 también añadió la entrada del registro de cambios para el Ternary Lab público y P0 (CHANGELOG.md, src/data/changelog.ts). Fusionado como 5beb5e5 (PR #19).",
+        ),
+        commits: ["5beb5e5"],
+      },
+    ],
+  },
+  {
     id: "ternary-public-p0",
     milestone: "Ternary Lab public · P0",
     title: copy("Ternary Lab goes public and P0 lands", "Ternary Lab se abre al público y aterriza P0"),
@@ -108,6 +164,190 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
           "Cierre de dominio para bCOMPARE y uCOMPARE (error A), conversión BigInt de enteros seguros en convert.ts con validación de neg(), cambio balanceado <-> no balanceado protegido para SUM y CARRY (error B, SystemSwitchBlockedError), y una suite QA exhaustiva 3^n. Fusionado como 76ec76b (PR #18).",
         ),
         commits: ["76ec76b"],
+      },
+    ],
+  },
+  {
+    id: "thermal-p3-lanes",
+    milestone: "Thermal Lab P3 · lanes A and C",
+    title: copy("Thermal Lab P3 - lanes A and C", "Thermal Lab P3 - carriles A y C"),
+    summary: copy(
+      "Pull request #16 merged onto main as 9ceac56 on 2026-12-11. It lands Thermal Lab P3 lanes A and C: numerical hardening, a validated Web Worker solver, and canvas performance. Package version 0.2.1.",
+      "El pull request #16 se fusionó en main como 9ceac56 el 2026-12-11. Trae los carriles A y C de Thermal Lab P3: endurecimiento numérico, un solver validado en Web Worker y rendimiento del lienzo. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-11",
+    committedAt: "2026-12-11T22:44:57.000Z",
+    commit: "9ceac56",
+    commitFull: "9ceac5615e0ea4f77427eb984ee8b2b288f2a431",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "thermal-p3-lane-a-hardening",
+        category: "fixed",
+        title: copy("Lane A numerical hardening", "Endurecimiento numérico del carril A"),
+        detail: copy(
+          "Reject infinite or non-increasing grids (grid.ts), warn on non-monotone Crank-Nicolson (crankNicolson.ts), guard against overflow with hypot (derivedFields.ts), and compute the FTCS range in a single pass (solver.ts). Merged as 9ceac56 (PR #16).",
+          "Se rechazan mallas infinitas o no crecientes (grid.ts), se avisa de un Crank-Nicolson no monótono (crankNicolson.ts), se protege contra el desbordamiento con hypot (derivedFields.ts) y se calcula el rango FTCS en una sola pasada (solver.ts). Fusionado como 9ceac56 (PR #16).",
+        ),
+        commits: ["9ceac56"],
+      },
+      {
+        id: "thermal-p3-worker",
+        category: "added",
+        title: copy("Validated Web Worker solver protocol", "Protocolo validado de solver en Web Worker"),
+        detail: copy(
+          "solverProtocol.ts, solverWorker.ts, and solverClient.ts add a worker solver with a client fallback. Messages carry data only, and incoming messages are treated as untrusted. Merged as 9ceac56 (PR #16).",
+          "solverProtocol.ts, solverWorker.ts y solverClient.ts añaden un solver en worker con respaldo en el cliente. Los mensajes solo llevan datos y los mensajes entrantes se tratan como no confiables. Fusionado como 9ceac56 (PR #16).",
+        ),
+        commits: ["9ceac56"],
+      },
+      {
+        id: "thermal-p3-canvas",
+        category: "added",
+        title: copy("Lane C canvas performance", "Rendimiento del lienzo del carril C"),
+        detail: copy(
+          "A cached 256-entry colormap LUT (colormaps.ts), grid-resolution painting through a reusable scratch canvas (paintPlate.ts), and batched flux and isotherm strokes (fluxOverlay.ts, isotherms.ts). Merged as 9ceac56 (PR #16).",
+          "Una LUT de mapa de color en caché de 256 entradas (colormaps.ts), pintado a resolución de malla mediante un lienzo de borrador reutilizable (paintPlate.ts) y trazos de flujo e isotermas por lotes (fluxOverlay.ts, isotherms.ts). Fusionado como 9ceac56 (PR #16).",
+        ),
+        commits: ["9ceac56"],
+      },
+    ],
+  },
+  {
+    id: "thermal-instrument",
+    milestone: "Thermal Lab · scientific instrument",
+    title: copy("Thermal Lab becomes a scientific instrument", "Thermal Lab se convierte en un instrumento científico"),
+    summary: copy(
+      "Pull request #15 merged onto main as 42f79e7 on 2026-12-11. It turns the Thermal Lab into a scientific instrument with six presets, perceptually uniform colormaps, overlays, telemetry, and export. Package version 0.2.1.",
+      "El pull request #15 se fusionó en main como 42f79e7 el 2026-12-11. Convierte Thermal Lab en un instrumento científico con seis preajustes, mapas de color perceptualmente uniformes, superposiciones, telemetría y exportación. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-11",
+    committedAt: "2026-12-11T09:36:04.000Z",
+    commit: "42f79e7",
+    commitFull: "42f79e7680c7cbeb0bca716dd9799e7421b526fa",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "thermal-instrument-presets",
+        category: "added",
+        title: copy("Six physical presets", "Seis preajustes físicos"),
+        detail: copy(
+          "src/thermal/presets.ts adds Copper Heat Conduction, Thermal Dipole (Source & Sink), Adiabatic Hot Spot, Standing Thermal Wave (AST Field), Stiff Large-Step Showcase (Crank-Nicolson), and Aluminum Quench / Multi-Source Plate. Merged as 42f79e7 (PR #15).",
+          "src/thermal/presets.ts añade conducción en cobre, dipolo térmico (fuente y sumidero), punto caliente adiabático, onda térmica estacionaria (campo AST), paso largo rígido (Crank-Nicolson) y temple de aluminio / placa multifuente. Fusionado como 42f79e7 (PR #15).",
+        ),
+        commits: ["42f79e7"],
+      },
+      {
+        id: "thermal-instrument-visuals",
+        category: "added",
+        title: copy("Colormaps, overlays, telemetry, and export", "Mapas de color, superposiciones, telemetría y exportación"),
+        detail: copy(
+          "Perceptually uniform inferno, viridis, magma, plasma, and coolwarm colormaps (src/thermal/colormaps.ts), isotherms, a normalized heat-flux overlay (fluxOverlay.ts), probe telemetry (telemetry.ts), and JSON/CSV/PNG export. Existing playback, probe, and FTCS contracts are unchanged. Merged as 42f79e7 (PR #15).",
+          "Mapas de color perceptualmente uniformes inferno, viridis, magma, plasma y coolwarm (src/thermal/colormaps.ts), isotermas, una superposición normalizada de flujo de calor (fluxOverlay.ts), telemetría de sonda (telemetry.ts) y exportación JSON/CSV/PNG. Los contratos existentes de reproducción, sonda y FTCS no cambian. Fusionado como 42f79e7 (PR #15).",
+        ),
+        commits: ["42f79e7"],
+      },
+      {
+        id: "thermal-instrument-verified",
+        category: "verified",
+        title: copy("Browser coverage", "Cobertura de navegador"),
+        detail: copy(
+          "Browser coverage lives in e2e/thermal-lab-viz.spec.ts. Merged as 42f79e7 (PR #15).",
+          "La cobertura de navegador vive en e2e/thermal-lab-viz.spec.ts. Fusionado como 42f79e7 (PR #15).",
+        ),
+        commits: ["42f79e7"],
+      },
+    ],
+  },
+  {
+    id: "core-hardening-pr14",
+    milestone: "Core hardening · quantum, topology, heat",
+    title: copy("Core hardening for quantum, topology, and heat", "Endurecimiento del núcleo para quantum, topología y calor"),
+    summary: copy(
+      "Pull request #14 merged onto main as 1c83be0 on 2026-12-11. It hardens quantum entropy, embeddings, homology, and heat time-stepping. Package version 0.2.1.",
+      "El pull request #14 se fusionó en main como 1c83be0 el 2026-12-11. Endurece la entropía cuántica, los encajes, la homología y la integración temporal del calor. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-11",
+    committedAt: "2026-12-11T07:38:12.000Z",
+    commit: "1c83be0",
+    commitFull: "1c83be085df1ce8505300d0dd086e0a31f170daf",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "core-hardening-quantum",
+        category: "fixed",
+        title: copy("Quantum entropy and result finiteness", "Entropía cuántica y finitud de resultados"),
+        detail: copy(
+          "A Bloch-radius excess of at most 1e-9 is projected onto the unit ball, and larger radii are rejected (density.ts). MathResult hasValue uses the same depth-capped finiteness walk as exact (result.ts, CONTRACT.md). Merged as 1c83be0 (PR #14).",
+          "Un exceso de radio de Bloch de como mucho 1e-9 se proyecta sobre la bola unitaria, y se rechazan los radios mayores (density.ts). MathResult hasValue usa el mismo recorrido de finitud con profundidad limitada que exact (result.ts, CONTRACT.md). Fusionado como 1c83be0 (PR #14).",
+        ),
+        commits: ["1c83be0"],
+      },
+      {
+        id: "core-hardening-topology",
+        category: "added",
+        title: copy("Coplanar overlap detection and exact Betti numbers", "Detección de solapamientos coplanares y números de Betti exactos"),
+        detail: copy(
+          "Topology detects coplanar non-adjacent triangle overlaps in the shared plane (embedding.ts) and computes exact simplicial Betti numbers over Z2 and Q (homology.ts), shown in TopoView and the inspector. Merged as 1c83be0 (PR #14).",
+          "La topología detecta solapamientos de triángulos coplanares no adyacentes en el plano compartido (embedding.ts) y calcula números de Betti simpliciales exactos sobre Z2 y Q (homology.ts), mostrados en TopoView y el inspector. Fusionado como 1c83be0 (PR #14).",
+        ),
+        commits: ["1c83be0"],
+      },
+      {
+        id: "core-hardening-heat",
+        category: "added",
+        title: copy("Crank-Nicolson solver and field snapshots", "Solver Crank-Nicolson y capturas de campo"),
+        detail: copy(
+          "Heat adds an unconditionally stable Crank-Nicolson solver (crankNicolson.ts) and JSON/CSV field snapshots (fieldSnapshot.ts). Merged as 1c83be0 (PR #14).",
+          "El calor añade un solver Crank-Nicolson incondicionalmente estable (crankNicolson.ts) y capturas de campo JSON/CSV (fieldSnapshot.ts). Fusionado como 1c83be0 (PR #14).",
+        ),
+        commits: ["1c83be0"],
+      },
+    ],
+  },
+  {
+    id: "thermal-showcase-changelog",
+    milestone: "Thermal Lab showcase · changelog",
+    title: copy("Thermal Lab showcase and the P0/P1 changelog", "Escaparate de Thermal Lab y el registro P0/P1"),
+    summary: copy(
+      "Pull request #13 merged onto main as 644a6d5 on 2026-12-11. It showcases the Thermal Lab and publishes the P0/P1 changelog. Package version 0.2.1.",
+      "El pull request #13 se fusionó en main como 644a6d5 el 2026-12-11. Presenta Thermal Lab y publica el registro de cambios P0/P1. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-11",
+    committedAt: "2026-12-11T07:35:33.000Z",
+    commit: "644a6d5",
+    commitFull: "644a6d584b7a40662a9b40e7714e78a94c932adc",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "thermal-showcase-landing",
+        category: "added",
+        title: copy("Bilingual Thermal Lab section", "Sección bilingüe de Thermal Lab"),
+        detail: copy(
+          "A bilingual Thermal Lab section on the landing page (src/components/landing/thermal-section.tsx) with a route to the lab, plus a landing language toggle (lang-toggle.tsx). Merged as 644a6d5 (PR #13).",
+          "Una sección bilingüe de Thermal Lab en la portada (src/components/landing/thermal-section.tsx) con una ruta al laboratorio, además de un selector de idioma en la portada (lang-toggle.tsx). Fusionado como 644a6d5 (PR #13).",
+        ),
+        commits: ["644a6d5"],
+      },
+      {
+        id: "thermal-showcase-changelog-entry",
+        category: "added",
+        title: copy("Public changelog and /changelog page", "Registro de cambios público y página /changelog"),
+        detail: copy(
+          "CHANGELOG.md, src/data/changelog.ts, the /changelog page (src/app/changelog/), and a sitemap entry document the P0 and P1 milestones. Merged as 644a6d5 (PR #13).",
+          "CHANGELOG.md, src/data/changelog.ts, la página /changelog (src/app/changelog/) y una entrada en el sitemap documentan los hitos P0 y P1. Fusionado como 644a6d5 (PR #13).",
+        ),
+        commits: ["644a6d5"],
+      },
+      {
+        id: "thermal-showcase-ci-verified",
+        category: "verified",
+        title: copy("CI and browser coverage", "CI y cobertura de navegador"),
+        detail: copy(
+          "CI generates the Prisma client before typecheck (.github/workflows/ci.yml), and browser coverage lives in e2e/landing-changelog.spec.ts. Merged as 644a6d5 (PR #13).",
+          "La CI genera el cliente Prisma antes del typecheck (.github/workflows/ci.yml), y la cobertura de navegador vive en e2e/landing-changelog.spec.ts. Fusionado como 644a6d5 (PR #13).",
+        ),
+        commits: ["644a6d5"],
       },
     ],
   },
