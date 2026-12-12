@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { simulate, validate, type Circuit } from "./circuit.ts";
 import { balancedGates, gatesFor, unbalancedGates, type GateName } from "./gates.ts";
 import {
+  SystemSwitchBlockedError,
+  canRetargetCircuit,
   canonicalCircuit,
   deserializeCircuit,
   isPersistableName,
@@ -30,6 +32,24 @@ function halfAdder(system: System, a: Trit, b: Trit): Circuit {
       { from: "B", to: "C", port: 1 },
       { from: "S", to: "outS", port: 0 },
       { from: "C", to: "outC", port: 0 },
+    ],
+    inputs: { A: a, B: b },
+    system,
+  };
+}
+
+function compareCircuit(system: System, a: Trit, b: Trit): Circuit {
+  return {
+    nodes: [
+      { id: "A", kind: "input", label: "A" },
+      { id: "B", kind: "input", label: "B" },
+      { id: "cmp", kind: "gate", gate: "COMPARE" },
+      { id: "out", kind: "output", label: "cmp" },
+    ],
+    edges: [
+      { from: "A", to: "cmp", port: 0 },
+      { from: "B", to: "cmp", port: 1 },
+      { from: "cmp", to: "out", port: 0 },
     ],
     inputs: { A: a, B: b },
     system,
@@ -223,6 +243,59 @@ describe("system retarget", () => {
     expect(simulate(moved).values.out).toBe(shiftTrit(simulate(circuit).values.out, "unbalanced"));
     expect(retargetCircuit(moved, "balanced").inputs.A).toBe(-1);
     expect(retargetCircuit(circuit, "balanced")).toBe(circuit);
+  });
+
+  it("retargets a COMPARE circuit cleanly and keeps its output in-domain", () => {
+    const circuit = compareCircuit("balanced", 1, -1);
+    expect(canRetargetCircuit(circuit, "unbalanced")).toBe(true);
+
+    const moved = retargetCircuit(circuit, "unbalanced");
+    expect(moved.system).toBe("unbalanced");
+    expect(moved.inputs).toEqual({ A: 2, B: 0 });
+
+    const values = simulate(moved).values;
+    expect(tritValues("unbalanced")).toContain(values.cmp);
+    expect(values.cmp).toBe(shiftTrit(simulate(circuit).values.cmp, "unbalanced"));
+    expect(values.out).toBe(values.cmp);
+  });
+
+  it("blocks retargeting SUM/CARRY with a typed error", () => {
+    const circuit = halfAdder("balanced", 1, 1);
+    expect(canRetargetCircuit(circuit, "unbalanced")).toBe(false);
+    expect(canRetargetCircuit(circuit, "balanced")).toBe(true);
+    expect(retargetCircuit(circuit, "balanced")).toBe(circuit);
+
+    try {
+      retargetCircuit(circuit, "unbalanced");
+      expect.unreachable("SUM/CARRY retarget should throw");
+    } catch (err) {
+      expect(err).toBeInstanceOf(SystemSwitchBlockedError);
+      if (!(err instanceof SystemSwitchBlockedError)) throw err;
+      expect(err.circuitSystem).toBe("balanced");
+      expect(err.targetSystem).toBe("unbalanced");
+      expect(err.name).toBe("SystemSwitchBlockedError");
+      expect(err.message).toMatch(/SUM\/CARRY/);
+    }
+  });
+
+  it("blocks a CARRY-only circuit even without SUM", () => {
+    const carryOnly: Circuit = {
+      system: "unbalanced",
+      nodes: [
+        { id: "A", kind: "input" },
+        { id: "B", kind: "input" },
+        { id: "C", kind: "gate", gate: "CARRY" },
+        { id: "out", kind: "output" },
+      ],
+      edges: [
+        { from: "A", to: "C", port: 0 },
+        { from: "B", to: "C", port: 1 },
+        { from: "C", to: "out", port: 0 },
+      ],
+      inputs: { A: 2, B: 2 },
+    };
+    expect(canRetargetCircuit(carryOnly, "balanced")).toBe(false);
+    expect(() => retargetCircuit(carryOnly, "balanced")).toThrow(SystemSwitchBlockedError);
   });
 });
 

@@ -10,7 +10,14 @@
 // a cycle) are NOT schema errors. `validate` reports those. Schema errors are
 // values that are not a circuit at all.
 
-import { MAX_CIRCUIT_EDGES, MAX_CIRCUIT_NODES, type Circuit, type CircuitNode, type Edge } from "./circuit";
+import {
+  MAX_CIRCUIT_EDGES,
+  MAX_CIRCUIT_NODES,
+  hasSystemSwitchSensitiveGates,
+  type Circuit,
+  type CircuitNode,
+  type Edge,
+} from "./circuit";
 import { isGateName } from "./gates";
 import {
   isBalancedTrit,
@@ -112,11 +119,42 @@ export function shiftTrit(trit: Trit, to: System): Trit {
   throw new Error(`cannot retarget trit ${trit} into ${to}`);
 }
 
+/** Thrown when a system switch would silently change the meaning of a circuit. */
+export class SystemSwitchBlockedError extends Error {
+  readonly circuitSystem: System;
+  readonly targetSystem: System;
+
+  constructor(circuitSystem: System, targetSystem: System) {
+    super(
+      `cannot switch a circuit containing SUM/CARRY from ${circuitSystem} to ${targetSystem}: gate meaning depends on the number system`,
+    );
+    this.name = "SystemSwitchBlockedError";
+    this.circuitSystem = circuitSystem;
+    this.targetSystem = targetSystem;
+  }
+}
+
+/**
+ * Non-throwing guard for callers (notably the editor's render path) that need
+ * to know whether retargeting is safe before attempting it. Returns false for
+ * an unknown target or source system, and for SUM/CARRY circuits that would
+ * change systems. A circuit already in the target system is always retargetable.
+ */
+export function canRetargetCircuit(c: Circuit, system: System): boolean {
+  if (!isSystem(system)) return false;
+  if (c.system === system) return true;
+  if (!isSystem(c.system)) return false;
+  return !hasSystemSwitchSensitiveGates(c);
+}
+
 /** Same circuit in `system`, with every input trit conjugated. Identical system returns the same object. */
 export function retargetCircuit(c: Circuit, system: System): Circuit {
   if (!isSystem(system)) throw new Error(`unknown ternary system: ${String(system)}`);
   if (c.system === system) return c;
   if (!isSystem(c.system)) throw new Error(`unknown ternary system: ${String(c.system)}`);
+  if (hasSystemSwitchSensitiveGates(c)) {
+    throw new SystemSwitchBlockedError(c.system, system);
+  }
   const inputs: Record<string, Trit> = {};
   for (const node of c.nodes) {
     if (node.kind !== "input") continue;
