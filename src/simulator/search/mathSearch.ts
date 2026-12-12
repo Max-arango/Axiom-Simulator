@@ -8,7 +8,7 @@
 // trivially extended when a new domain ships. Search is case-insensitive
 // substring-of-word matching against the curated keyword lists.
 
-export type SearchTargetKind = "workspace" | "doc" | "capability" | "example";
+export type SearchTargetKind = "workspace" | "doc" | "capability" | "example" | "lab";
 
 export interface SearchEntry {
   id: string;              // stable identifier for the target
@@ -17,6 +17,8 @@ export interface SearchEntry {
   keywords: string[];      // terms this entry should match
   /** Where to navigate: workspace name, doc section id, capability name, or example id. */
   route: string;
+  /** Absolute route for a public lab that lives outside /simulator (e.g. /ternary). */
+  href?: string;
 }
 
 export const SEARCH_INDEX: SearchEntry[] = [
@@ -34,6 +36,9 @@ export const SEARCH_INDEX: SearchEntry[] = [
   { id: "ws-life", kind: "workspace", title: "Game of Life", keywords: ["game of life", "conway", "cellular automaton", "automata", "glider", "blinker", "oscillator", "spaceship", "pattern", "emergence", "life"], route: "life" },
   { id: "ws-docs", kind: "workspace", title: "Docs", keywords: ["documentation", "reference", "manual", "bilingual"], route: "docs" },
   { id: "ws-thermal", kind: "workspace", title: "Thermal Lab", keywords: ["thermal", "heat equation", "temperature", "gradient", "probe", "diffusivity"], route: "thermal" },
+
+  // ── Public labs outside /simulator ──────────────────────────────────────────
+  { id: "lab-ternary", kind: "lab", title: "Ternary Lab", keywords: ["ternary", "trit", "tryte", "ternario", "ternary logic", "balanced ternary", "balanced", "circuit"], route: "/ternary", href: "/ternary" },
 
   // ── Documentation sections (ids match content.ts) ───────────────────────────
   { id: "doc-linear", kind: "doc", title: "Linear Algebra", keywords: ["matrix", "vector", "eigenvalue", "eigenvector", "svd", "decomposition", "lu", "qr", "cholesky", "least squares", "determinant", "nullspace", "rank", "basis"], route: "linear-algebra" },
@@ -84,7 +89,7 @@ export function searchMath(query: string): SearchEntry[] {
 /** Every entry matching the query, grouped by kind (stable for rendering). */
 export function searchGrouped(query: string): Record<SearchTargetKind, SearchEntry[]> {
   const hits = searchMath(query);
-  const out: Record<SearchTargetKind, SearchEntry[]> = { workspace: [], doc: [], capability: [], example: [] };
+  const out: Record<SearchTargetKind, SearchEntry[]> = { workspace: [], doc: [], capability: [], example: [], lab: [] };
   for (const e of hits) out[e.kind].push(e);
   return out;
 }
