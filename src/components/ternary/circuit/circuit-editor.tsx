@@ -5,6 +5,7 @@ import {
   GATE_ARITY,
   MAX_CIRCUIT_EDGES,
   MAX_CIRCUIT_NODES,
+  canRetargetCircuit,
   deserializeCircuit,
   isPersistableName,
   nextNodeSerial,
@@ -38,6 +39,8 @@ import { TritCell } from "../trit-cell";
 const GATE_NAMES = Object.keys(GATE_ARITY) as GateName[];
 const NONE = "__none__"; // Radix Select can't hold value="" — sentinel to clear a wire.
 const STORE_PREFIX = "axiom.circuit."; // localStorage key namespace for saved circuits.
+const SYSTEM_SWITCH_NOTICE =
+  "This circuit uses SUM/CARRY, whose meaning depends on the number system; switching between balanced and unbalanced is blocked.";
 const EMPTY_SAVED: string[] = [];
 const savedListeners = new Set<() => void>();
 let savedCache: { key: string; names: string[] } | null = null;
@@ -86,9 +89,9 @@ function nodeName(n: CircuitNode): string {
   return n.label || n.id;
 }
 
-/** COMPARE emits a balanced trit regardless of system; everything else follows system. */
-function outSystemFor(n: CircuitNode, system: System): System {
-  return n.kind === "gate" && n.gate === "COMPARE" ? "balanced" : system;
+/** Every node's output, COMPARE included, follows the circuit's active system. */
+function outSystemFor(system: System): System {
+  return system;
 }
 
 /** Topological depth per node (inputs = 0). Memoized DFS with a visiting guard
@@ -145,15 +148,22 @@ type StepState = {
   index: number;
 };
 
-export function CircuitEditor({ system }: { system: System }) {
-  const [circuit, setCircuit] = useState<Circuit>(() => halfAdderSeed(system));
+export function CircuitEditor({
+  system,
+  initialCircuit,
+}: {
+  system: System;
+  initialCircuit?: Circuit;
+}) {
+  const seed = initialCircuit ?? halfAdderSeed(system);
+  const [circuit, setCircuit] = useState<Circuit>(() => seed);
   // Next auto id counter — deterministic (no Math.random). Seed used n1..n6.
-  const [nextId, setNextId] = useState(() => nextNodeSerial(halfAdderSeed(system).nodes));
+  const [nextId, setNextId] = useState(() => nextNodeSerial(seed.nodes));
   const [gateToAdd, setGateToAdd] = useState<GateName>("AND");
   // Seed shows correct values on first paint; edits/Reset clear back to null.
   const [values, setValues] = useState<Record<string, Trit> | null>(() => {
     try {
-      return simulate(halfAdderSeed(system)).values;
+      return simulate(seed).values;
     } catch {
       return null;
     }
@@ -162,8 +172,8 @@ export function CircuitEditor({ system }: { system: System }) {
   const [highlight, setHighlight] = useState<string | null>(null);
   // Which system the current run was computed in. A lab-level system change
   // conjugates the circuit below; stale trit values must not be shown against
-  // the new alphabet.
-  const [computedFor, setComputedFor] = useState<System>(system);
+  // the new alphabet. A circuit that cannot be retargeted keeps its own system.
+  const [computedFor, setComputedFor] = useState<System>(seed.system);
   // Save/Load: versioned localStorage document. DB persistence stays out of this editor.
   const [saveName, setSaveName] = useState("my-circuit");
   const saved = useSyncExternalStore(subscribeSaved, readSavedNames, () => EMPTY_SAVED);
@@ -172,8 +182,12 @@ export function CircuitEditor({ system }: { system: System }) {
 
   // The lab toggle is the alphabet the user is looking at. Stored circuits keep
   // the system they were built in until an edit or a load writes the conjugate.
-  const aligned = circuit.system === system ? circuit : retargetCircuit(circuit, system);
-  const live = computedFor === system;
+  // SUM/CARRY cannot be retargeted: such a circuit stays in its own system and
+  // the blocked notice below explains why the toggle did not take effect.
+  const canAlign = canRetargetCircuit(circuit, system);
+  const aligned = canAlign ? retargetCircuit(circuit, system) : circuit;
+  const systemSwitchBlocked = !canAlign;
+  const live = computedFor === aligned.system;
   const shownValues = live ? values : null;
   const shownStep = live ? step : null;
   const shownHighlight = live ? highlight : null;
@@ -189,7 +203,7 @@ export function CircuitEditor({ system }: { system: System }) {
   };
   // Any structural edit invalidates prior sim output.
   const edit = (fn: (c: Circuit) => Circuit) => {
-    setCircuit((c) => fn(c.system === system ? c : retargetCircuit(c, system)));
+    setCircuit((c) => fn(canRetargetCircuit(c, system) ? retargetCircuit(c, system) : c));
     clearRun();
   };
 
@@ -244,7 +258,7 @@ export function CircuitEditor({ system }: { system: System }) {
   function run() {
     try {
       setValues(simulate(aligned).values);
-      setComputedFor(system);
+      setComputedFor(aligned.system);
       setStep(null);
       setHighlight(null);
     } catch {
@@ -259,13 +273,13 @@ export function CircuitEditor({ system }: { system: System }) {
         const { order, frames } = simulateSteps(aligned);
         if (!frames.length) return;
         setStep({ order, frames, index: 0 });
-        setComputedFor(system);
+        setComputedFor(aligned.system);
         setValues(frames[0]);
         setHighlight(order[0]);
       } else {
         const index = Math.min(current.index + 1, current.frames.length - 1);
         setStep({ ...current, index });
-        setComputedFor(system);
+        setComputedFor(aligned.system);
         setValues(current.frames[index]);
         setHighlight(current.order[index]);
       }
@@ -299,8 +313,12 @@ export function CircuitEditor({ system }: { system: System }) {
       setPersistError(parsed.errors.join("; "));
       return;
     }
+    if (!canRetargetCircuit(parsed.circuit, system)) {
+      setPersistError(SYSTEM_SWITCH_NOTICE);
+      return;
+    }
     try {
-      const next = parsed.circuit.system === system ? parsed.circuit : retargetCircuit(parsed.circuit, system);
+      const next = retargetCircuit(parsed.circuit, system);
       setCircuit(next);
       setNextId(nextNodeSerial(next.nodes));
       setPersistError(null);
@@ -330,6 +348,16 @@ export function CircuitEditor({ system }: { system: System }) {
         depth; connect each gate/output port to a source, then Run or Step.
         Seeded with a half-adder (A + B → SUM, CARRY).
       </p>
+
+      {/* Blocked system switch: keep the circuit in its own alphabet, never throw. */}
+      {systemSwitchBlocked && (
+        <p
+          role="status"
+          className="rounded-md border border-destructive/30 p-3 text-sm text-destructive"
+        >
+          {SYSTEM_SWITCH_NOTICE} It stays in the {circuit.system} system.
+        </p>
+      )}
 
       {/* Add nodes */}
       <div className="flex flex-wrap items-center gap-2">
@@ -448,7 +476,7 @@ export function CircuitEditor({ system }: { system: System }) {
                         </span>
                       </span>
                       {val !== undefined ? (
-                        <TritCell value={val} system={outSystemFor(n, system)} />
+                        <TritCell value={val} system={outSystemFor(aligned.system)} />
                       ) : null}
                     </CardTitle>
                   </CardHeader>
@@ -470,13 +498,13 @@ export function CircuitEditor({ system }: { system: System }) {
                             x && setInputValue(n.id, Number(x) as Trit)
                           }
                         >
-                          {tritValues(system).map((t) => (
+                          {tritValues(aligned.system).map((t) => (
                             <ToggleGroupItem
                               key={t}
                               value={String(t)}
                               className="px-2 font-mono"
                             >
-                              {system === "balanced" && t === 1 ? "+1" : t}
+                              {aligned.system === "balanced" && t === 1 ? "+1" : t}
                             </ToggleGroupItem>
                           ))}
                         </ToggleGroup>

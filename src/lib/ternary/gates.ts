@@ -4,9 +4,11 @@
 //   balanced   -1 = false, 0 = unknown, +1 = true
 //   unbalanced  0 = false, 1 = unknown,  2 = true
 // The two systems are conjugate under the value-preserving shift u = b + 1
-// (unbalanced digit = balanced digit + 1); every unbalanced gate below is the
-// balanced gate carried across that shift, so both reduce to ordinary boolean
-// logic on their two-valued subset ({-1,+1} resp. {0,2}).
+// (unbalanced digit = balanced digit + 1); the logic gates (NOT/AND/OR/NAND/
+// NOR/XOR/XNOR) reduce to ordinary boolean logic on their two-valued subset
+// ({-1,+1} resp. {0,2}). COMPARE expresses the same ordering in each system's
+// own alphabet, and SUM/CARRY are the half-adder pair of their own alphabet,
+// so those three are not obtained by conjugating the balanced table.
 //
 // AND = MIN and OR = MAX are the standard many-valued conjunction/disjunction.
 // NOT is the standard involutive complement (-x resp. 2-x). SUM/CARRY are the
@@ -56,7 +58,8 @@ export const GATE_DOC: Record<GateName, string> = {
   MAX: "max(a,b)",
   SUM: "half-adder sum digit: (a+b) reduced into the system, no carry",
   CARRY: "half-adder carry: -1/0/+1 (balanced), 0/1 (unbalanced)",
-  COMPARE: "sign(a-b) ∈ {-1,0,+1} — ordering result (always a balanced trit)",
+  COMPARE:
+    "ordering result in the circuit's own domain: sign(a-b) ∈ {-1,0,+1} (balanced) or {0,1,2} = A<B, A=B, A>B (unbalanced)",
 };
 
 // --- balanced gates (digits -1/0/+1) ---
@@ -80,7 +83,11 @@ const bCARRY = (a: Trit, b: Trit): Trit => {
   const s = a + b;
   return (s > 1 ? 1 : s < -1 ? -1 : 0) as Trit;
 };
-const COMPARE = (a: Trit, b: Trit): Trit => Math.sign(a - b) as Trit;
+// Ordering is system-independent in meaning but must be expressed in the
+// system's own alphabet. Balanced keeps sign(a-b) ∈ {-1,0,+1}; unbalanced
+// shifts it by +1 so A<B → 0, A=B → 1, A>B → 2 (never a balanced -1).
+const bCOMPARE = (a: Trit, b: Trit): Trit => Math.sign(a - b) as Trit;
+const uCOMPARE = (a: Trit, b: Trit): Trit => (Math.sign(a - b) + 1) as Trit;
 
 export const balancedGates: Record<GateName, (a: Trit, b: Trit) => Trit> = {
   NOT: (a) => bNOT(a),
@@ -94,7 +101,7 @@ export const balancedGates: Record<GateName, (a: Trit, b: Trit) => Trit> = {
   MAX: bMAX,
   SUM: bSUM,
   CARRY: bCARRY,
-  COMPARE,
+  COMPARE: bCOMPARE,
 };
 
 // --- unbalanced gates (digits 0/1/2) = balanced gates conjugated by u=b+1 ---
@@ -120,7 +127,7 @@ export const unbalancedGates: Record<GateName, (a: Trit, b: Trit) => Trit> = {
   MAX: uMAX,
   SUM: uSUM,
   CARRY: uCARRY,
-  COMPARE, // ordering is system-independent; returns a balanced trit
+  COMPARE: uCOMPARE,
 };
 
 /** True when `name` is one of the gates this engine can evaluate. */

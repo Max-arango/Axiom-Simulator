@@ -6,8 +6,34 @@
 // reachable via renderToString, so we exercise the engine directly instead.
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
-import { simulate, validate } from "@/lib/ternary";
+import { simulate, validate, type Circuit, type System, type Trit } from "@/lib/ternary";
 import { CircuitEditor, halfAdderSeed } from "./circuit-editor";
+
+function compareCircuit(system: System, a: Trit, b: Trit): Circuit {
+  return {
+    system,
+    nodes: [
+      { id: "A", kind: "input", label: "A" },
+      { id: "B", kind: "input", label: "B" },
+      { id: "cmp", kind: "gate", gate: "COMPARE" },
+      { id: "out", kind: "output", label: "cmp" },
+    ],
+    edges: [
+      { from: "A", to: "cmp", port: 0 },
+      { from: "B", to: "cmp", port: 1 },
+      { from: "cmp", to: "out", port: 0 },
+    ],
+    inputs: { A: a, B: b },
+  };
+}
+
+/** Rendered TritCell labels (the only spans carrying `tabular-nums`). */
+function tritCellLabels(html: string): string[] {
+  return Array.from(
+    html.matchAll(/inline-flex[^"]*tabular-nums[^"]*"[^>]*>([^<]+)</g),
+    (match) => match[1],
+  );
+}
 
 describe("Circuit editor renders and integrates the engine", () => {
   it("renders the seeded half-adder editor without throwing", () => {
@@ -41,5 +67,31 @@ describe("Circuit editor renders and integrates the engine", () => {
 
   it("seed is also structurally valid under the unbalanced system", () => {
     expect(validate(halfAdderSeed("unbalanced")).ok).toBe(true);
+  });
+
+  it("renders a COMPARE output in the active unbalanced system", () => {
+    // A=B → unbalanced COMPARE = 1. A balanced renderer would show "+1".
+    const circuit = compareCircuit("unbalanced", 0, 0);
+    const { values } = simulate(circuit);
+    expect([0, 1, 2]).toContain(values.cmp);
+    expect(values.cmp).toBe(1);
+
+    const html = renderToString(
+      <CircuitEditor system="unbalanced" initialCircuit={circuit} />,
+    );
+    const labels = tritCellLabels(html);
+    expect(labels).toContain("1");
+    expect(labels).not.toContain("+1");
+    for (const label of labels) expect(["0", "1", "2"]).toContain(label);
+  });
+
+  it("keeps a SUM/CARRY circuit in its system and shows a notice instead of crashing", () => {
+    const html = renderToString(
+      <CircuitEditor system="unbalanced" initialCircuit={halfAdderSeed("balanced")} />,
+    );
+    expect(html).toContain("SUM");
+    expect(html).toContain("CARRY");
+    expect(html).toContain("switching between balanced and unbalanced is blocked");
+    expect(html).toContain("It stays in the");
   });
 });
