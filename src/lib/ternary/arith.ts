@@ -60,8 +60,13 @@ export const add = (a: TritVector, b: TritVector): TritVector =>
   addTrace(a, b).result;
 
 /** Balanced negation: flip the sign of every digit. Exact and carry-free.
+ *  Validates the input, so a non-balanced vector (e.g. a 2) fails loudly
+ *  instead of producing digits outside both alphabets.
  *  `0 - x` (not `-x`) keeps zero as +0 so vectors stay equality-comparable. */
-export const neg = (t: TritVector): TritVector => t.map((x) => (0 - x) as Trit);
+export const neg = (t: TritVector): TritVector => {
+  assertSystem(t, "balanced");
+  return t.map((x) => (0 - x) as Trit);
+};
 
 export const sub = (a: TritVector, b: TritVector): TritVector => add(a, neg(b));
 

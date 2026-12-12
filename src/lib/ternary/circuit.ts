@@ -4,10 +4,19 @@
 //
 // COMBINATIONAL ONLY (MVP): no feedback loops. A cycle is a validation error.
 //
-// A gate's output value is always a plain Trit; COMPARE in particular returns a
-// balanced trit ({-1,0,+1}) regardless of the circuit's system — values are
-// trits and the UI decides how to render them. We only use c.system to pick
-// which gate table (balanced vs unbalanced) applies, via gatesFor().
+// DOMAIN CLOSURE: every node output is a trit of the circuit's own system
+// ({-1,0,1} for balanced, {0,1,2} for unbalanced). Gates are called from the
+// matching table via gatesFor(c.system), and each computed value is checked
+// against the active alphabet before it can propagate downstream — a gate that
+// ever leaked a foreign digit (historically COMPARE in unbalanced mode) would
+// fail loudly here instead of poisoning downstream gates.
+//
+// SUM/CARRY are the half-adder pair of the *active* alphabet and are NOT
+// invariant under the u = b + 1 conjugation that maps balanced logic onto
+// unbalanced logic. Re-expressing a circuit that contains them by shifting its
+// inputs alone (see persist.retargetCircuit) changes its numeric meaning, so a
+// system switch must rebuild or reject such circuits; see
+// hasSystemSwitchSensitiveGates() below.
 
 import { GateName, GATE_ARITY, gatesFor, isGateName } from "./gates";
 import { System, Trit, isBalancedTrit, isSystem, isUnbalancedTrit } from "./trit";
@@ -51,6 +60,24 @@ function arityOf(node: CircuitNode): number {
 
 function isLegalInputTrit(trit: number, system: System): boolean {
   return system === "balanced" ? isBalancedTrit(trit) : isUnbalancedTrit(trit);
+}
+
+/** Gates whose meaning is not preserved by the balanced↔unbalanced conjugation
+ *  u = b + 1. SUM/CARRY are half-adder digits of their own alphabet, so moving
+ *  such a circuit to the other system requires rebuilding it (or refusing the
+ *  switch), not merely shifting its input constants. */
+export const SYSTEM_SWITCH_SENSITIVE_GATES: readonly GateName[] = ["SUM", "CARRY"];
+
+/** True when `c` contains a gate whose semantics do not commute with a system
+ *  retarget; callers switching systems can use this to reject/rebuild instead
+ *  of silently producing a different circuit. */
+export function hasSystemSwitchSensitiveGates(c: Circuit): boolean {
+  return c.nodes.some(
+    (n) =>
+      n.kind === "gate" &&
+      n.gate !== undefined &&
+      SYSTEM_SWITCH_SENSITIVE_GATES.includes(n.gate),
+  );
 }
 
 function isInputRecord(value: unknown): value is Record<string, unknown> {
@@ -206,12 +233,23 @@ function valueOf(
   ins: Trit[], // upstream values in port order
   gates: Record<GateName, (a: Trit, b: Trit) => Trit>,
   inputs: Record<string, Trit>,
+  system: System,
 ): Trit {
-  if (node.kind === "input") return inputs[node.id] ?? 0;
-  if (node.kind === "output") return ins[0];
-  const fn = gates[node.gate!];
-  // Unary gates are called (a, 0), matching gates.ts's own convention.
-  return GATE_ARITY[node.gate!] === 1 ? fn(ins[0], 0) : fn(ins[0], ins[1]);
+  let out: Trit;
+  if (node.kind === "input") out = inputs[node.id] ?? 0;
+  else if (node.kind === "output") out = ins[0];
+  else {
+    const fn = gates[node.gate!];
+    // Unary gates are called (a, 0), matching gates.ts's own convention.
+    out = GATE_ARITY[node.gate!] === 1 ? fn(ins[0], 0) : fn(ins[0], ins[1]);
+  }
+  // Keep zero canonical (+0) and enforce the active alphabet at the boundary.
+  if (out === 0) return 0;
+  if (!isLegalInputTrit(out, system))
+    throw new Error(
+      `node "${node.id}" produced ${out}, outside the ${system} trit domain`,
+    );
+  return out;
 }
 
 /** One evaluation pass. `record` collects a cumulative snapshot after each
@@ -226,7 +264,7 @@ function run(
   const frames: Record<string, Trit>[] = [];
   for (const id of order) {
     const ins = (inEdges.get(id) ?? []).map((e) => values[e.from]);
-    values[id] = valueOf(nodeMap.get(id)!, ins, gates, c.inputs);
+    values[id] = valueOf(nodeMap.get(id)!, ins, gates, c.inputs, c.system);
     if (record) frames.push({ ...values });
   }
   return { values, order, frames };

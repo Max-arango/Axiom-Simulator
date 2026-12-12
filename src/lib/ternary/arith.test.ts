@@ -98,4 +98,10 @@ describe("edge cases", () => {
   it("add rejects non-balanced input (a 2 digit)", () => {
     expect(() => add([2 as never], [1])).toThrow();
   });
+
+  it("neg validates its input instead of emitting foreign digits", () => {
+    expect(() => neg([2 as never])).toThrow(/invalid balanced trit/);
+    expect(() => neg([0, -2 as never])).toThrow(/invalid balanced trit/);
+    expect(neg([1, -1, 0])).toEqual([-1, 1, 0]);
+  });
 });
