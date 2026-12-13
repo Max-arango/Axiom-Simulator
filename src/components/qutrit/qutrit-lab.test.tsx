@@ -16,10 +16,14 @@ import {
   clearGates,
   emptyQutritState,
   loadPreset,
+  moveStep,
+  insertStep,
+  setInitialState,
   runQutritState,
   sampleSnapshot,
   snapshotAt,
 } from "./qutrit-model";
+import { parseCircuitDocument, serializeCircuit } from "@/lib/qutrit";
 
 function finalSnapshot(presetId: string) {
   const state = loadPreset(presetId);
@@ -83,6 +87,54 @@ describe("Qutrit lab circuit model", () => {
     expect(runQutritState(state).snapshots).toHaveLength(1);
   });
 
+  it("moves and inserts steps", () => {
+    let state = emptyQutritState(1);
+    state = addSingleGate(state, "X3", 0, 0);
+    state = addSingleGate(state, "Z3", 0, 0);
+    expect(state.steps[0].gate).toBe("X3");
+    
+    state = moveStep(state, 0, "down");
+    expect(state.steps[0].gate).toBe("Z3");
+    expect(state.steps[1].gate).toBe("X3");
+
+    state = insertStep(state, 0, { kind: "single", gate: "H3", target: 0 });
+    expect(state.steps).toHaveLength(3);
+    expect(state.steps[0].gate).toBe("H3");
+  });
+
+  it("changes initial state", () => {
+    let state = emptyQutritState(1);
+    state = setInitialState(state, 2);
+    expect(state.initial).toBe(2);
+    const result = runQutritState(state);
+    expect(result.snapshots[0].probabilities[2]).toBeCloseTo(1, 10);
+  });
+
+  it("serializes and parses circuit documents", () => {
+    const state = loadPreset("equal-superposition");
+    const doc = {
+      schemaVersion: 1 as const,
+      name: "Test",
+      initial: state.initial,
+      steps: [...state.steps],
+    };
+    const json = serializeCircuit(doc);
+    const res = parseCircuitDocument(json);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.document.initial).toBe(0);
+      expect(res.document.steps).toHaveLength(1);
+    }
+  });
+
+  it("returns error on invalid circuit document JSON", () => {
+    const res = parseCircuitDocument("{ invalid json }");
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error).toBeDefined();
+    }
+  });
+
   it("samples seeded shots deterministically", () => {
     const { snapshot } = finalSnapshot("equal-superposition");
     const first = sampleSnapshot(snapshot, 1024, 42);
@@ -107,6 +159,17 @@ describe("Qutrit lab render", () => {
     expect(html).toContain("Statevector");
     expect(html).toContain("Density Matrix");
     expect(html).toContain("Gell-Mann");
+  });
+
+  it("renders persistence and measurement controls", () => {
+    const html = renderToString(<QutritLab />);
+    expect(html).toContain('data-testid="qutrit-save"');
+    expect(html).toContain('data-testid="qutrit-export"');
+    expect(html).toContain('data-testid="qutrit-import-trigger"');
+    expect(html).toContain('data-testid="qutrit-measure-action"');
+    expect(html).toContain('data-testid="qutrit-initial-0"');
+    expect(html).toContain('data-testid="qutrit-initial-1"');
+    expect(html).toContain('data-testid="qutrit-initial-2"');
   });
 
   it("renders eight Gell-Mann components and the pure-state norm", () => {

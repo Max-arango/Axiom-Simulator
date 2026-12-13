@@ -1,7 +1,16 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { QUTRIT_PRESETS, type SingleGateName, type TwoQutritGateName } from "@/lib/qutrit";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  QUTRIT_PRESETS,
+  type SingleGateName,
+  type TwoQutritGateName,
+  type QutritGateStep,
+  parseCircuitDocument,
+  serializeCircuit,
+  type QutritCircuitDocument,
+  type QutritCircuitSnapshot,
+} from "@/lib/qutrit";
 import { QutritMetricsBar } from "./metrics-bar";
 import { QutritCircuitBuilder } from "./circuit-builder";
 import { StatevectorPanel } from "./statevector-panel";
@@ -16,10 +25,20 @@ import {
   loadPreset,
   removeGate,
   runQutritState,
+  setInitialState,
+  moveStep,
+  insertStep,
+  toQutritCircuit,
   type QutritLabState,
   type QutritMode,
 } from "./qutrit-model";
 import { useQutritShortcuts, type QutritTab } from "./use-qutrit-shortcuts";
+
+const TABS: readonly { id: QutritTab; label: string }[] = [
+  { id: "statevector", label: "Statevector" },
+  { id: "density", label: "Density Matrix" },
+  { id: "gellmann", label: "Gell-Mann" },
+];
 
 const PRESET_LABELS: Record<string, string> = {
   "equal-superposition": "Equal 3-Level Superposition H₃|0⟩",
@@ -28,16 +47,58 @@ const PRESET_LABELS: Record<string, string> = {
   "weyl-heisenberg": "Weyl-Heisenberg Shift-Clock Commutation",
 };
 
-const TABS: readonly { id: QutritTab; label: string }[] = [
-  { id: "statevector", label: "Statevector" },
-  { id: "density", label: "Density Matrix" },
-  { id: "gellmann", label: "Gell-Mann" },
-];
+const STORAGE_PREFIX = "axiom.qutrit.";
+
+const SAVED_EVENT = "axiom-qutrit-saved-change";
+const EMPTY_SAVED: readonly string[] = [];
+let savedCache: { raw: string; names: readonly string[] } = { raw: "", names: EMPTY_SAVED };
+
+function readSavedNames(): readonly string[] {
+  let raw = "";
+  try {
+    raw = Object.keys(window.localStorage)
+      .filter((k) => k.startsWith(STORAGE_PREFIX))
+      .map((k) => k.slice(STORAGE_PREFIX.length))
+      .sort()
+      .join("\n");
+  } catch {
+    raw = "";
+  }
+  if (raw !== savedCache.raw) {
+    savedCache = { raw, names: raw === "" ? EMPTY_SAVED : raw.split("\n") };
+  }
+  return savedCache.names;
+}
+
+function subscribeSaved(callback: () => void): () => void {
+  window.addEventListener("storage", callback);
+  window.addEventListener(SAVED_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(SAVED_EVENT, callback);
+  };
+}
+
+function notifySavedChanged(): void {
+  window.dispatchEvent(new Event(SAVED_EVENT));
+}
+
+function serverSavedNames(): readonly string[] {
+  return EMPTY_SAVED;
+}
 
 export function QutritLab() {
   const [state, setState] = useState<QutritLabState>(EMPTY_QUTRIT_STATE);
   const [tab, setTab] = useState<QutritTab>("statevector");
   const [activeStep, setActiveStep] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const savedNames = useSyncExternalStore(subscribeSaved, readSavedNames, serverSavedNames);
+  const [collapsed, setCollapsed] = useState<{
+    snapshot: QutritCircuitSnapshot;
+    outcome: number;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
 
   const result = useMemo(() => runQutritState(state), [state]);
   const maxStep = result.snapshots.length - 1;
@@ -47,6 +108,7 @@ export function QutritLab() {
   const reset = useCallback(() => {
     setState((current) => clearGates(current));
     setActiveStep(null);
+    setError(null);
   }, []);
 
   useQutritShortcuts({ onSelectTab: setTab, onReset: reset });
@@ -54,11 +116,13 @@ export function QutritLab() {
   const changeMode = (mode: QutritMode) => {
     setState(emptyQutritState(mode));
     setActiveStep(null);
+    setError(null);
   };
 
   const choosePreset = (id: string) => {
     setState(loadPreset(id));
     setActiveStep(null);
+    setError(null);
   };
 
   const addSingle = (gate: SingleGateName, target: 0 | 1, angle: number) => {
@@ -76,6 +140,101 @@ export function QutritLab() {
     setActiveStep(null);
   };
 
+  const handleMoveStep = (index: number, direction: "up" | "down") => {
+    setState((current) => moveStep(current, index, direction));
+  };
+
+  const handleInsertStep = (index: number, step: QutritGateStep) => {
+    setState((current) => insertStep(current, index, step));
+  };
+
+  const handleInitialChange = (initial: 0 | 1 | 2) => {
+    setState((current) => setInitialState(current, initial));
+  };
+
+  const buildDocument = (name: string): QutritCircuitDocument => ({
+    schemaVersion: 1,
+    name,
+    initial: state.initial,
+    mode: state.mode,
+    steps: [...state.steps],
+  });
+
+  const applyDocument = (doc: QutritCircuitDocument) => {
+    const inferredTwo = doc.steps.some((step) => step.kind === "two" || step.target === 1);
+    setState({
+      mode: doc.mode ?? (inferredTwo ? 2 : 1),
+      initial: doc.initial,
+      steps: [...doc.steps],
+    });
+    setActiveStep(null);
+    setCollapsed(null);
+    setError(null);
+  };
+
+  const saveToStorage = () => {
+    const name = window.prompt("Save as:", "My Circuit")?.trim();
+    if (!name) return;
+    try {
+      window.localStorage.setItem(STORAGE_PREFIX + name, serializeCircuit(buildDocument(name)));
+      notifySavedChanged();
+      setError(null);
+    } catch {
+      setError("Local storage is unavailable; the circuit was not saved.");
+    }
+  };
+
+  const loadFromStorage = (name: string) => {
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem(STORAGE_PREFIX + name);
+    } catch {
+      raw = null;
+    }
+    if (raw === null) return;
+    const res = parseCircuitDocument(raw);
+    if (res.ok) applyDocument(res.document);
+    else setError(res.error);
+  };
+
+  const deleteFromStorage = (name: string) => {
+    try {
+      window.localStorage.removeItem(STORAGE_PREFIX + name);
+      notifySavedChanged();
+    } catch {
+      setError("Local storage is unavailable.");
+    }
+  };
+
+  const exportJSON = () => {
+    const blob = new Blob([serializeCircuit(buildDocument("Qutrit Circuit"))], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "qutrit-circuit.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const text = event.target?.result;
+      if (typeof text !== "string") {
+        setError("Could not read the selected file as text.");
+        return;
+      }
+      const res = parseCircuitDocument(text);
+      if (res.ok) applyDocument(res.document);
+      else setError(res.error);
+    };
+    reader.onerror = () => setError("Could not read the selected file.");
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
   const runSelectedTab = () => {
     switch (tab) {
       case "density":
@@ -83,7 +242,15 @@ export function QutritLab() {
       case "gellmann":
         return <GellMannPanel mode={state.mode} snapshot={snapshot} />;
       default:
-        return <StatevectorPanel mode={state.mode} snapshot={snapshot} />;
+        return (
+          <StatevectorPanel
+            mode={state.mode}
+            snapshot={snapshot}
+            collapsedOutcome={collapsed?.snapshot === snapshot ? collapsed.outcome : null}
+            onMeasured={(outcome) => setCollapsed({ snapshot, outcome })}
+            onResetMeasurement={() => setCollapsed(null)}
+          />
+        );
     }
   };
 
@@ -114,6 +281,41 @@ export function QutritLab() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div className="flex gap-1 mr-2">
+              <button
+                type="button"
+                data-testid="qutrit-save"
+                onClick={saveToStorage}
+                className="focusable rounded border border-line bg-void-soft/70 px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                data-testid="qutrit-export"
+                onClick={exportJSON}
+                className="focusable rounded border border-line bg-void-soft/70 px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+              >
+                Export
+              </button>
+              <button
+                type="button"
+                data-testid="qutrit-import-trigger"
+                onClick={() => fileInputRef.current?.click()}
+                className="focusable rounded border border-line bg-void-soft/70 px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+              >
+                Import
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json"
+                onChange={importJSON}
+                data-testid="qutrit-import-input"
+                aria-label="Import circuit JSON"
+                className="hidden"
+              />
+            </div>
             <div
               role="group"
               aria-label="Qutrit count"
@@ -153,19 +355,57 @@ export function QutritLab() {
       </header>
 
       <div className="border-b border-line bg-void-soft/25 px-4 py-2.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mono-label mr-1 text-[10px] text-graphite/70">Presets</span>
-          {QUTRIT_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              data-testid={`qutrit-preset-${preset.id}`}
-              onClick={() => choosePreset(preset.id)}
-              className="focusable rounded border border-line bg-void-soft/50 px-2 py-1 text-left font-mono text-[10px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
+        <div className="flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mono-label mr-1 text-[10px] text-graphite/70">Presets</span>
+            {QUTRIT_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                data-testid={`qutrit-preset-${preset.id}`}
+                onClick={() => choosePreset(preset.id)}
+                className="focusable rounded border border-line bg-void-soft/50 px-2 py-1 text-left font-mono text-[10px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
+              >
+                {PRESET_LABELS[preset.id] ?? preset.name}
+              </button>
+            ))}
+          </div>
+
+          {savedNames.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mono-label mr-1 text-[10px] text-graphite/70">Saved</span>
+              {savedNames.map((name) => (
+                <div key={name} className="flex items-center overflow-hidden rounded border border-line bg-void-soft/50">
+                  <button
+                    type="button"
+                    data-testid={`qutrit-load-${name}`}
+                    onClick={() => loadFromStorage(name)}
+                    className="focusable px-2 py-1 text-left font-mono text-[10px] text-graphite transition hover:text-vermilion-200"
+                  >
+                    {name}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`qutrit-delete-${name}`}
+                    aria-label={`Delete ${name}`}
+                    onClick={() => deleteFromStorage(name)}
+                    className="focusable border-l border-line px-1.5 py-1 font-mono text-[10px] text-graphite hover:text-vermilion-400"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {error && (
+            <div
+              data-testid="qutrit-error"
+              className="rounded border border-vermilion-500/30 bg-vermilion-500/10 px-3 py-1.5 font-mono text-[10px] text-vermilion-300"
             >
-              {PRESET_LABELS[preset.id] ?? preset.name}
-            </button>
-          ))}
+              Error: {error}
+            </div>
+          )}
         </div>
       </div>
 
@@ -227,12 +467,16 @@ export function QutritLab() {
 
         <QutritCircuitBuilder
           mode={state.mode}
+          initial={state.initial}
           steps={state.steps}
           stepIndex={stepIndex}
           maxStep={maxStep}
           onStepChange={setActiveStep}
+          onInitialChange={handleInitialChange}
           onAddSingle={addSingle}
           onAddTwo={addTwo}
+          onMoveStep={handleMoveStep}
+          onInsertStep={handleInsertStep}
           onRemove={remove}
           onClear={reset}
         />
