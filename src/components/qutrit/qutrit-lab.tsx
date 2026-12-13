@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   QUTRIT_PRESETS,
   type SingleGateName,
@@ -9,6 +9,7 @@ import {
   parseCircuitDocument,
   serializeCircuit,
   type QutritCircuitDocument,
+  type QutritCircuitSnapshot,
 } from "@/lib/qutrit";
 import { QutritMetricsBar } from "./metrics-bar";
 import { QutritCircuitBuilder } from "./circuit-builder";
@@ -48,44 +49,56 @@ const PRESET_LABELS: Record<string, string> = {
 
 const STORAGE_PREFIX = "axiom.qutrit.";
 
-const storageAvailable = (() => {
+const SAVED_EVENT = "axiom-qutrit-saved-change";
+const EMPTY_SAVED: readonly string[] = [];
+let savedCache: { raw: string; names: readonly string[] } = { raw: "", names: EMPTY_SAVED };
+
+function readSavedNames(): readonly string[] {
+  let raw = "";
   try {
-    localStorage.setItem("test", "test");
-    localStorage.removeItem("test");
-    return true;
+    raw = Object.keys(window.localStorage)
+      .filter((k) => k.startsWith(STORAGE_PREFIX))
+      .map((k) => k.slice(STORAGE_PREFIX.length))
+      .sort()
+      .join("\n");
   } catch {
-    return false;
+    raw = "";
   }
-})();
+  if (raw !== savedCache.raw) {
+    savedCache = { raw, names: raw === "" ? EMPTY_SAVED : raw.split("\n") };
+  }
+  return savedCache.names;
+}
+
+function subscribeSaved(callback: () => void): () => void {
+  window.addEventListener("storage", callback);
+  window.addEventListener(SAVED_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(SAVED_EVENT, callback);
+  };
+}
+
+function notifySavedChanged(): void {
+  window.dispatchEvent(new Event(SAVED_EVENT));
+}
+
+function serverSavedNames(): readonly string[] {
+  return EMPTY_SAVED;
+}
 
 export function QutritLab() {
   const [state, setState] = useState<QutritLabState>(EMPTY_QUTRIT_STATE);
   const [tab, setTab] = useState<QutritTab>("statevector");
   const [activeStep, setActiveStep] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [savedNames, setSavedNames] = useState<string[]>(() => {
-    if (!storageAvailable) return [];
-    try {
-      return Object.keys(localStorage)
-        .filter((k) => k.startsWith(STORAGE_PREFIX))
-        .map((k) => k.replace(STORAGE_PREFIX, ""));
-    } catch {
-      return [];
-    }
-  });
+  const savedNames = useSyncExternalStore(subscribeSaved, readSavedNames, serverSavedNames);
+  const [collapsed, setCollapsed] = useState<{
+    snapshot: QutritCircuitSnapshot;
+    outcome: number;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const refreshSaved = useCallback(() => {
-    if (!storageAvailable) return;
-    try {
-      const names = Object.keys(localStorage)
-        .filter((k) => k.startsWith(STORAGE_PREFIX))
-        .map((k) => k.replace(STORAGE_PREFIX, ""));
-      setSavedNames(names);
-    } catch {
-      // ignore
-    }
-  }, []);
 
   const result = useMemo(() => runQutritState(state), [state]);
   const maxStep = result.snapshots.length - 1;
@@ -139,51 +152,62 @@ export function QutritLab() {
     setState((current) => setInitialState(current, initial));
   };
 
-  const saveToStorage = () => {
-    if (!storageAvailable) return;
-    const name = prompt("Save as:", "My Circuit");
-    if (!name) return;
-    const doc: QutritCircuitDocument = {
-      schemaVersion: 1,
-      name,
-      initial: state.initial,
-      steps: [...state.steps],
-      createdAt: new Date().toISOString(),
-    };
-    localStorage.setItem(STORAGE_PREFIX + name, serializeCircuit(doc));
-    refreshSaved();
+  const buildDocument = (name: string): QutritCircuitDocument => ({
+    schemaVersion: 1,
+    name,
+    initial: state.initial,
+    mode: state.mode,
+    steps: [...state.steps],
+  });
+
+  const applyDocument = (doc: QutritCircuitDocument) => {
+    const inferredTwo = doc.steps.some((step) => step.kind === "two" || step.target === 1);
+    setState({
+      mode: doc.mode ?? (inferredTwo ? 2 : 1),
+      initial: doc.initial,
+      steps: [...doc.steps],
+    });
+    setActiveStep(null);
+    setCollapsed(null);
+    setError(null);
   };
 
-  const loadFromStorage = (name: string) => {
-    const raw = localStorage.getItem(STORAGE_PREFIX + name);
-    if (!raw) return;
-    const res = parseCircuitDocument(raw);
-    if (res.ok) {
-      setState({
-        mode: (res.document.steps.some(s => s.kind === 'two' || (s.kind === 'single' && s.target === 1))) ? 2 : 1,
-        initial: res.document.initial,
-        steps: [...res.document.steps],
-      });
+  const saveToStorage = () => {
+    const name = window.prompt("Save as:", "My Circuit")?.trim();
+    if (!name) return;
+    try {
+      window.localStorage.setItem(STORAGE_PREFIX + name, serializeCircuit(buildDocument(name)));
+      notifySavedChanged();
       setError(null);
-    } else {
-      setError(res.error);
+    } catch {
+      setError("Local storage is unavailable; the circuit was not saved.");
     }
   };
 
+  const loadFromStorage = (name: string) => {
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem(STORAGE_PREFIX + name);
+    } catch {
+      raw = null;
+    }
+    if (raw === null) return;
+    const res = parseCircuitDocument(raw);
+    if (res.ok) applyDocument(res.document);
+    else setError(res.error);
+  };
+
   const deleteFromStorage = (name: string) => {
-    localStorage.removeItem(STORAGE_PREFIX + name);
-    refreshSaved();
+    try {
+      window.localStorage.removeItem(STORAGE_PREFIX + name);
+      notifySavedChanged();
+    } catch {
+      setError("Local storage is unavailable.");
+    }
   };
 
   const exportJSON = () => {
-    const doc: QutritCircuitDocument = {
-      schemaVersion: 1,
-      name: "Qutrit Circuit",
-      initial: state.initial,
-      steps: [...state.steps],
-      createdAt: new Date().toISOString(),
-    };
-    const blob = new Blob([serializeCircuit(doc)], { type: "application/json" });
+    const blob = new Blob([serializeCircuit(buildDocument("Qutrit Circuit"))], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -197,20 +221,18 @@ export function QutritLab() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (event) => {
-      const text = event.target?.result as string;
-      const res = parseCircuitDocument(text);
-      if (res.ok) {
-        setState({
-          mode: (res.document.steps.some(s => s.kind === 'two' || (s.kind === 'single' && s.target === 1))) ? 2 : 1,
-          initial: res.document.initial,
-          steps: [...res.document.steps],
-        });
-        setError(null);
-      } else {
-        setError(res.error);
+      const text = event.target?.result;
+      if (typeof text !== "string") {
+        setError("Could not read the selected file as text.");
+        return;
       }
+      const res = parseCircuitDocument(text);
+      if (res.ok) applyDocument(res.document);
+      else setError(res.error);
     };
+    reader.onerror = () => setError("Could not read the selected file.");
     reader.readAsText(file);
+    e.target.value = "";
   };
 
   const runSelectedTab = () => {
@@ -220,7 +242,15 @@ export function QutritLab() {
       case "gellmann":
         return <GellMannPanel mode={state.mode} snapshot={snapshot} />;
       default:
-        return <StatevectorPanel mode={state.mode} snapshot={snapshot} />;
+        return (
+          <StatevectorPanel
+            mode={state.mode}
+            snapshot={snapshot}
+            collapsedOutcome={collapsed?.snapshot === snapshot ? collapsed.outcome : null}
+            onMeasured={(outcome) => setCollapsed({ snapshot, outcome })}
+            onResetMeasurement={() => setCollapsed(null)}
+          />
+        );
     }
   };
 
@@ -281,6 +311,8 @@ export function QutritLab() {
                 type="file"
                 accept=".json"
                 onChange={importJSON}
+                data-testid="qutrit-import-input"
+                aria-label="Import circuit JSON"
                 className="hidden"
               />
             </div>

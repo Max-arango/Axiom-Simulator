@@ -30,6 +30,8 @@ export const QutritCircuitDocumentSchema = z.object({
   schemaVersion: z.literal(1),
   name: z.string(),
   initial: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  /** Optional qutrit count; older documents without it are inferred from their steps. */
+  mode: z.union([z.literal(1), z.literal(2)]).optional(),
   steps: z.array(QutritStepSchema),
   createdAt: z.string().datetime().optional(),
 });

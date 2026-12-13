@@ -70,7 +70,7 @@ export function loadPreset(id: string): QutritLabState {
   if (!preset) throw new Error(`loadPreset: unknown preset "${id}"`);
   return {
     mode: preset.circuit.numQutrits,
-    initial: (preset.circuit.initial ?? 0) as 0 | 1 | 2,
+    initial: toInitialBasis(preset.circuit.initial ?? 0),
     steps: [...preset.circuit.steps],
   };
 }
@@ -95,6 +95,10 @@ export function snapshotAt(
 ): QutritCircuitSnapshot {
   const clamped = Math.max(0, Math.min(index, result.snapshots.length - 1));
   return result.snapshots[clamped];
+}
+
+function toInitialBasis(value: number): 0 | 1 | 2 {
+  return value === 1 || value === 2 ? value : 0;
 }
 
 export function setInitialState(state: QutritLabState, initial: 0 | 1 | 2): QutritLabState {

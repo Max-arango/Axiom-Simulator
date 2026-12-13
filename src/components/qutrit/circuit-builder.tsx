@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { QutritGateStep, SingleGateName, TwoQutritGateName } from "@/lib/qutrit";
-import { formatAngle, gateStepLabel } from "./format";
+import { basisLabel, formatAngle, gateStepLabel } from "./format";
 import {
   SINGLE_GATES,
   TWO_QUTRIT_GATES,
@@ -99,7 +99,7 @@ export function QutritCircuitBuilder({
                   : "border-line bg-void text-graphite hover:text-ink"
               }`}
             >
-              |{val}⟩
+              {basisLabel(val, mode)}
             </button>
           ))}
         </div>

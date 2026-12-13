@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { cAbs, type QutritCircuitSnapshot, measure, mulberry32 } from "@/lib/qutrit";
+import { cAbs, type QutritCircuitSnapshot, measureWithSeed } from "@/lib/qutrit";
 import {
   basisLabel,
   formatComplex,
@@ -14,25 +14,28 @@ import { sampleSnapshot, type QutritMode } from "./qutrit-model";
 export function StatevectorPanel({
   mode,
   snapshot,
+  collapsedOutcome,
+  onMeasured,
+  onResetMeasurement,
 }: {
   mode: QutritMode;
   snapshot: QutritCircuitSnapshot;
+  collapsedOutcome: number | null;
+  onMeasured: (outcome: number) => void;
+  onResetMeasurement: () => void;
 }) {
   const [shots, setShots] = useState(1024);
   const [seed, setSeed] = useState(42);
   const [applied, setApplied] = useState<{ shots: number; seed: number } | null>(null);
-  const [measurement, setMeasurement] = useState<{
-    outcome: 0 | 1 | 2;
-    seed: number;
-  } | null>(null);
-
   const sample = applied ? sampleSnapshot(snapshot, applied.shots, applied.seed) : null;
 
   const handleMeasure = () => {
-    const rng = mulberry32(seed);
-    const result = measure(snapshot.state, rng);
-    setMeasurement({ outcome: result.outcome, seed });
+    const safeSeed = Number.isFinite(seed) ? Math.floor(seed) : 0;
+    onMeasured(measureWithSeed(snapshot.state, safeSeed).outcome);
   };
+
+  const measurement = collapsedOutcome;
+  const collapsedState = measurement !== null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -51,8 +54,8 @@ export function StatevectorPanel({
             {snapshot.state.map((amplitude, index) => {
               const probability = snapshot.probabilities[index] ?? 0;
               const magnitude = cAbs(amplitude);
-              const isCollapsed = measurement !== null && index === measurement.outcome;
-              const isZeroed = measurement !== null && index !== measurement.outcome;
+              const isCollapsed = collapsedState && index === measurement;
+              const isZeroed = collapsedState && index !== measurement;
 
               return (
                 <tr key={index} className={`align-middle ${isZeroed ? "opacity-30" : ""}`}>
@@ -106,10 +109,10 @@ export function StatevectorPanel({
             <h3 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-graphite">
               Projective Measurement
             </h3>
-            {measurement && (
+            {collapsedState && (
               <button
                 type="button"
-                onClick={() => setMeasurement(null)}
+                onClick={onResetMeasurement}
                 className="text-[10px] text-vermilion-300 hover:underline"
               >
                 Reset
@@ -125,9 +128,9 @@ export function StatevectorPanel({
             >
               Measure
             </button>
-            {measurement && (
+            {collapsedState && (
               <span className="font-mono text-[11px] text-ink">
-                Outcome: <span className="text-vermilion-300">|{measurement.outcome}⟩</span>
+                Outcome: <span className="text-vermilion-300">{basisLabel(measurement, mode)}</span>
               </span>
             )}
           </div>

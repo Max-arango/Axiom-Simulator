@@ -1,71 +1,75 @@
 import { basisState, probabilities } from "./state.ts";
-import type { Vector } from "./complex.ts";
+import { C_ZERO, type Vector } from "./complex.ts";
 import { mulberry32 } from "./circuit.ts";
 
 export interface MeasurementResult {
-  readonly outcome: 0 | 1 | 2;
+  /** Index of the collapsed computational basis state (0..2 for one qutrit, 0..8 for two). */
+  readonly outcome: number;
+  /** Normalised probabilities of every basis state. */
   readonly probabilities: readonly number[];
+  /** Collapsed, normalised basis state (zero vector if the input had zero norm). */
   readonly collapsed: Vector;
 }
 
-/**
- * Single-qutrit projective measurement in the computational basis {|0>,|1>,|2>}.
- */
-export function measure(state: Vector, rng: () => number): MeasurementResult {
-  const probs = probabilities(state);
-  const draw = rng();
+function numQutritsOf(state: Vector): 1 | 2 {
+  if (state.length === 3) return 1;
+  if (state.length === 9) return 2;
+  throw new Error(`measure: state length must be 3 or 9, got ${state.length}`);
+}
 
+/** Probabilities normalised to sum 1; all zeros when the state has zero norm. */
+function normalisedProbabilities(state: Vector): number[] {
+  const raw = probabilities(state);
+  const total = raw.reduce((sum, p) => sum + p, 0);
+  if (!(total > 0) || !Number.isFinite(total)) return raw.map(() => 0);
+  return raw.map((p) => p / total);
+}
+
+function pickOutcome(probs: readonly number[], draw: number): number {
   let cumulative = 0;
-  let outcome: 0 | 1 | 2 = 2;
-
-  for (let i = 0; i < 3; i++) {
+  let lastPositive = -1;
+  for (let i = 0; i < probs.length; i++) {
     cumulative += probs[i];
-    if (draw < cumulative) {
-      outcome = i as 0 | 1 | 2;
-      break;
-    }
+    if (probs[i] > 0) lastPositive = i;
+    if (probs[i] > 0 && draw < cumulative) return i;
   }
-
-  return {
-    outcome,
-    probabilities: probs,
-    collapsed: basisState(outcome, 1),
-  };
+  return lastPositive >= 0 ? lastPositive : 0;
 }
 
 /**
- * deterministic per seed.
- * shots: positive integer up to 100000.
+ * Projective measurement in the computational basis of the whole register
+ * (1 or 2 qutrits). Deterministic for a given rng stream.
  */
-export function sampleShots(
-  state: Vector,
-  shots: number,
-  seed: number,
-): number[] {
-  if (shots <= 0) return [0, 0, 0];
+export function measure(state: Vector, rng: () => number): MeasurementResult {
+  const numQutrits = numQutritsOf(state);
+  const probs = normalisedProbabilities(state);
+  const outcome = pickOutcome(probs, rng());
+  const hasNorm = probs.some((p) => p > 0);
+  const collapsed = hasNorm
+    ? basisState(outcome, numQutrits)
+    : state.map(() => C_ZERO);
+  return { outcome, probabilities: probs, collapsed };
+}
+
+/** Seeded measurement using the engine's mulberry32 PRNG. */
+export function measureWithSeed(state: Vector, seed: number): MeasurementResult {
+  return measure(state, mulberry32(seed));
+}
+
+/**
+ * Repeated seeded measurements. Returns counts per basis state
+ * (length 3 or 9). Deterministic per seed. shots is clamped to [0, 100000].
+ */
+export function sampleShots(state: Vector, shots: number, seed: number): number[] {
+  numQutritsOf(state);
+  const probs = normalisedProbabilities(state);
+  const counts = probs.map(() => 0);
+  if (!Number.isFinite(shots) || shots <= 0) return counts;
   const safeShots = Math.min(Math.floor(shots), 100000);
-
-  const probs = probabilities(state);
-  const totalProb = probs.reduce((a, b) => a + b, 0);
-
-  if (totalProb <= 0) return [0, 0, 0];
-
+  if (!probs.some((p) => p > 0)) return counts;
   const rng = mulberry32(seed);
-  const counts = [0, 0, 0];
-
   for (let s = 0; s < safeShots; s++) {
-    const draw = rng();
-    let cumulative = 0;
-    let outcome = 2;
-    for (let i = 0; i < 3; i++) {
-      cumulative += probs[i] / totalProb;
-      if (draw < cumulative) {
-        outcome = i;
-        break;
-      }
-    }
-    counts[outcome]++;
+    counts[pickOutcome(probs, rng())]++;
   }
-
   return counts;
 }

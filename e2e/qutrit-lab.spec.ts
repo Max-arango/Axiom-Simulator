@@ -91,7 +91,7 @@ test("qutrit lab measurement, persistence, initial state and editing features", 
 
   // Import invalid JSON shows error
   const buffer = Buffer.from("invalid json content");
-  await page.getByTestId("qutrit-import-trigger").setInputFiles({
+  await page.getByTestId("qutrit-import-input").setInputFiles({
     name: "bad.json",
     mimeType: "application/json",
     buffer,
