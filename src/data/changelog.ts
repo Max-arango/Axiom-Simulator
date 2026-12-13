@@ -66,6 +66,114 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "qutrit-lab-p4",
+    milestone: "Qutrit Lab Phase P4",
+    title: copy("Phase P4 — Independent Qutrit Lab engine, workbench UI, and /simulator index", "Fase P4 — Qutrit Lab independiente: motor, interfaz de banco de trabajo e índice en /simulator"),
+    summary: copy(
+      "Pull request #29 merged onto main as 81cdfa0 on 2026-12-12. It introduces Phase P4, an independent Qutrit Lab with a C^3/C^9 quantum simulation engine (ADR-008 isolated from ternary code), a rich workbench UI at /qutrit, lab indexer integration, and 30 engine tests. Package version 0.2.1.",
+      "El pull request #29 se fusionó en main como 81cdfa0 el 2026-12-12. Introduce la Fase P4, un Qutrit Lab independiente con motor de simulación cuántica C^3/C^9 (aislado del código ternario según ADR-008), una rica interfaz de banco de trabajo en /qutrit, integración en el indexador de laboratorios y 30 pruebas del motor. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-12",
+    committedAt: "2026-12-12T13:41:34.000Z",
+    commit: "81cdfa0",
+    commitFull: "81cdfa0063c25dc0a618a9041466947d1b0fc423",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "qutrit-engine-adr008",
+        category: "added",
+        title: copy("Independent qutrit simulation engine (ADR-008)", "Motor de simulación de qutrits independiente (ADR-008)"),
+        detail: copy(
+          "src/lib/qutrit/ provides complex arithmetic, C^3/C^9 statevectors, density matrices, purity, von Neumann entropy, 8D Gell-Mann Bloch vectors, exact unitary single/two-qutrit gates, mulberry32 seeded shot sampler, and 4 presets with zero imports from ternary code (ADR-008). Merged as 81cdfa0 (PR #29).",
+          "src/lib/qutrit/ proporciona aritmética compleja, vectores de estado C^3/C^9, matrices de densidad, pureza, entropía de von Neumann, vectores de Bloch Gell-Mann 8D, compuertas unitarias exactas de uno y dos qutrits, muestreador de disparos con semilla mulberry32 y 4 preajustes sin importaciones del código ternario (ADR-008). Fusionado como 81cdfa0 (PR #29).",
+        ),
+        commits: ["81cdfa0"],
+      },
+      {
+        id: "qutrit-workbench-ui",
+        category: "added",
+        title: copy("Qutrit Lab workbench UI and /simulator integration", "Interfaz de banco de trabajo de Qutrit Lab e integración en /simulator"),
+        detail: copy(
+          "src/app/qutrit/ and src/components/qutrit/ add the Qutrit Lab workbench (metrics bar, 1/2-qutrit mode, presets, circuit builder, statevector, density heatmaps, Gell-Mann panels, step scrubber, keyboard shortcuts), registered in /simulator, search, header, landing labs index and sitemap. Merged as 81cdfa0 (PR #29).",
+          "src/app/qutrit/ y src/components/qutrit/ añaden el banco de trabajo de Qutrit Lab (barra de métricas, modo 1/2-qutrit, preajustes, constructor de circuitos, vector de estado, mapas de calor de densidad, paneles Gell-Mann, depurador de pasos, atajos de teclado), registrado en /simulator, búsqueda, cabecera, índice de laboratorios de la landing y sitemap. Fusionado como 81cdfa0 (PR #29).",
+        ),
+        commits: ["81cdfa0"],
+      },
+      {
+        id: "qutrit-verified",
+        category: "verified",
+        title: copy("Qutrit engine tests and ADR-008 boundary verification", "Pruebas del motor de qutrits y verificación de frontera ADR-008"),
+        detail: copy(
+          "Verified with 30 qutrit engine unit tests (src/lib/qutrit/qutrit.test.ts), component tests, and ADR-008 boundary checks. Merged as 81cdfa0 (PR #29).",
+          "Verificado con 30 pruebas unitarias del motor de qutrits (src/lib/qutrit/qutrit.test.ts), pruebas de componentes y comprobaciones de frontera ADR-008. Fusionado como 81cdfa0 (PR #29).",
+        ),
+        commits: ["81cdfa0"],
+      },
+    ],
+  },
+  {
+    id: "ternary-shortcuts-e2e",
+    milestone: "Ternary Lab · keyboard shortcuts & E2E",
+    title: copy("Ternary Lab keyboard shortcuts and Playwright E2E suite", "Atajos de teclado de Ternary Lab y suite E2E de Playwright"),
+    summary: copy(
+      "Pull request #28 merged onto main as 1b6880b on 2026-12-12. It adds Quantum-Lab-style keyboard shortcuts, an accessible help panel, unit tests, and a 7-test deterministic Playwright suite for /ternary. Package version 0.2.1.",
+      "El pull request #28 se fusionó en main como 1b6880b el 2026-12-12. Añade atajos de teclado estilo Quantum Lab, un panel de ayuda accesible, pruebas unitarias y una suite determinista de Playwright de 7 pruebas para /ternary. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-12",
+    committedAt: "2026-12-12T13:41:19.000Z",
+    commit: "1b6880b",
+    commitFull: "1b6880b6e6a8c3733d0bf2f928e93dfd7025afce",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "ternary-shortcuts-ux",
+        category: "added",
+        title: copy("Quantum-Lab-style keyboard shortcuts and help panel", "Atajos de teclado estilo Quantum Lab y panel de ayuda"),
+        detail: copy(
+          "src/components/ternary/workbench/keyboard-shortcuts.tsx adds 1-9/0 module switching, b system toggle, ? help modal, and Esc dismissal with a typing guard and accessible help panel. Merged as 1b6880b (PR #28).",
+          "src/components/ternary/workbench/keyboard-shortcuts.tsx añade el cambio de módulos 1-9/0, conmutador de sistema b, modal de ayuda ? y cierre con Esc con protección de tecleo y panel de ayuda accesible. Fusionado como 1b6880b (PR #28).",
+        ),
+        commits: ["1b6880b"],
+      },
+      {
+        id: "ternary-playwright-e2e",
+        category: "verified",
+        title: copy("Deterministic Playwright E2E test suite", "Suite de pruebas E2E determinista de Playwright"),
+        detail: copy(
+          "e2e/ternary-lab.spec.ts adds a 7-test deterministic Playwright test suite covering navigation, conversion, arithmetic, simulation, and keyboard shortcuts. Merged as 1b6880b (PR #28).",
+          "e2e/ternary-lab.spec.ts añade una suite de pruebas E2E determinista de 7 pruebas que cubre navegación, conversión, aritmética, simulación y atajos de teclado. Fusionado como 1b6880b (PR #28).",
+        ),
+        commits: ["1b6880b"],
+      },
+    ],
+  },
+  {
+    id: "changelog-sync-p3-p4",
+    milestone: "Changelog sync — PRs #25–#26",
+    title: copy("Changelog sync for PRs #25–#26 and grokbot markdown formatting", "Sincronización del registro de cambios para PRs #25–#26 y formato markdown de grokbot"),
+    summary: copy(
+      "Pull request #27 merged onto main as 61e59d3 on 2026-12-12. It adds bilingual changelog entries for PRs #25 and #26, updates changelog tests to 15 releases, and adds inline backtick formatting to the five grokbot/ documentation files. Package version 0.2.1.",
+      "El pull request #27 se fusionó en main como 61e59d3 el 2026-12-12. Añade entradas bilingües de changelog para los PRs #25 y #26, actualiza las pruebas de changelog a 15 versiones y añade formato de comillas invertidas en línea a los cinco archivos de documentación de grokbot/. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-12",
+    committedAt: "2026-12-12T13:40:39.000Z",
+    commit: "61e59d3",
+    commitFull: "61e59d3d1abb5bba7165314527de2047946f14bd",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "changelog-sync-p3-p4-entry",
+        category: "added",
+        title: copy("Changelog entries and Grok Bot documentation formatting", "Entradas de changelog y formato de documentación de Grok Bot"),
+        detail: copy(
+          "src/data/changelog.ts and CHANGELOG.md add entries for PRs #25 and #26, src/simulator/changelog.test.ts updates expectations to 15 releases, and the 5 grokbot/ markdown files receive inline backtick formatting without content changes. Merged as 61e59d3 (PR #27).",
+          "src/data/changelog.ts y CHANGELOG.md añaden entradas para los PRs #25 y #26, src/simulator/changelog.test.ts actualiza las expectativas a 15 versiones y los 5 archivos markdown de grokbot/ reciben formato de comillas invertidas sin cambios de contenido. Fusionado como 61e59d3 (PR #27).",
+        ),
+        commits: ["61e59d3"],
+      },
+    ],
+  },
+  {
     id: "grokbot-docs",
     milestone: "grokbot/ documentation",
     title: copy("Grok Bot documentation folder", "Carpeta de documentación de Grok Bot"),

@@ -4,6 +4,39 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## Phase P4 — Independent Qutrit Lab engine, workbench UI, and /simulator index — 2026-12-12
+
+Anchor: [`81cdfa0`](https://github.com/Max-arango/Axiom-Simulator/commit/81cdfa0063c25dc0a618a9041466947d1b0fc423) (merge of pull request #29). It introduces Phase P4, an independent Qutrit Lab with a C^3/C^9 quantum simulation engine (ADR-008 isolated from ternary code), a rich workbench UI at `/qutrit`, lab indexer integration, and 30 engine tests.
+
+### Added
+
+- **Independent qutrit simulation engine (ADR-008)** (`81cdfa0`, pull request #29). `src/lib/qutrit/` provides complex arithmetic, C^3/C^9 statevectors, density matrices, purity, von Neumann entropy, 8D Gell-Mann Bloch vectors, exact unitary single/two-qutrit gates, mulberry32 seeded shot sampler, and 4 presets with zero imports from ternary code (ADR-008).
+- **Qutrit Lab workbench UI and /simulator integration** (`81cdfa0`, pull request #29). `src/app/qutrit/` and `src/components/qutrit/` add the Qutrit Lab workbench (metrics bar, 1/2-qutrit mode, presets, circuit builder, statevector, density heatmaps, Gell-Mann panels, step scrubber, keyboard shortcuts), registered in `/simulator`, search, header, landing labs index and sitemap.
+
+### Verified
+
+- **Qutrit engine tests and ADR-008 boundary verification** (`81cdfa0`, pull request #29). Verified with 30 qutrit engine unit tests (`src/lib/qutrit/qutrit.test.ts`), component tests, and ADR-008 boundary checks.
+
+## Ternary Lab keyboard shortcuts and Playwright E2E suite — 2026-12-12
+
+Anchor: [`1b6880b`](https://github.com/Max-arango/Axiom-Simulator/commit/1b6880b6e6a8c3733d0bf2f928e93dfd7025afce) (merge of pull request #28). It adds Quantum-Lab-style keyboard shortcuts, an accessible help panel, unit tests, and a 7-test deterministic Playwright suite for `/ternary`.
+
+### Added
+
+- **Quantum-Lab-style keyboard shortcuts and help panel** (`1b6880b`, pull request #28). `src/components/ternary/workbench/keyboard-shortcuts.tsx` adds 1-9/0 module switching, `b` system toggle, `?` help modal, and `Esc` dismissal with a typing guard and accessible help panel.
+
+### Verified
+
+- **Deterministic Playwright E2E test suite** (`1b6880b`, pull request #28). `e2e/ternary-lab.spec.ts` adds a 7-test deterministic Playwright test suite covering navigation, conversion, arithmetic, simulation, and keyboard shortcuts.
+
+## Changelog sync for PRs #25–#26 and grokbot markdown formatting — 2026-12-12
+
+Anchor: [`61e59d3`](https://github.com/Max-arango/Axiom-Simulator/commit/61e59d3d1abb5bba7165314527de2047946f14bd) (merge of pull request #27). It adds bilingual changelog entries for PRs #25 and #26, updates changelog tests to 15 releases, and adds inline backtick formatting to the five `grokbot/` documentation files.
+
+### Added
+
+- **Changelog entries and Grok Bot documentation formatting** (`61e59d3`, pull request #27). `src/data/changelog.ts` and `CHANGELOG.md` add entries for PRs #25 and #26, `src/simulator/changelog.test.ts` updates expectations to 15 releases, and the 5 `grokbot/` markdown files receive inline backtick formatting without content changes.
+
 ## grokbot/ documentation — 2026-12-11
 
 Anchor: [`8dd7ade`](https://github.com/Max-arango/Axiom-Simulator/commit/8dd7ade04a8142bfe908fe8121a124d85ed051bb) (merge of pull request #26). It adds the `grokbot/` documentation folder describing how Grok Bot operated, in five files and 385 insertions.
