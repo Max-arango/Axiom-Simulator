@@ -59,3 +59,42 @@ test("qutrit lab loads, presets, tabs, seeded shots and simulator index", async 
 
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+test("qutrit lab measurement, persistence, initial state and editing features", async ({ page }) => {
+  await page.goto("/qutrit");
+  await expect(page.getByTestId("qutrit-workbench")).toBeVisible();
+
+  // Initial state select
+  await page.getByTestId("qutrit-initial-2").click();
+  await expect(page.getByTestId("qutrit-initial-2")).toHaveClass(/border-vermilion/);
+
+  // Add steps and move
+  await page.getByTestId("qutrit-gate-X3").click();
+  await page.getByTestId("qutrit-gate-Z3").click();
+  await expect(page.getByTestId("qutrit-step")).toHaveCount(2);
+  await page.getByTestId("qutrit-move-down-0").click();
+
+  // Measure
+  await page.getByTestId("qutrit-measure-action").click();
+  await expect(page.getByText("Outcome:")).toBeVisible();
+
+  // Save to localStorage
+  page.on("dialog", (dialog) => dialog.accept("E2E Test Circuit"));
+  await page.getByTestId("qutrit-save").click();
+  await expect(page.getByTestId("qutrit-load-E2E Test Circuit")).toBeVisible();
+
+  // Export JSON
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByTestId("qutrit-export").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("qutrit-circuit.json");
+
+  // Import invalid JSON shows error
+  const buffer = Buffer.from("invalid json content");
+  await page.getByTestId("qutrit-import-trigger").setInputFiles({
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer,
+  });
+  await expect(page.getByTestId("qutrit-error")).toBeVisible();
+});

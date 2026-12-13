@@ -46,22 +46,30 @@ function QutritSelect({
 
 export function QutritCircuitBuilder({
   mode,
+  initial,
   steps,
   stepIndex,
   maxStep,
   onStepChange,
+  onInitialChange,
   onAddSingle,
   onAddTwo,
+  onMoveStep,
+  onInsertStep,
   onRemove,
   onClear,
 }: {
   mode: QutritMode;
+  initial: 0 | 1 | 2;
   steps: readonly QutritGateStep[];
   stepIndex: number;
   maxStep: number;
   onStepChange: (index: number) => void;
+  onInitialChange: (initial: 0 | 1 | 2) => void;
   onAddSingle: (gate: SingleGateName, target: 0 | 1, angle: number) => void;
   onAddTwo: (gate: TwoQutritGateName, control: 0 | 1, target: 0 | 1) => void;
+  onMoveStep: (index: number, direction: "up" | "down") => void;
+  onInsertStep: (index: number, step: QutritGateStep) => void;
   onRemove: (index: number) => void;
   onClear: () => void;
 }) {
@@ -76,6 +84,27 @@ export function QutritCircuitBuilder({
       aria-label="Qutrit circuit builder"
       className="overflow-hidden rounded-lg border border-line bg-void-soft/45"
     >
+      <section className="border-b border-line px-3 py-3">
+        <SectionTitle>Initial state</SectionTitle>
+        <div className="flex gap-1">
+          {([0, 1, 2] as const).map((val) => (
+            <button
+              key={val}
+              type="button"
+              data-testid={`qutrit-initial-${val}`}
+              onClick={() => onInitialChange(val)}
+              className={`focusable flex-1 rounded border px-2 py-1.5 font-mono text-[11px] transition ${
+                initial === val
+                  ? "border-vermilion-400/50 bg-vermilion-500/15 text-vermilion-100"
+                  : "border-line bg-void text-graphite hover:text-ink"
+              }`}
+            >
+              |{val}⟩
+            </button>
+          ))}
+        </div>
+      </section>
+
       <section className="border-b border-line px-3 py-3">
         <SectionTitle>Gate palette</SectionTitle>
 
@@ -188,27 +217,60 @@ export function QutritCircuitBuilder({
             <li
               key={`${index}-${gateStepLabel(step)}`}
               data-testid="qutrit-step"
-              className="flex items-center justify-between gap-2 rounded border border-line/70 bg-void/40 px-2 py-1"
+              className="flex flex-col gap-1 rounded border border-line/70 bg-void/40 p-2"
             >
-              <span className="min-w-0 truncate font-mono text-[11px] text-ink">
-                <span className="mr-1.5 text-graphite/60">{index + 1}</span>
-                {gateStepLabel(step)}
-                {step.kind === "single" && step.theta !== undefined ? (
-                  <span className="ml-1 text-graphite">({formatAngle(step.theta)})</span>
-                ) : null}
-                {step.kind === "single" && step.phi !== undefined ? (
-                  <span className="ml-1 text-graphite">({formatAngle(step.phi)})</span>
-                ) : null}
-              </span>
-              <button
-                type="button"
-                aria-label={`Remove step ${index + 1}`}
-                data-testid={`qutrit-remove-${index}`}
-                onClick={() => onRemove(index)}
-                className="focusable shrink-0 rounded border border-transparent px-1.5 py-0.5 font-mono text-[11px] text-graphite hover:border-vermilion-400/40 hover:text-vermilion-200"
-              >
-                ×
-              </button>
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate font-mono text-[11px] text-ink">
+                  <span className="mr-1.5 text-graphite/60">{index + 1}</span>
+                  {gateStepLabel(step)}
+                  {step.kind === "single" && step.theta !== undefined ? (
+                    <span className="ml-1 text-graphite">({formatAngle(step.theta)})</span>
+                  ) : null}
+                  {step.kind === "single" && step.phi !== undefined ? (
+                    <span className="ml-1 text-graphite">({formatAngle(step.phi)})</span>
+                  ) : null}
+                </span>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    aria-label="Move up"
+                    disabled={index === 0}
+                    data-testid={`qutrit-move-up-${index}`}
+                    onClick={() => onMoveStep(index, "up")}
+                    className="focusable rounded px-1 py-0.5 text-[10px] text-graphite hover:text-vermilion-200 disabled:opacity-30"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Move down"
+                    disabled={index === steps.length - 1}
+                    data-testid={`qutrit-move-down-${index}`}
+                    onClick={() => onMoveStep(index, "down")}
+                    className="focusable rounded px-1 py-0.5 text-[10px] text-graphite hover:text-vermilion-200 disabled:opacity-30"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Insert before"
+                    data-testid={`qutrit-insert-${index}`}
+                    onClick={() => onInsertStep(index, step)}
+                    className="focusable rounded px-1 py-0.5 text-[10px] text-graphite hover:text-vermilion-200"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove step ${index + 1}`}
+                    data-testid={`qutrit-remove-${index}`}
+                    onClick={() => onRemove(index)}
+                    className="focusable rounded px-1 py-0.5 text-[11px] text-graphite hover:text-vermilion-200"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
             </li>
           ))}
         </ol>

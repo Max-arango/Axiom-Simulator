@@ -16,6 +16,7 @@ export type QutritMode = 1 | 2;
 
 export interface QutritLabState {
   readonly mode: QutritMode;
+  readonly initial: 0 | 1 | 2;
   readonly steps: readonly QutritGateStep[];
 }
 
@@ -54,10 +55,10 @@ export const TWO_QUTRIT_GATES: readonly TwoQutritGateSpec[] = [
   { name: "SWAP3", label: "SWAP3" },
 ];
 
-export const EMPTY_QUTRIT_STATE: QutritLabState = { mode: 1, steps: [] };
+export const EMPTY_QUTRIT_STATE: QutritLabState = { mode: 1, initial: 0, steps: [] };
 
 export function emptyQutritState(mode: QutritMode): QutritLabState {
-  return { mode, steps: [] };
+  return { mode, initial: 0, steps: [] };
 }
 
 export function findPreset(id: string): QutritPreset | undefined {
@@ -67,7 +68,11 @@ export function findPreset(id: string): QutritPreset | undefined {
 export function loadPreset(id: string): QutritLabState {
   const preset = findPreset(id);
   if (!preset) throw new Error(`loadPreset: unknown preset "${id}"`);
-  return { mode: preset.circuit.numQutrits, steps: [...preset.circuit.steps] };
+  return {
+    mode: preset.circuit.numQutrits,
+    initial: (preset.circuit.initial ?? 0) as 0 | 1 | 2,
+    steps: [...preset.circuit.steps],
+  };
 }
 
 export function toQutritCircuit(state: QutritLabState): QutritCircuit {
@@ -75,7 +80,7 @@ export function toQutritCircuit(state: QutritLabState): QutritCircuit {
     id: "qutrit-lab",
     name: "Qutrit Lab circuit",
     numQutrits: state.mode,
-    initial: 0,
+    initial: state.initial,
     steps: state.steps,
   };
 }
@@ -90,6 +95,10 @@ export function snapshotAt(
 ): QutritCircuitSnapshot {
   const clamped = Math.max(0, Math.min(index, result.snapshots.length - 1));
   return result.snapshots[clamped];
+}
+
+export function setInitialState(state: QutritLabState, initial: 0 | 1 | 2): QutritLabState {
+  return { ...state, initial };
 }
 
 export function addSingleGate(
@@ -121,6 +130,28 @@ export function addTwoQutritGate(
 
 export function removeGate(state: QutritLabState, index: number): QutritLabState {
   return { ...state, steps: state.steps.filter((_, i) => i !== index) };
+}
+
+export function moveStep(
+  state: QutritLabState,
+  index: number,
+  direction: "up" | "down",
+): QutritLabState {
+  const steps = [...state.steps];
+  const targetIndex = direction === "up" ? index - 1 : index + 1;
+  if (targetIndex < 0 || targetIndex >= steps.length) return state;
+  [steps[index], steps[targetIndex]] = [steps[targetIndex], steps[index]];
+  return { ...state, steps };
+}
+
+export function insertStep(
+  state: QutritLabState,
+  index: number,
+  step: QutritGateStep,
+): QutritLabState {
+  const steps = [...state.steps];
+  steps.splice(index, 0, step);
+  return { ...state, steps };
 }
 
 export function clearGates(state: QutritLabState): QutritLabState {
