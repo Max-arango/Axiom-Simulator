@@ -16,6 +16,9 @@ Bitácora cronológica de lo planificado y entregado en `main` el 11 de diciembr
 | #23 | `e6d8a88` | 22:24 | Rediseño de `/ternary` al estilo workbench científico de Quantum Lab |
 | #24 | `8a3d02f` | 23:13 | Changelog: PRs #21, #22 y #23 |
 | #25 | `1656dbd` | 23:25 | Fase P3: Research Workbench |
+| #27 | `61e59d3` | 08:40 | Changelog sync PRs #25–#26 y formato markdown de grokbot |
+| #28 | `1b6880b` | 08:41 | Atajos de teclado en `/ternary` y suite E2E de Playwright (7 pruebas) |
+| #29 | `81cdfa0` | 08:41 | Fase P4 — Qutrit Lab independiente en `/qutrit` (motor C^3/C^9, workbench, ADR-008, sitemap e índice) |
 
 ## 2. Planificación previa
 
@@ -101,8 +104,10 @@ Con esto quedó **completo el roadmap P0 → P3**.
 
 En `main` @ `1656dbd`, `pnpm test` reporta **182 archivos de prueba y 2,355 tests en verde**; typecheck, lint y build también pasan. Cada fase agregó sus propios archivos de prueba (por ejemplo `exhaustive-p0.test.ts` en P0, `waveform.test.ts` en P1, `circuit-validator.test.ts` y `sequential.test.ts` en P2, `research-metrics.test.ts` y `experiments.test.ts` en P3).
 
-## 13. Estado actual y próximos pasos opcionales
+## 13. Estado actual y próximos pasos
 
-- `main` está en `1656dbd` (PR #25) y no había PRs abiertos pendientes al cerrar P3.
-- **Changelog:** agregar la entrada del PR #25 (Research Workbench) y, si se desea, la de esta documentación `grokbot/`.
-- **Posible Fase P4** (no iniciada): CPU ternaria (`VirtualCPU`), IA ternaria (`TernaryML`) y un Qutrit Lab independiente. El `ADR-008` clasifica `VirtualCPU` / `TernaryML` y los modelos de qutrits / cuánticos como **SEPARATE**, por lo que deberían avanzar como dominios propios sin contaminar la lógica ternaria clásica.
+- `main` ha avanzado hasta `81cdfa0` (PR #29). **Fase P4 completada y entregada** (PRs #27–#29): sincronización de changelog, atajos de teclado y suite E2E de Playwright para Ternary Lab (PR #28), y Qutrit Lab independiente en `/qutrit` con motor C^3/C^9, workbench, ADR-008, sitemap e índice (PR #29).
+- **Próximas etapas (Roadmap post-P4):**
+  - P4.1: Qutrit measurement + persistence (en curso).
+  - P4.2: Investigación de ruido y matriz de densidad (`noise/density research`).
+  - Futuro diferido según ADR-008: CPU ternaria (`VirtualCPU`), IA ternaria (`TernaryML`) y modelos físicos experimentales (`PhysicalModels`, bloqueados por mediciones físicas reales).
