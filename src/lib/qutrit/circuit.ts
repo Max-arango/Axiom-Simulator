@@ -106,7 +106,7 @@ export interface QutritCircuitResult {
   readonly finalProbabilities: readonly number[];
 }
 
-function singleGateMatrix(step: SingleQutritStep): Matrix {
+export function singleGateMatrix(step: SingleQutritStep): Matrix {
   switch (step.gate) {
     case "I3":
       return I3;
@@ -141,7 +141,7 @@ function singleGateMatrix(step: SingleQutritStep): Matrix {
   }
 }
 
-function twoQutritGateMatrix(gate: TwoQutritGateName): Matrix {
+export function twoQutritGateMatrix(gate: TwoQutritGateName): Matrix {
   switch (gate) {
     case "CSUM":
       return CSUM;

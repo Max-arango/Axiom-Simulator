@@ -2,12 +2,13 @@
 
 import { useEffect } from "react";
 
-export type QutritTab = "statevector" | "density" | "gellmann";
+export type QutritTab = "statevector" | "density" | "gellmann" | "research";
 
 const TAB_KEYS: Record<string, QutritTab> = {
   "1": "statevector",
   "2": "density",
   "3": "gellmann",
+  "4": "research",
 };
 
 function isTypingTarget(target: EventTarget | null): boolean {

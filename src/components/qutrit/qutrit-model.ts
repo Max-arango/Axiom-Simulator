@@ -10,6 +10,9 @@ import {
   type QutritPreset,
   type SingleGateName,
   type TwoQutritGateName,
+  simulateNoisyCircuit,
+  type NoiseChannel,
+  type NoisyCircuitResult,
 } from "@/lib/qutrit";
 
 export type QutritMode = 1 | 2;
@@ -18,6 +21,10 @@ export interface QutritLabState {
   readonly mode: QutritMode;
   readonly initial: 0 | 1 | 2;
   readonly steps: readonly QutritGateStep[];
+  readonly noise: {
+    readonly channel: NoiseChannel;
+    readonly p: number;
+  };
 }
 
 export interface SingleGateSpec {
@@ -55,10 +62,15 @@ export const TWO_QUTRIT_GATES: readonly TwoQutritGateSpec[] = [
   { name: "SWAP3", label: "SWAP3" },
 ];
 
-export const EMPTY_QUTRIT_STATE: QutritLabState = { mode: 1, initial: 0, steps: [] };
+export const EMPTY_QUTRIT_STATE: QutritLabState = {
+  mode: 1,
+  initial: 0,
+  steps: [],
+  noise: { channel: "none", p: 0 },
+};
 
 export function emptyQutritState(mode: QutritMode): QutritLabState {
-  return { mode, initial: 0, steps: [] };
+  return { mode, initial: 0, steps: [], noise: { channel: "none", p: 0 } };
 }
 
 export function findPreset(id: string): QutritPreset | undefined {
@@ -72,6 +84,7 @@ export function loadPreset(id: string): QutritLabState {
     mode: preset.circuit.numQutrits,
     initial: toInitialBasis(preset.circuit.initial ?? 0),
     steps: [...preset.circuit.steps],
+    noise: { channel: "none", p: 0 },
   };
 }
 
@@ -89,6 +102,10 @@ export function runQutritState(state: QutritLabState): QutritCircuitResult {
   return simulateQutritCircuit(toQutritCircuit(state));
 }
 
+export function runNoisyQutritState(state: QutritLabState): NoisyCircuitResult {
+  return simulateNoisyCircuit(toQutritCircuit(state), state.noise);
+}
+
 export function snapshotAt(
   result: QutritCircuitResult,
   index: number,
@@ -97,12 +114,22 @@ export function snapshotAt(
   return result.snapshots[clamped];
 }
 
-function toInitialBasis(value: number): 0 | 1 | 2 {
+export function toInitialBasis(value: number): 0 | 1 | 2 {
   return value === 1 || value === 2 ? value : 0;
 }
 
 export function setInitialState(state: QutritLabState, initial: 0 | 1 | 2): QutritLabState {
   return { ...state, initial };
+}
+
+export function setNoiseChannel(state: QutritLabState, channel: NoiseChannel): QutritLabState {
+  return { ...state, noise: { ...state.noise, channel } };
+}
+
+export function setNoiseP(state: QutritLabState, p: number): QutritLabState {
+  // Non-finite input (e.g. a partially typed "-") keeps the previous strength.
+  if (!Number.isFinite(p)) return state;
+  return { ...state, noise: { ...state.noise, p: Math.max(0, Math.min(1, p)) } };
 }
 
 export function addSingleGate(

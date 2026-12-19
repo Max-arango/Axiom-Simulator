@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { cAbs, type QutritCircuitSnapshot, measureWithSeed } from "@/lib/qutrit";
+import { cAbs, type QutritCircuitSnapshot, measureWithSeed, type NoiseChannel } from "@/lib/qutrit";
 import {
   basisLabel,
   formatComplex,
@@ -14,12 +14,14 @@ import { sampleSnapshot, type QutritMode } from "./qutrit-model";
 export function StatevectorPanel({
   mode,
   snapshot,
+  noise,
   collapsedOutcome,
   onMeasured,
   onResetMeasurement,
 }: {
   mode: QutritMode;
   snapshot: QutritCircuitSnapshot;
+  noise?: { readonly channel: NoiseChannel; readonly p: number };
   collapsedOutcome: number | null;
   onMeasured: (outcome: number) => void;
   onResetMeasurement: () => void;
@@ -36,9 +38,15 @@ export function StatevectorPanel({
 
   const measurement = collapsedOutcome;
   const collapsedState = measurement !== null;
+  const hasNoise = noise && noise.channel !== "none";
 
   return (
     <div className="flex flex-col gap-5">
+      {hasNoise && (
+        <div className="rounded border border-line bg-void/35 px-3 py-2 font-mono text-[10px] text-graphite">
+          Note: Statevector tab keeps ideal statevector (|ψ⟩); noise ({noise.channel}, p={noise.p}) is active and modeled via density operator ρ in the Density Matrix tab.
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full border-collapse font-mono text-[11px]">
           <thead>

@@ -4,8 +4,12 @@ import {
   hermitianEigenvalues,
   purity as matrixPurity,
   vonNeumannEntropy,
+  partialTraceDensityA,
+  partialTraceDensityB,
   type Matrix,
   type QutritCircuitSnapshot,
+  type NoisyCircuitSnapshot,
+  type NoiseChannel,
 } from "@/lib/qutrit";
 import {
   formatComplex,
@@ -94,26 +98,64 @@ function DensityMatrixCard({ label, rho }: { label: string; rho: Matrix }) {
 export function DensityPanel({
   mode,
   snapshot,
+  noisySnapshot,
+  noise,
 }: {
   mode: QutritMode;
   snapshot: QutritCircuitSnapshot;
+  noisySnapshot?: NoisyCircuitSnapshot;
+  noise?: { readonly channel: NoiseChannel; readonly p: number };
 }) {
+  const hasNoise = noise && noise.channel !== "none" && noisySnapshot;
   return (
     <div className="flex flex-col gap-3">
       <p className="font-mono text-[10px] text-graphite/80">
-        {mode === 1
+        {hasNoise
+          ? `Noisy density operator ρ (${noise.channel}, p = ${noise.p}) — heat by magnitude, hue by phase.`
+          : mode === 1
           ? "Density operator ρ = |ψ⟩⟨ψ| — heat by magnitude, hue by phase."
           : "Reduced density operators ρ_A = Tr_B ρ and ρ_B = Tr_A ρ — heat by magnitude, hue by phase."}
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {snapshot.reducedDensityMatrices.map((rho, index) => (
-          <DensityMatrixCard
-            key={index}
-            label={mode === 1 ? "ρ" : index === 0 ? "ρ_A" : "ρ_B"}
-            rho={rho}
-          />
-        ))}
-      </div>
+      {hasNoise ? (
+        mode === 2 ? (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <DensityMatrixCard label="Noisy ρ_A" rho={partialTraceDensityB(noisySnapshot.rho)} />
+              <DensityMatrixCard label="Noisy ρ_B" rho={partialTraceDensityA(noisySnapshot.rho)} />
+            </div>
+            <div className="flex flex-wrap items-center gap-4 rounded border border-line bg-void/35 p-3 font-mono text-xs">
+              <div>
+                Noisy Purity Tr(ρ²): <strong data-testid="qutrit-density-noisy-purity">{formatNumber(noisySnapshot.purity, 4)}</strong>
+              </div>
+              <div>
+                Fidelity vs Ideal: <strong data-testid="qutrit-density-noisy-fidelity">{formatNumber(noisySnapshot.fidelity, 4)}</strong>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <DensityMatrixCard label="Noisy ρ" rho={noisySnapshot.rho} />
+            <div className="flex flex-wrap items-center gap-4 rounded border border-line bg-void/35 p-3 font-mono text-xs">
+              <div>
+                Noisy Purity Tr(ρ²): <strong data-testid="qutrit-density-noisy-purity">{formatNumber(noisySnapshot.purity, 4)}</strong>
+              </div>
+              <div>
+                Fidelity vs Ideal: <strong data-testid="qutrit-density-noisy-fidelity">{formatNumber(noisySnapshot.fidelity, 4)}</strong>
+              </div>
+            </div>
+          </div>
+        )
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {snapshot.reducedDensityMatrices.map((rho, index) => (
+            <DensityMatrixCard
+              key={index}
+              label={mode === 1 ? "ρ" : index === 0 ? "ρ_A" : "ρ_B"}
+              rho={rho}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

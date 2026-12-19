@@ -1,4 +1,4 @@
-import type { QutritCircuitSnapshot } from "@/lib/qutrit";
+import type { QutritCircuitSnapshot, NoisyCircuitSnapshot, NoiseChannel } from "@/lib/qutrit";
 import {
   formatEntropyBits,
   formatEntropyTrits,
@@ -31,16 +31,21 @@ function Metric({
 export function QutritMetricsBar({
   mode,
   snapshot,
+  noisySnapshot,
+  noise,
   depth,
 }: {
   mode: QutritMode;
   snapshot: QutritCircuitSnapshot;
+  noisySnapshot?: NoisyCircuitSnapshot;
+  noise?: { readonly channel: NoiseChannel; readonly p: number };
   depth: number;
 }) {
   const norm = snapshot.blochVectors
     .map((vector) => formatNorm(vector.norm))
     .join(" · ");
   const purity = snapshot.purity.map((value) => formatNumber(value, 4)).join(" · ");
+  const hasNoise = noise && noise.channel !== "none" && noisySnapshot;
 
   return (
     <div
@@ -52,7 +57,14 @@ export function QutritMetricsBar({
         value={mode === 1 ? "ℂ³" : "ℂ⁹"}
         testId="qutrit-dimension"
       />
-      <Metric label="Purity Tr(ρ²)" value={purity} testId="qutrit-purity" />
+      {hasNoise ? (
+        <>
+          <Metric label="Noisy Purity Tr(ρ²)" value={formatNumber(noisySnapshot.purity, 4)} testId="qutrit-noisy-purity" />
+          <Metric label="Fidelity vs Ideal" value={formatNumber(noisySnapshot.fidelity, 4)} testId="qutrit-noisy-fidelity" />
+        </>
+      ) : (
+        <Metric label="Purity Tr(ρ²)" value={purity} testId="qutrit-purity" />
+      )}
       <Metric
         label="Entropy S"
         value={formatEntropyTrits(snapshot.entropy.trits)}

@@ -20,6 +20,9 @@ import {
   insertStep,
   setInitialState,
   runQutritState,
+  runNoisyQutritState,
+  setNoiseChannel,
+  setNoiseP,
   sampleSnapshot,
   snapshotAt,
 } from "./qutrit-model";
@@ -148,17 +151,20 @@ describe("Qutrit lab circuit model", () => {
 });
 
 describe("Qutrit lab render", () => {
-  it("renders the workbench heading, simulator link, metrics and three tabs", () => {
+  it("renders the workbench heading, simulator link, metrics, noise controls and four tabs", () => {
     const html = renderToString(<QutritLab />);
     expect(html).toContain("Qutrit Lab");
     expect(html).toContain('data-testid="qutrit-workbench"');
     expect(html).toContain('data-testid="qutrit-metrics"');
     expect(html).toContain('href="/simulator"');
     expect(html).toContain('role="tablist"');
-    expect((html.match(/role="tab"/g) ?? []).length).toBe(3);
+    expect((html.match(/role="tab"/g) ?? []).length).toBe(4);
     expect(html).toContain("Statevector");
     expect(html).toContain("Density Matrix");
     expect(html).toContain("Gell-Mann");
+    expect(html).toContain("Research");
+    expect(html).toContain('data-testid="qutrit-noise-channel"');
+    expect(html).toContain('data-testid="qutrit-noise-p"');
   });
 
   it("renders persistence and measurement controls", () => {
@@ -170,6 +176,19 @@ describe("Qutrit lab render", () => {
     expect(html).toContain('data-testid="qutrit-initial-0"');
     expect(html).toContain('data-testid="qutrit-initial-1"');
     expect(html).toContain('data-testid="qutrit-initial-2"');
+  });
+
+  it("handles noise state and noisy simulation pure helpers", () => {
+    let state = emptyQutritState(1);
+    state = addSingleGate(state, "H3", 0, 0);
+    state = setNoiseChannel(state, "depolarizing");
+    state = setNoiseP(state, 0.2);
+    expect(state.noise.channel).toBe("depolarizing");
+    expect(state.noise.p).toBe(0.2);
+
+    const noisyResult = runNoisyQutritState(state);
+    expect(noisyResult.finalPurity).toBeLessThan(1);
+    expect(noisyResult.finalFidelity).toBeGreaterThan(0);
   });
 
   it("renders eight Gell-Mann components and the pure-state norm", () => {

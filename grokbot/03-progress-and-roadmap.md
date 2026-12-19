@@ -108,6 +108,6 @@ En `main` @ `1656dbd`, `pnpm test` reporta **182 archivos de prueba y 2,355 test
 
 - `main` ha avanzado hasta `81cdfa0` (PR #29). **Fase P4 completada y entregada** (PRs #27–#29): sincronización de changelog, atajos de teclado y suite E2E de Playwright para Ternary Lab (PR #28), y Qutrit Lab independiente en `/qutrit` con motor C^3/C^9, workbench, ADR-008, sitemap e índice (PR #29).
 - **Próximas etapas (Roadmap post-P4):**
-  - P4.1: Qutrit measurement + persistence (en curso).
-  - P4.2: Investigación de ruido y matriz de densidad (`noise/density research`).
+  - P4.1: Qutrit measurement + persistence (completado).
+  - P4.2: Investigación de ruido y matriz de densidad (`noise/density research` + Research tab workbench, canales de ruido, pureza, fidelidad, gráfico SVG y exportación JSON) — completado.
   - Futuro diferido según ADR-008: CPU ternaria (`VirtualCPU`), IA ternaria (`TernaryML`) y modelos físicos experimentales (`PhysicalModels`, bloqueados por mediciones físicas reales).
