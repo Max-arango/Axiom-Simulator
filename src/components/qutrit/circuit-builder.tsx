@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { QutritGateStep, SingleGateName, TwoQutritGateName } from "@/lib/qutrit";
+import type { QutritGateStep, SingleGateName, TwoQutritGateName, NoiseChannel } from "@/lib/qutrit";
 import { basisLabel, formatAngle, gateStepLabel } from "./format";
 import {
   SINGLE_GATES,
@@ -48,10 +48,13 @@ export function QutritCircuitBuilder({
   mode,
   initial,
   steps,
+  noise,
   stepIndex,
   maxStep,
   onStepChange,
   onInitialChange,
+  onNoiseChannelChange,
+  onNoisePChange,
   onAddSingle,
   onAddTwo,
   onMoveStep,
@@ -62,10 +65,13 @@ export function QutritCircuitBuilder({
   mode: QutritMode;
   initial: 0 | 1 | 2;
   steps: readonly QutritGateStep[];
+  noise: { readonly channel: NoiseChannel; readonly p: number };
   stepIndex: number;
   maxStep: number;
   onStepChange: (index: number) => void;
   onInitialChange: (initial: 0 | 1 | 2) => void;
+  onNoiseChannelChange: (channel: NoiseChannel) => void;
+  onNoisePChange: (p: number) => void;
   onAddSingle: (gate: SingleGateName, target: 0 | 1, angle: number) => void;
   onAddTwo: (gate: TwoQutritGateName, control: 0 | 1, target: 0 | 1) => void;
   onMoveStep: (index: number, direction: "up" | "down") => void;
@@ -102,6 +108,42 @@ export function QutritCircuitBuilder({
               {basisLabel(val, mode)}
             </button>
           ))}
+        </div>
+      </section>
+
+      <section className="border-b border-line px-3 py-3">
+        <SectionTitle>Noise model</SectionTitle>
+        <div className="flex flex-col gap-2">
+          <label className="flex items-center justify-between gap-2 font-mono text-[11px] text-graphite">
+            <span>Channel</span>
+            <select
+              data-testid="qutrit-noise-channel"
+              value={noise.channel}
+              onChange={(e) => onNoiseChannelChange(e.target.value as NoiseChannel)}
+              className="focusable rounded border border-line bg-void px-1.5 py-1 text-[11px] text-ink"
+            >
+              <option value="none">None</option>
+              <option value="depolarizing">Depolarizing</option>
+              <option value="dephasing">Dephasing</option>
+              <option value="amplitude-damping">Amplitude Damping</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 font-mono text-[11px] text-graphite">
+            <span className="flex items-center justify-between">
+              <span>Strength p</span>
+              <span className="text-ink tabular-nums">{noise.p.toFixed(2)}</span>
+            </span>
+            <input
+              type="number"
+              data-testid="qutrit-noise-p"
+              min={0}
+              max={1}
+              step={0.01}
+              value={noise.p}
+              onChange={(e) => onNoisePChange(Number(e.target.value))}
+              className="focusable rounded border border-line bg-void px-2 py-1 font-mono text-[11px] text-ink tabular-nums"
+            />
+          </label>
         </div>
       </section>
 

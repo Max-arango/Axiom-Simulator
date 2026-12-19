@@ -10,12 +10,14 @@ import {
   serializeCircuit,
   type QutritCircuitDocument,
   type QutritCircuitSnapshot,
+  type NoiseChannel,
 } from "@/lib/qutrit";
 import { QutritMetricsBar } from "./metrics-bar";
 import { QutritCircuitBuilder } from "./circuit-builder";
 import { StatevectorPanel } from "./statevector-panel";
 import { DensityPanel } from "./density-panel";
 import { GellMannPanel } from "./gellmann-panel";
+import { ResearchPanel } from "./research-panel";
 import {
   addSingleGate,
   addTwoQutritGate,
@@ -25,7 +27,10 @@ import {
   loadPreset,
   removeGate,
   runQutritState,
+  runNoisyQutritState,
   setInitialState,
+  setNoiseChannel,
+  setNoiseP,
   moveStep,
   insertStep,
   toQutritCircuit,
@@ -38,6 +43,7 @@ const TABS: readonly { id: QutritTab; label: string }[] = [
   { id: "statevector", label: "Statevector" },
   { id: "density", label: "Density Matrix" },
   { id: "gellmann", label: "Gell-Mann" },
+  { id: "research", label: "Research" },
 ];
 
 const PRESET_LABELS: Record<string, string> = {
@@ -101,9 +107,11 @@ export function QutritLab() {
 
 
   const result = useMemo(() => runQutritState(state), [state]);
+  const noisyResult = useMemo(() => runNoisyQutritState(state), [state]);
   const maxStep = result.snapshots.length - 1;
   const stepIndex = activeStep === null ? maxStep : Math.min(activeStep, maxStep);
   const snapshot = result.snapshots[stepIndex];
+  const noisySnapshot = noisyResult.snapshots[stepIndex];
 
   const reset = useCallback(() => {
     setState((current) => clearGates(current));
@@ -152,12 +160,21 @@ export function QutritLab() {
     setState((current) => setInitialState(current, initial));
   };
 
+  const handleNoiseChannelChange = (channel: NoiseChannel) => {
+    setState((current) => setNoiseChannel(current, channel));
+  };
+
+  const handleNoisePChange = (p: number) => {
+    setState((current) => setNoiseP(current, p));
+  };
+
   const buildDocument = (name: string): QutritCircuitDocument => ({
     schemaVersion: 1,
     name,
     initial: state.initial,
     mode: state.mode,
     steps: [...state.steps],
+    noise: state.noise.channel !== "none" ? state.noise : undefined,
   });
 
   const applyDocument = (doc: QutritCircuitDocument) => {
@@ -166,6 +183,8 @@ export function QutritLab() {
       mode: doc.mode ?? (inferredTwo ? 2 : 1),
       initial: doc.initial,
       steps: [...doc.steps],
+      // Documents without a noise field (P4.1 or saved with channel "none") load noiseless.
+      noise: doc.noise ?? { channel: "none", p: 0 },
     });
     setActiveStep(null);
     setCollapsed(null);
@@ -238,14 +257,17 @@ export function QutritLab() {
   const runSelectedTab = () => {
     switch (tab) {
       case "density":
-        return <DensityPanel mode={state.mode} snapshot={snapshot} />;
+        return <DensityPanel mode={state.mode} snapshot={snapshot} noisySnapshot={noisySnapshot} noise={state.noise} />;
       case "gellmann":
         return <GellMannPanel mode={state.mode} snapshot={snapshot} />;
+      case "research":
+        return <ResearchPanel circuit={toQutritCircuit(state)} />;
       default:
         return (
           <StatevectorPanel
             mode={state.mode}
             snapshot={snapshot}
+            noise={state.noise}
             collapsedOutcome={collapsed?.snapshot === snapshot ? collapsed.outcome : null}
             onMeasured={(outcome) => setCollapsed({ snapshot, outcome })}
             onResetMeasurement={() => setCollapsed(null)}
@@ -350,7 +372,13 @@ export function QutritLab() {
         </div>
 
         <div className="border-t border-line/70 px-4 py-2">
-          <QutritMetricsBar mode={state.mode} snapshot={snapshot} depth={state.steps.length} />
+          <QutritMetricsBar
+            mode={state.mode}
+            snapshot={snapshot}
+            noisySnapshot={noisySnapshot}
+            noise={state.noise}
+            depth={state.steps.length}
+          />
         </div>
       </header>
 
@@ -439,7 +467,7 @@ export function QutritLab() {
               );
             })}
             <span className="ml-auto px-2 font-mono text-[9px] uppercase tracking-[0.14em] text-graphite/60">
-              keys 1 · 2 · 3 / r
+              keys 1 · 2 · 3 · 4 / r
             </span>
           </div>
 
@@ -469,10 +497,13 @@ export function QutritLab() {
           mode={state.mode}
           initial={state.initial}
           steps={state.steps}
+          noise={state.noise}
           stepIndex={stepIndex}
           maxStep={maxStep}
           onStepChange={setActiveStep}
           onInitialChange={handleInitialChange}
+          onNoiseChannelChange={handleNoiseChannelChange}
+          onNoisePChange={handleNoisePChange}
           onAddSingle={addSingle}
           onAddTwo={addTwo}
           onMoveStep={handleMoveStep}

@@ -25,7 +25,7 @@ test("qutrit lab loads, presets, tabs, seeded shots and simulator index", async 
     "href",
     "/simulator",
   );
-  await expect(page.getByRole("tab")).toHaveCount(3);
+  await expect(page.getByRole("tab")).toHaveCount(4);
 
   await page.getByTestId("qutrit-preset-generalized-bell").click();
   await expect(page.getByTestId("qutrit-entropy-trits")).toContainText("1.000");
@@ -97,4 +97,42 @@ test("qutrit lab measurement, persistence, initial state and editing features", 
     buffer,
   });
   await expect(page.getByTestId("qutrit-error")).toBeVisible();
+});
+
+test("qutrit lab noise controls and research tab sweep and export", async ({ page }) => {
+  await page.goto("/qutrit");
+  await expect(page.getByTestId("qutrit-workbench")).toBeVisible();
+
+  // Set channel depolarizing and p=0.2
+  await page.getByTestId("qutrit-noise-channel").selectOption("depolarizing");
+  await page.getByTestId("qutrit-noise-p").fill("0.2");
+  await page.getByTestId("qutrit-gate-H3").click();
+
+  // Switch to Density Matrix tab to check noisy purity < 1
+  await page.getByRole("tab", { name: "Density Matrix" }).click();
+  const noisyPurityText = await page.getByTestId("qutrit-noisy-purity").textContent();
+  expect(noisyPurityText).toBeDefined();
+  expect(Number(noisyPurityText)).toBeLessThan(1);
+
+  // Open Research tab
+  await page.getByRole("tab", { name: "Research" }).click();
+  await expect(page.getByTestId("qutrit-research-chart")).toBeVisible();
+
+  // Run sweep with points 5 -> 5 rows
+  await page.getByTestId("qutrit-research-points").fill("5");
+  await page.getByTestId("qutrit-research-run").click();
+  await expect(page.getByTestId("qutrit-research-row")).toHaveCount(5);
+
+  // Digest visible and identical on rerun with same seed
+  const digest1 = await page.getByTestId("qutrit-research-digest").textContent();
+  expect(digest1).toBeTruthy();
+  await page.getByTestId("qutrit-research-run").click();
+  const digest2 = await page.getByTestId("qutrit-research-digest").textContent();
+  expect(digest2).toBe(digest1);
+
+  // Export triggers download qutrit-research.json
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByTestId("qutrit-research-export").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("qutrit-research.json");
 });
