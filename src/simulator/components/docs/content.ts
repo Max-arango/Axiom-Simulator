@@ -17,18 +17,39 @@ const math = (text: string): Block => ({ t: "math", text });
 const code = (text: string): Block => ({ t: "code", text });
 const ul = (en: string[], es: string[]): Block => ({ t: "ul", en, es });
 
+const LAB_DOCS: { route: string; name: { en: string; es: string }; en: string; es: string }[] = [
+  {
+    route: "/ternary",
+    name: { en: "Ternary Lab", es: "Laboratorio Ternario" },
+    en: "Balanced ternary logic: truth tables, ternary gates, arithmetic, and circuits.",
+    es: "Lógica ternaria equilibrada: tablas de verdad, compuertas ternarias, aritmética y circuitos.",
+  },
+  {
+    route: "/qutrit",
+    name: { en: "Qutrit Lab", es: "Laboratorio Qutrit" },
+    en: "Abstract 3-level quantum state simulation for 1–2 qutrits: statevectors, density matrices, Gell-Mann vectors, and seeded measurement statistics.",
+    es: "Simulación abstracta de estados cuánticos de 3 niveles para 1–2 qutrits: vectores de estado, matrices de densidad, vectores de Gell-Mann y estadísticas de medición con semilla.",
+  },
+  {
+    route: "/cpu",
+    name: { en: "VirtualCPU Axiom-T9", es: "CPU Virtual Axiom-T9" },
+    en: "Balanced-ternary Von Neumann virtual CPU with registers, RAM inspector, and execution trace.",
+    es: "CPU virtual Von Neumann ternaria equilibrada con registros, inspector de RAM y traza de ejecución.",
+  },
+];
+
 export const SECTIONS: Section[] = [
   {
     id: "overview",
     title: { en: "Overview", es: "Visión general" },
     blocks: [
       p(
-        "AXIOM is a single mathematical engine. Thirteen workspaces share one parser, AST, complex numbers and numeric core: Calculator, Fractal Lab, Bloch Sphere, Quantum Lab, 4D, Topology, Dynamics, Dynamics 3D, Game of Life, Inspector, Notebook, Docs, and Thermal Lab.",
-        "AXIOM es un único motor matemático. Trece espacios comparten un solo parser, AST, números complejos y núcleo numérico: Calculator, Fractal Lab, Bloch Sphere, Quantum Lab, 4D, Topology, Dynamics, Dynamics 3D, Game of Life, Inspector, Notebook, Docs y Thermal Lab.",
+        "AXIOM is a single mathematical engine. Its workspaces share one parser, AST, complex numbers and numeric core: Calculator, Fractal Lab, Bloch Sphere, Quantum Lab, 4D, Topology, Dynamics, Dynamics 3D, Game of Life, Inspector, Notebook, Docs, and Thermal Lab.",
+        "AXIOM es un único motor matemático. Sus espacios comparten un solo parser, AST, números complejos y núcleo numérico: Calculator, Fractal Lab, Bloch Sphere, Quantum Lab, 4D, Topology, Dynamics, Dynamics 3D, Game of Life, Inspector, Notebook, Docs y Thermal Lab.",
       ),
       p(
-        "Switch workspace from the top tabs. Each tab is one of those thirteen workspaces.",
-        "Cambia de espacio con las pestañas superiores. Cada pestaña es uno de esos trece espacios.",
+        "Switch workspace from the top tabs. Each tab is one of these workspaces.",
+        "Cambia de espacio con las pestañas superiores. Cada pestaña es uno de estos espacios.",
       ),
       h("Expression engine", "Motor de expresiones"),
       p(
@@ -769,6 +790,27 @@ swap(cells, scratch)   // O(1) reference swap`),
           "C — limpiar todas las células.",
           "Esc — deseleccionar el patrón actual.",
         ],
+      ),
+    ],
+  },
+  {
+    id: "labs",
+    title: { en: "Specialized Labs", es: "Laboratorios especializados" },
+    blocks: [
+      p(
+        "Alongside the simulator workspaces, AXIOM ships specialized labs at their own routes. New labs can be added by appending an entry.",
+        "Además de los espacios del simulador, AXIOM incluye laboratorios especializados en sus propias rutas. Se pueden añadir nuevos laboratorios agregando una entrada."
+      ),
+      ...LAB_DOCS.flatMap((lab): Block[] => [
+        h(
+          lab.name.en + " (" + lab.route + ")",
+          lab.name.es + " (" + lab.route + ")"
+        ),
+        p(lab.en, lab.es),
+      ]),
+      p(
+        "Scope: these labs are abstract logical and quantum-state simulations running in the browser. They do not model physical hardware and are not a SPICE replacement. Lab state is saved locally in the browser.",
+        "Alcance: estos laboratorios son simulaciones abstractas lógicas y de estados cuánticos que se ejecutan en el navegador. No modelan hardware físico ni sustituyen a SPICE. El estado de cada laboratorio se guarda localmente en el navegador."
       ),
     ],
   },

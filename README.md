@@ -1,6 +1,6 @@
 # Axiom Simulator
 
-Interactive mathematical playground built with Next.js 16, React 19, and TypeScript. One shared math engine powers 13 live workspaces — no duplicated evaluation logic, no `eval()`.
+Interactive mathematical playground built with Next.js 16, React 19, and TypeScript. One shared math engine powers a growing set of interactive workspaces — no duplicated evaluation logic, no `eval()`.
 
 P0 recovery (`dfa2613`, confirmed at `2d0eea9`) and P1 complete (`cdb7cb0`) are on `main`. That tree ships every routed workspace, Thermal Lab, Topology P1, the Mathematical Core contract, the ternary persistence trust boundary, Quantum Lab invariants, Ternary Lab (`/ternary`), Qutrit Lab (`/qutrit`), Virtual CPU (`/cpu`), and a strict quality gate. The milestone list is [`CHANGELOG.md`](CHANGELOG.md) and the same entries are on the site at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
@@ -21,6 +21,16 @@ P0 recovery (`dfa2613`, confirmed at `2d0eea9`) and P1 complete (`cdb7cb0`) are 
 | 11 | **Notebook** | Reproducible mathematical experiments |
 | 12 | **Docs** | Bilingual mathematical reference (en/es) |
 | 13 | **Thermal Lab** | 2D heat equation, AST temperature fields, materials, isotherms, and continuous playback |
+
+## Specialized labs
+
+These run at their own top-level routes, outside /simulator:
+
+| Lab | Route | Description |
+|-----|-------|-------------|
+| **Ternary Lab** | `/ternary` | Balanced ternary logic, truth tables, arithmetic, and circuits |
+| **Qutrit Lab** | `/qutrit` | Abstract 3-level quantum state simulation for 1–2 qutrits |
+| **Virtual CPU (Axiom-T9)** | `/cpu` | Balanced-ternary Von Neumann virtual CPU with registers, RAM inspector, and execution trace |
 
 ## Thermal Lab
 
@@ -56,7 +66,7 @@ Strict CI on every push to `main` and every pull request:
 
 - `pnpm typecheck` — `tsc --noEmit`
 - `pnpm lint` — ESLint, 0 warnings
-- `pnpm test` — Vitest 3 (1998 tests). The P1 complete merge `cdb7cb0` recorded 1991 of them; the changelog integrity checks are the rest
+- `pnpm test` — Vitest 3 full suite
 - `pnpm build` — Next.js production build with TypeScript checking (`typescript.ignoreBuildErrors` is not set)
 - `pnpm e2e` — Playwright end-to-end tests against that production build
 
@@ -79,8 +89,8 @@ Full Conway's Game of Life implementation with:
 - **State** — Zustand 5 (separate store per domain)
 - **Math engine** — custom lexer → parser → AST → evaluator (no `eval()`)
 - **Rendering** — Canvas 2D, WebGL (fractals), recharts (graphs)
-- **Testing** — Vitest 3 (1998 tests); Playwright via `pnpm e2e`
-- **Deploy** — Vercel (landing) + systemd user units (simulator)
+- **Testing** — Vitest 3; Playwright via `pnpm e2e`
+- **Deploy** — Vercel
 
 ## Development
 
@@ -93,7 +103,9 @@ pnpm build   # production build
 pnpm e2e     # Playwright; requires the production build
 ```
 
-The landing page, Thermal Lab highlight, and [`/changelog`](/changelog) are part of the Next.js app. Workspace routes stay the 13 segments under `/simulator`.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution rules.
+
+The landing page, Thermal Lab highlight, and [`/changelog`](/changelog) are part of the Next.js app. Workspace routes are the segments under `/simulator`.
 
 ## Architecture
 

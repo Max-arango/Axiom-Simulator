@@ -8,7 +8,7 @@ export const SITE = {
   /** Internal route for the ported simulator SPA (was `url`, now same-app). */
   simulatorPath: "/simulator",
   github: "https://github.com/Max-arango/Axiom-Simulator",
-  linkedin: "https://www.linkedin.com/in/maximiliano-arango-acosta-544307434/",
+  linkedin: "https://www.linkedin.com/in/max-arango-acosta/",
   instagram: "https://www.instagram.com/maxx.linux",
   email: "fellcrack@protonmail.com",
   license: "MIT",

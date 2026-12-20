@@ -130,8 +130,8 @@ describe("workspace catalog sync", () => {
     for (const script of ["pnpm dev", "pnpm test", "pnpm lint", "pnpm build", "pnpm e2e"]) {
       expect(readme).toContain(script);
     }
-    expect(readme).toMatch(/Vitest 3 \(\d+ tests\)/);
-    expect(readme).toContain("13 live workspaces");
+    expect(readme).toContain("Vitest 3");
+    expect(readme).toContain("a growing set of interactive workspaces");
   });
 
   it("every routed workspace is searchable by its catalog name", () => {

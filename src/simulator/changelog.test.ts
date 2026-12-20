@@ -185,7 +185,7 @@ describe("changelog milestones", () => {
     for (const phrase of [
       "CHANGELOG.md",
       "/changelog",
-      "13 live workspaces",
+      "a growing set of interactive workspaces",
       "ThermalField",
       "Klein",
       "Mathematical Core",
@@ -197,7 +197,7 @@ describe("changelog milestones", () => {
     ]) {
       expect(readme).toContain(phrase);
     }
-    expect(readme).toMatch(/Vitest 3 \(\d+ tests\)/);
+    expect(readme).toContain("Vitest 3");
     expect(changelog).not.toContain("Unreleased");
     expect(changelog).not.toContain("0.3.0");
   });

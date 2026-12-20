@@ -1,7 +1,7 @@
-# Mathematics Simulator — Landing Page Build
+# Axiom Simulator — Landing Page Build
 
-Project: standalone landing page for **Mathematics Simulator** (open-source math exploration).
-Repo: https://github.com/Max-arango/Mathematics-simulator · Live app: https://mathematics-simulator.vercel.app
+Project: standalone landing page for **Axiom Simulator** (open-source math exploration).
+Repo: https://github.com/Max-arango/Axiom-Simulator · Live app: https://axiom-simulator.vercel.app
 
 Environment: Next.js 16 (App Router) at /home/z/my-project, port 3000, Tailwind 4 + shadcn/ui, dev server already running.
 Constraints: single route `/` (src/app/page.tsx), no backend/API/Supabase connection at runtime, local demo data only, supabase/*.sql as future-ready artifacts.

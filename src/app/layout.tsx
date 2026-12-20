@@ -45,9 +45,9 @@ const jetbrains = localFont({
 });
 
 const SITE_URL = "https://axiom-simulator.vercel.app";
-const SITE_TITLE = "AXIOM — Open-Source Math Simulator";
+const SITE_TITLE = "AXIOM — Open-Source Math Simulator, Ternary Lab, Qutrit Lab & Virtual CPU Axiom-T9";
 const SITE_DESCRIPTION =
-  `AXIOM is a free, open-source mathematics simulator with ${workspaceMetadata.length} interactive workspaces: graphing calculator, Mandelbrot fractals, Bloch sphere, quantum circuits, 4D geometry, topology, dynamical systems, 3D gravity and spacetime, Conway's Game of Life, inspector, notebook, docs, and a 2D thermal lab.`;
+  "AXIOM is a free, open-source mathematics simulator with interactive workspaces — graphing calculator, Mandelbrot fractals, Bloch sphere, quantum circuits, 4D geometry, topology, dynamical systems, 3D gravity and spacetime, Conway's Game of Life, inspector, notebook, docs, and a 2D thermal lab — plus specialized labs: Ternary Lab (balanced ternary logic), Qutrit Lab (3-level quantum states), and the Virtual CPU Axiom-T9.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -74,6 +74,11 @@ export const metadata: Metadata = {
     "dynamics 3d",
     "thermal lab",
     "heat equation",
+    "ternary lab",
+    "balanced ternary",
+    "qutrit lab",
+    "virtual cpu",
+    "axiom-t9",
     "interactive mathematics",
     "math playground",
     "free math tools",
@@ -95,7 +100,6 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    creator: "@mathematics_simulator",
   },
   robots: {
     index: true,
@@ -147,7 +151,7 @@ const jsonLd = {
     url: "https://github.com/Max-arango",
     sameAs: [
       "https://github.com/Max-arango",
-      "https://www.linkedin.com/in/maximiliano-arango-acosta-544307434/",
+      "https://www.linkedin.com/in/max-arango-acosta/",
       "https://www.instagram.com/maxx.linux",
     ],
     email: "fellcrack@protonmail.com",
@@ -159,7 +163,7 @@ const jsonLd = {
   },
   codeRepository: "https://github.com/Max-arango/Axiom-Simulator",
   license: "https://opensource.org/licenses/MIT",
-  keywords: "axiom simulator, math simulator, graphing calculator, mandelbrot fractal, game of life, quantum circuit simulator, topology, 4D geometry, dynamical systems, dynamics 3d, thermal lab, open source mathematics",
+  keywords: "axiom simulator, math simulator, graphing calculator, mandelbrot fractal, game of life, quantum circuit simulator, topology, 4D geometry, dynamical systems, dynamics 3d, thermal lab, ternary lab, qutrit lab, virtual cpu, axiom-t9, open source mathematics",
   featureList: workspaceMetadata.map((ws) => `${ws.name} — ${ws.description}`),
   screenshot: `${SITE_URL}/opengraph-image`,
   softwareVersion: "0.2.1",
