@@ -10,6 +10,7 @@ import { DynamicsSection } from "@/components/landing/dynamics-section";
 import { InspectorSection } from "@/components/landing/inspector-section";
 import { NotebookSection } from "@/components/landing/notebook-section";
 import { OpenSourceSection } from "@/components/landing/open-source-section";
+import { AboutSection } from "@/components/landing/about-section";
 import { WhySection } from "@/components/landing/why-section";
 import { FinalCta } from "@/components/landing/final-cta";
 import { Footer } from "@/components/landing/footer";
@@ -41,6 +42,7 @@ export default function Home() {
         <InspectorSection />
         <NotebookSection />
         <OpenSourceSection />
+        <AboutSection />
         <WhySection />
         <FinalCta />
       </main>

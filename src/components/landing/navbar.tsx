@@ -15,6 +15,7 @@ const NAV_LINKS = [
   { label: "Features", href: "/#features" },
   { label: "Workspaces", href: "/#workspaces" },
   { label: "Open Source", href: "/#open-source" },
+  { label: "About", href: "/#quienes-somos" },
 ] as const;
 
 export function Navbar() {
@@ -61,6 +62,7 @@ export function Navbar() {
             <li key={link.href}>
               <a
                 href={link.href}
+                data-testid={link.label === "About" ? "nav-about" : undefined}
                 className="focusable rounded-md px-2 py-2 text-sm font-medium text-graphite transition-colors hover:bg-secondary hover:text-ink"
               >
                 {link.label}
@@ -131,6 +133,7 @@ export function Navbar() {
               <a
                 href={link.href}
                 onClick={() => setOpen(false)}
+                data-testid={link.label === "About" ? "nav-about-mobile" : undefined}
                 className="focusable block rounded-md px-3 py-2.5 text-[15px] font-medium text-ink transition-colors hover:bg-secondary"
               >
                 {link.label}
