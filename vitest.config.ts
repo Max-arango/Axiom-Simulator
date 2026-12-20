@@ -16,6 +16,7 @@ export default defineConfig({
   },
   test: {
     include: [
+      "src/lib/cpu/**/*.test.ts",
       "src/simulator/**/*.test.ts",
       "src/thermal/**/*.test.ts",
       "src/lib/ternary/**/*.test.ts",
