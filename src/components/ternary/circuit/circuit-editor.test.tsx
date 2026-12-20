@@ -94,4 +94,9 @@ describe("Circuit editor renders and integrates the engine", () => {
     expect(html).toContain("switching between balanced and unbalanced is blocked");
     expect(html).toContain("It stays in the");
   });
+
+  it("renders the ternary share button", () => {
+    const html = renderToString(<CircuitEditor system="balanced" />);
+    expect(html).toContain('data-testid="ternary-share"');
+  });
 });

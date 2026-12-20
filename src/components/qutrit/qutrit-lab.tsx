@@ -1,6 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore, useEffect } from "react";
+import {
+  buildShareUrl,
+  decodeSharePayload,
+  readShareFragment,
+} from "@/lib/share-url";
 import {
   QUTRIT_PRESETS,
   type SingleGateName,
@@ -8,6 +13,7 @@ import {
   type QutritGateStep,
   parseCircuitDocument,
   serializeCircuit,
+  QutritCircuitDocumentSchema,
   type QutritCircuitDocument,
   type QutritCircuitSnapshot,
   type NoiseChannel,
@@ -93,11 +99,94 @@ function serverSavedNames(): readonly string[] {
   return EMPTY_SAVED;
 }
 
+let cachedQutritRawHash: string | null = null;
+let cachedQutritState: {
+  state: QutritLabState;
+  notice: string | null;
+  noticeType: "ok" | "error";
+} | null = null;
+
+function getQutritHashState() {
+  if (typeof window === "undefined") {
+    return {
+      state: EMPTY_QUTRIT_STATE,
+      notice: null as string | null,
+      noticeType: "ok" as const,
+    };
+  }
+  const hash = window.location.hash;
+  if (hash === cachedQutritRawHash && cachedQutritState) {
+    return cachedQutritState;
+  }
+  cachedQutritRawHash = hash;
+  const fragment = readShareFragment(hash);
+  if (!fragment) {
+    cachedQutritState = {
+      state: EMPTY_QUTRIT_STATE,
+      notice: null as string | null,
+      noticeType: "ok" as const,
+    };
+    return cachedQutritState;
+  }
+
+  const res = decodeSharePayload(fragment, {
+    lab: "qutrit",
+    schema: QutritCircuitDocumentSchema,
+  });
+
+  if (res.ok) {
+    const doc = res.data;
+    const inferredTwo = doc.steps.some((step) => step.kind === "two" || step.target === 1);
+    const initialState: QutritLabState = {
+      mode: doc.mode ?? (inferredTwo ? 2 : 1),
+      initial: doc.initial,
+      steps: [...doc.steps],
+      noise: doc.noise ?? { channel: "none", p: 0 },
+    };
+    cachedQutritState = {
+      state: initialState,
+      notice: "Shared circuit loaded",
+      noticeType: "ok" as const,
+    };
+  } else {
+    cachedQutritState = {
+      state: EMPTY_QUTRIT_STATE,
+      notice: `Invalid share link: ${res.error}`,
+      noticeType: "error" as const,
+    };
+  }
+  return cachedQutritState;
+}
+
+function getQutritServerHashState() {
+  return {
+    state: EMPTY_QUTRIT_STATE,
+    notice: null as string | null,
+    noticeType: "ok" as const,
+  };
+}
+
 export function QutritLab() {
-  const [state, setState] = useState<QutritLabState>(EMPTY_QUTRIT_STATE);
+  const shared = useSyncExternalStore(
+    () => () => {},
+    getQutritHashState,
+    getQutritServerHashState,
+  );
+  const [localState, setLocalState] = useState<QutritLabState | null>(null);
+  const state = localState ?? shared.state;
+  const setState = (action: React.SetStateAction<QutritLabState>) => {
+    setLocalState((currentLocal) => {
+      const currentState = currentLocal ?? shared.state;
+      return typeof action === "function" ? (action as (prev: QutritLabState) => QutritLabState)(currentState) : action;
+    });
+  };
   const [tab, setTab] = useState<QutritTab>("statevector");
   const [activeStep, setActiveStep] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const shareNotice = shared.notice;
+  const shareNoticeType = shared.noticeType;
+  const [shareUrlFallback, setShareUrlFallback] = useState<string | null>(null);
   const savedNames = useSyncExternalStore(subscribeSaved, readSavedNames, serverSavedNames);
   const [collapsed, setCollapsed] = useState<{
     snapshot: QutritCircuitSnapshot;
@@ -235,6 +324,50 @@ export function QutritLab() {
     URL.revokeObjectURL(url);
   };
 
+  const handleShare = () => {
+    setShareUrlFallback(null);
+    const doc = buildDocument("Qutrit Circuit");
+    const baseUrl = typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "";
+    const res = buildShareUrl({
+      baseUrl,
+      lab: "qutrit",
+      data: doc,
+      schema: QutritCircuitDocumentSchema,
+    });
+
+    if (!res.ok) {
+      if (res.reason === "too-large") {
+        setShareStatus("Circuit too large for URL sharing. Downloading JSON export instead.");
+        exportJSON();
+      } else {
+        setShareStatus("Failed to build share URL.");
+      }
+      return;
+    }
+
+    const copyToClipboard = async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(res.url);
+          setShareStatus("Link copied");
+        } else {
+          const textArea = document.createElement("textarea");
+          textArea.value = res.url;
+          document.body.appendChild(textArea);
+          textArea.select();
+          document.execCommand("copy");
+          document.body.removeChild(textArea);
+          setShareStatus("Link copied");
+        }
+      } catch {
+        setShareUrlFallback(res.url);
+        setShareStatus("Copy failed; use the URL below:");
+      }
+    };
+
+    copyToClipboard();
+  };
+
   const importJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -319,6 +452,14 @@ export function QutritLab() {
                 className="focusable rounded border border-line bg-void-soft/70 px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
               >
                 Export
+              </button>
+              <button
+                type="button"
+                data-testid="qutrit-share"
+                onClick={handleShare}
+                className="focusable rounded border border-line bg-void-soft/70 px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+              >
+                Share URL
               </button>
               <button
                 type="button"
@@ -432,6 +573,44 @@ export function QutritLab() {
               className="rounded border border-vermilion-500/30 bg-vermilion-500/10 px-3 py-1.5 font-mono text-[10px] text-vermilion-300"
             >
               Error: {error}
+            </div>
+          )}
+
+          {shareStatus && (
+            <div
+              data-testid="qutrit-share-status"
+              role="status"
+              className="rounded border border-line bg-void-soft/50 px-3 py-1.5 font-mono text-[10px] text-graphite"
+            >
+              {shareStatus}
+            </div>
+          )}
+
+          {shareNotice && (
+            <div
+              data-testid="qutrit-share-notice"
+              role="status"
+              data-status={shareNoticeType}
+              className={`rounded border px-3 py-1.5 font-mono text-[10px] ${
+                shareNoticeType === "ok"
+                  ? "border-teal-500/30 bg-teal-500/10 text-teal-300"
+                  : "border-vermilion-500/30 bg-vermilion-500/10 text-vermilion-300"
+              }`}
+            >
+              {shareNotice}
+            </div>
+          )}
+
+          {shareUrlFallback && (
+            <div>
+              <input
+                type="text"
+                readOnly
+                value={shareUrlFallback}
+                data-testid="qutrit-share-url"
+                onClick={(e) => e.currentTarget.select()}
+                className="w-full rounded border border-line bg-void-soft px-2.5 py-1 font-mono text-[10px] text-ink"
+              />
             </div>
           )}
         </div>

@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { type System } from "@/lib/ternary";
+import { useState, useEffect, useSyncExternalStore } from "react";
+import { z } from "zod";
+import { readShareFragment, decodeSharePayload } from "@/lib/share-url";
+import { parseCircuit, type System, type Circuit } from "@/lib/ternary";
 import { Converter } from "./converter";
 import { GateExplorer } from "./gate-explorer";
 import { ArithmeticTrace } from "./arithmetic-trace";
@@ -22,13 +24,15 @@ import { moduleLabel, type ModuleId } from "./workbench/modules";
 function ModuleWorkspace({
   module,
   system,
+  initialCircuit,
 }: {
   module: ModuleId;
   system: System;
+  initialCircuit?: Circuit;
 }) {
   switch (module) {
     case "circuits":
-      return <CircuitEditor system={system} />;
+      return <CircuitEditor system={system} initialCircuit={initialCircuit} key={initialCircuit ? `shared-${initialCircuit.system}` : system} />;
     case "sequential":
       return <SequentialWorkbench system={system} />;
     case "waveform":
@@ -52,11 +56,100 @@ function ModuleWorkspace({
   }
 }
 
+let cachedTernaryRawHash: string | null = null;
+let cachedTernaryState: {
+  system: System;
+  module: ModuleId;
+  initialCircuit: Circuit | undefined;
+  notice: { text: string; type: "ok" | "error" } | null;
+} | null = null;
+
+function getTernaryHashState() {
+  if (typeof window === "undefined") {
+    return {
+      system: "balanced" as System,
+      module: "converter" as ModuleId,
+      initialCircuit: undefined as Circuit | undefined,
+      notice: null as { text: string; type: "ok" | "error" } | null,
+    };
+  }
+  const hash = window.location.hash;
+  if (hash === cachedTernaryRawHash && cachedTernaryState) {
+    return cachedTernaryState;
+  }
+  cachedTernaryRawHash = hash;
+  const fragment = readShareFragment(hash);
+  if (!fragment) {
+    cachedTernaryState = {
+      system: "balanced" as System,
+      module: "converter" as ModuleId,
+      initialCircuit: undefined,
+      notice: null,
+    };
+    return cachedTernaryState;
+  }
+
+  const decodeRes = decodeSharePayload(fragment, {
+    lab: "ternary",
+    schema: z.object({ version: z.unknown().optional(), circuit: z.unknown().optional() }).passthrough(),
+  });
+
+  if (decodeRes.ok) {
+    const parseRes = parseCircuit(decodeRes.data);
+    if (parseRes.ok) {
+      cachedTernaryState = {
+        system: parseRes.circuit.system,
+        module: "circuits" as ModuleId,
+        initialCircuit: parseRes.circuit,
+        notice: { text: "Shared circuit loaded", type: "ok" as const },
+      };
+    } else {
+      cachedTernaryState = {
+        system: "balanced" as System,
+        module: "converter" as ModuleId,
+        initialCircuit: undefined,
+        notice: { text: `Invalid shared circuit: ${parseRes.errors.join("; ")}`, type: "error" as const },
+      };
+    }
+  } else {
+    cachedTernaryState = {
+      system: "balanced" as System,
+      module: "converter" as ModuleId,
+      initialCircuit: undefined,
+      notice: { text: `Invalid share link: ${decodeRes.error}`, type: "error" as const },
+    };
+  }
+  return cachedTernaryState;
+}
+
+function getTernaryServerHashState() {
+  return {
+    system: "balanced" as System,
+    module: "converter" as ModuleId,
+    initialCircuit: undefined as Circuit | undefined,
+    notice: null as { text: string; type: "ok" | "error" } | null,
+  };
+}
+
 export function TernaryLab() {
-  // Shared across modules. Switching system keeps the conceptual value; the
-  // converter re-encodes the same decimal in the new system.
-  const [system, setSystem] = useState<System>("balanced");
-  const [module, setModule] = useState<ModuleId>("converter");
+  const shared = useSyncExternalStore(
+    () => () => {},
+    getTernaryHashState,
+    getTernaryServerHashState,
+  );
+  const [localSystem, setLocalSystem] = useState<System | null>(null);
+  const [localModule, setLocalModule] = useState<ModuleId | null>(null);
+
+  const system = localSystem ?? shared.system;
+  const currentModule = localModule ?? shared.module;
+  const setSystem = (s: System | ((prev: System) => System)) => {
+    setLocalSystem(typeof s === "function" ? s(system) : s);
+  };
+  const setCurrentModule = (m: ModuleId | ((prev: ModuleId) => ModuleId)) => {
+    setLocalModule(typeof m === "function" ? m(currentModule) : m);
+  };
+  const initialCircuit = shared.initialCircuit;
+  const shareNotice = shared.notice;
 
   return (
     <div
@@ -99,7 +192,7 @@ export function TernaryLab() {
               {system}
             </span>
             <TernaryKeyboardShortcuts
-              onSelectModule={setModule}
+              onSelectModule={setCurrentModule}
               onToggleSystem={() =>
                 setSystem((previous) =>
                   previous === "balanced" ? "unbalanced" : "balanced",
@@ -110,20 +203,34 @@ export function TernaryLab() {
         </div>
 
         <div className="border-t border-line/70 px-4 py-2">
-          <TernaryMetricsBar system={system} activeModule={module} />
+          <TernaryMetricsBar system={system} activeModule={currentModule} />
         </div>
       </header>
 
-      <div className="border-b border-line bg-void-soft/25 px-4 py-2.5">
-        <ModuleNav active={module} onSelect={setModule} />
+      <div className="border-b border-line bg-void-soft/25 px-4 py-2.5 space-y-2">
+        <ModuleNav active={currentModule} onSelect={setCurrentModule} />
+        {shareNotice && (
+          <div
+            data-testid="ternary-share-notice"
+            role="status"
+            data-status={shareNotice.type}
+            className={`rounded border px-3 py-1.5 font-mono text-[10px] ${
+              shareNotice.type === "ok"
+                ? "border-teal-500/30 bg-teal-500/10 text-teal-300"
+                : "border-vermilion-500/30 bg-vermilion-500/10 text-vermilion-300"
+            }`}
+          >
+            {shareNotice.text}
+          </div>
+        )}
       </div>
 
       <div className="grid flex-1 grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
         <main className="min-w-0">
           <div
             role="tabpanel"
-            id={`ternary-panel-${module}`}
-            aria-labelledby={`ternary-tab-${module}`}
+            id={`ternary-panel-${currentModule}`}
+            aria-labelledby={`ternary-tab-${currentModule}`}
             tabIndex={0}
             className="focusable min-h-[60vh] rounded-lg border border-line bg-void-soft/35 p-4 lg:p-5"
           >
@@ -133,14 +240,14 @@ export function TernaryLab() {
                   Module
                 </span>
                 <span className="font-display text-base text-ink">
-                  {moduleLabel(module)}
+                  {moduleLabel(currentModule)}
                 </span>
               </div>
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-graphite/70">
                 {system} · classical
               </span>
             </div>
-            <ModuleWorkspace module={module} system={system} />
+            <ModuleWorkspace module={currentModule} system={system} initialCircuit={initialCircuit} key={initialCircuit ? `shared-${initialCircuit.system}` : system} />
           </div>
         </main>
 
