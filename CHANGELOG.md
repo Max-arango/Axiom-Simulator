@@ -4,6 +4,29 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## Phase P4.2 — Noisy simulation, density matrices, and Research workbench — 2026-12-19
+
+Anchor: [`b2c213b`](https://github.com/Max-arango/Axiom-Simulator/commit/b2c213b0e9527706aadf84aa80fe51a2278197a4) (merge of pull request #32). It introduces 1- and 2-qutrit density-matrix simulation, Kraus noise channels (depolarizing, dephasing, amplitude damping), fidelity vs ideal metrics, and the Research tab for seeded noise sweeps with SVG charts and canonical digests.
+
+### Added
+
+- **Density-matrix engine and Kraus noise channels** (`b2c213b`, pull request #32). `src/lib/qutrit/density.ts` and `noise.ts` provide 1/2-qutrit density matrix evolution, purity, and Kraus channels for depolarizing, dephasing, and amplitude damping noise.
+- **Noisy circuit simulation and fidelity** (`b2c213b`, pull request #32). `src/lib/qutrit/noisy-circuit.ts` and `fidelity.ts` compute the noisy density-matrix evolution and the fidelity of the noisy density matrix against the ideal statevector.
+- **Research tab with noise sweeps and SVG chart** (`b2c213b`, pull request #32). `src/components/qutrit/research-panel.tsx` adds the Research tab for deterministic seeded noise sweeps, featuring an SVG chart, a canonical digest, and JSON export, plus noise controls in the workbench.
+
+## Phase P4.1 — Projective measurement, shot sampling, and circuit persistence — 2026-12-13
+
+Anchor: [`f8304dd`](https://github.com/Max-arango/Axiom-Simulator/commit/f8304dd0be09a588234b055168cdb113bfb5d4c2) (merge of pull request #31). It adds full-register projective measurement with state collapse, seeded shot sampling, initial state selection, circuit step reordering, and JSON/localStorage persistence.
+
+### Added
+
+- **Full-register measurement and shot sampling** (`f8304dd`, pull request #31). `src/lib/qutrit/measurement.ts` implements projective measurement in the computational basis (1/2 qutrits) with state collapse and seeded shot sampling via `mulberry32`.
+- **Circuit persistence and initial state selector** (`f8304dd`, pull request #31). `src/lib/qutrit/serialization.ts` and `qutrit-lab.tsx` add JSON import/export, `axiom.qutrit.` localStorage persistence, and an initial state selector.
+
+### Fixed
+
+- **Step reordering and register-wide measurement fix** (`f8304dd`, pull request #31). The circuit builder adds step reordering and insertion, and a review fix makes measurement in 2-qutrit mode cover the whole register instead of only the first qutrit.
+
 ## Phase P4 — Independent Qutrit Lab engine, workbench UI, and /simulator index — 2026-12-12
 
 Anchor: [`81cdfa0`](https://github.com/Max-arango/Axiom-Simulator/commit/81cdfa0063c25dc0a618a9041466947d1b0fc423) (merge of pull request #29). It introduces Phase P4, an independent Qutrit Lab with a C^3/C^9 quantum simulation engine (ADR-008 isolated from ternary code), a rich workbench UI at `/qutrit`, lab indexer integration, and 30 engine tests.

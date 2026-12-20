@@ -17,6 +17,8 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const ANCHORS: Record<string, { commit: string; date: string; committedAt: string }> = {
+  "qutrit-lab-p4-2": { commit: "b2c213b", date: "2026-12-19", committedAt: "2026-12-19T08:38:05.000Z" },
+  "qutrit-lab-p4-1": { commit: "f8304dd", date: "2026-12-13", committedAt: "2026-12-13T21:02:45.000Z" },
   "qutrit-lab-p4": { commit: "81cdfa0", date: "2026-12-12", committedAt: "2026-12-12T13:41:34.000Z" },
   "ternary-shortcuts-e2e": { commit: "1b6880b", date: "2026-12-12", committedAt: "2026-12-12T13:41:19.000Z" },
   "changelog-sync-p3-p4": { commit: "61e59d3", date: "2026-12-12", committedAt: "2026-12-12T13:40:39.000Z" },
@@ -46,8 +48,10 @@ function allItems(releases: readonly ChangelogRelease[]): ChangelogItem[] {
 }
 
 describe("changelog milestones", () => {
-  it("lists the eighteen verified releases, newest commit first", () => {
+  it("lists the twenty verified releases, newest commit first", () => {
     expect(CHANGELOG_RELEASES.map((release) => release.id)).toEqual([
+      "qutrit-lab-p4-2",
+      "qutrit-lab-p4-1",
       "qutrit-lab-p4",
       "ternary-shortcuts-e2e",
       "changelog-sync-p3-p4",
@@ -72,7 +76,7 @@ describe("changelog milestones", () => {
     expect(times).toEqual(sorted);
 
     const commits = CHANGELOG_RELEASES.map((release) => release.commit);
-    for (const anchor of ["81cdfa0", "1b6880b", "61e59d3", "8dd7ade", "1656dbd", "e6d8a88", "fafcea2", "afe62a8", "5beb5e5", "9ceac56", "42f79e7", "1c83be0", "644a6d5"]) {
+    for (const anchor of ["b2c213b", "f8304dd", "81cdfa0", "1b6880b", "61e59d3", "8dd7ade", "1656dbd", "e6d8a88", "fafcea2", "afe62a8", "5beb5e5", "9ceac56", "42f79e7", "1c83be0", "644a6d5"]) {
       expect(commits).toContain(anchor);
     }
   });

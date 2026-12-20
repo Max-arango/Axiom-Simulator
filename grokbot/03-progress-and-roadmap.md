@@ -19,6 +19,9 @@ Bitácora cronológica de lo planificado y entregado en `main` el 11 de diciembr
 | #27 | `61e59d3` | 08:40 | Changelog sync PRs #25–#26 y formato markdown de grokbot |
 | #28 | `1b6880b` | 08:41 | Atajos de teclado en `/ternary` y suite E2E de Playwright (7 pruebas) |
 | #29 | `81cdfa0` | 08:41 | Fase P4 — Qutrit Lab independiente en `/qutrit` (motor C^3/C^9, workbench, ADR-008, sitemap e índice) |
+| #30 | `5d1c2e9` | 16:02 | Changelog: PRs #27, #28 y #29 (2026-12-13) |
+| #31 | `f8304dd` | 16:02 | Fase P4.1: medición proyectiva y persistencia (2026-12-13) |
+| #32 | `b2c213b` | 03:38 | Fase P4.2: simulación con ruido y matrices de densidad (2026-12-19) |
 
 ## 2. Planificación previa
 
@@ -106,8 +109,8 @@ En `main` @ `1656dbd`, `pnpm test` reporta **182 archivos de prueba y 2,355 test
 
 ## 13. Estado actual y próximos pasos
 
-- `main` ha avanzado hasta `81cdfa0` (PR #29). **Fase P4 completada y entregada** (PRs #27–#29): sincronización de changelog, atajos de teclado y suite E2E de Playwright para Ternary Lab (PR #28), y Qutrit Lab independiente en `/qutrit` con motor C^3/C^9, workbench, ADR-008, sitemap e índice (PR #29).
+- `main` ha avanzado hasta `b2c213b` (PR #32). **Fases P4.1 y P4.2 completadas y entregadas**: medición proyectiva con colapso (`f8304dd`, PR #31) y simulación con ruido/matrices de densidad (`b2c213b`, PR #32). La sincronización del changelog para #31–#32 se realizó en la rama `agent/changelog-sync-p4-1-2`.
 - **Próximas etapas (Roadmap post-P4):**
-  - P4.1: Qutrit measurement + persistence (completado).
-  - P4.2: Investigación de ruido y matriz de densidad (`noise/density research` + Research tab workbench, canales de ruido, pureza, fidelidad, gráfico SVG y exportación JSON) — completado.
+  - P4.1: Qutrit measurement + persistence — entregado en `f8304dd` (PR #31).
+  - P4.2: Investigación de ruido y matriz de densidad (`noise/density research` + Research tab workbench, canales de ruido, pureza, fidelidad, gráfico SVG y exportación JSON) — entregado en `b2c213b` (PR #32).
   - Futuro diferido según ADR-008: CPU ternaria (`VirtualCPU`), IA ternaria (`TernaryML`) y modelos físicos experimentales (`PhysicalModels`, bloqueados por mediciones físicas reales).
