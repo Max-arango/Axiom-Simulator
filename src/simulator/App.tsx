@@ -171,6 +171,14 @@ function ModeNav() {
         Qutrit Lab
         <span aria-hidden className="text-[10px] opacity-70">↗</span>
       </a>
+      <a
+        href="/cpu"
+        title="Virtual CPU — external lab"
+        className="flex shrink-0 items-center gap-1 rounded-sm px-3 py-1 text-xs font-medium text-graphite transition hover:bg-white/5 hover:text-ink"
+      >
+        Virtual CPU
+        <span aria-hidden className="text-[10px] opacity-70">↗</span>
+      </a>
       <MathSearch />
     </div>
   );

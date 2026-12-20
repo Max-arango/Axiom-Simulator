@@ -760,6 +760,60 @@ function QutritVisual() {
   );
 }
 
+function CpuVisual() {
+  const regs = [0, 1, 2, 3];
+  return (
+    <svg viewBox="0 0 200 120" className="h-full w-full" aria-hidden="true">
+      <rect x="30" y="20" width="140" height="80" rx="8" fill="none" stroke="#1b1a16" strokeOpacity="0.1" strokeWidth="1.5" />
+      {regs.map((r, i) => (
+        <g key={r} transform={`translate(${40 + i * 32}, 30)`}>
+          <rect
+            width="24"
+            height="32"
+            rx="4"
+            fill="#ffffff"
+            stroke="#e5e2d6"
+            className="group-hover:stroke-vermilion/50"
+          />
+          <text x="12" y="14" textAnchor="middle" fontSize="8" fontFamily="ui-monospace, monospace" fill="#6e6b60">R{r}</text>
+          <rect x="4" y="18" width="16" height="8" rx="1" fill="#fdf4ef" />
+          <text
+            x="12"
+            y="24"
+            textAnchor="middle"
+            fontSize="7"
+            fontFamily="ui-monospace, monospace"
+            fill="#c2451d"
+            className="group-hover:font-bold"
+          >
+            {i === 0 ? "55" : "0"}
+          </text>
+        </g>
+      ))}
+      {/* "ALU" / BUS lines */}
+      <path
+        d="M40 80 h120 M100 62 v18"
+        fill="none"
+        stroke="#c2451d"
+        strokeOpacity="0.25"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <rect
+        x="80"
+        y="72"
+        width="40"
+        height="16"
+        rx="4"
+        fill="#ffffff"
+        stroke="#c2451d"
+        strokeWidth="1.6"
+      />
+      <text x="100" y="83" textAnchor="middle" fontSize="9" fontFamily="ui-monospace, monospace" fill="#c2451d" fontWeight="bold">T9</text>
+    </svg>
+  );
+}
+
 /* ---------- dispatcher ---------- */
 
 export function WorkspaceVisual({ id }: { id: LandingLabId }) {
@@ -794,5 +848,7 @@ export function WorkspaceVisual({ id }: { id: LandingLabId }) {
       return <TernaryVisual />;
     case "qutrit_lab":
       return <QutritVisual />;
+    case "cpu_lab":
+      return <CpuVisual />;
   }
 }

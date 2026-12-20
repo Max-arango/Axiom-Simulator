@@ -16,7 +16,7 @@ const WORKSPACE_NAMES = [
   "Thermal Lab",
 ] as const;
 
-const EXTERNAL_LAB_NAMES = ["Ternary Lab", "Qutrit Lab"] as const;
+const EXTERNAL_LAB_NAMES = ["Ternary Lab", "Qutrit Lab", "Virtual CPU"] as const;
 const LANDING_NAMES = [...WORKSPACE_NAMES, ...EXTERNAL_LAB_NAMES] as const;
 
 test("landing and simulator home list all workspaces and public labs", async ({ page }) => {

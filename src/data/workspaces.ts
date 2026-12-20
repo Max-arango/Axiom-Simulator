@@ -174,7 +174,7 @@ export const workspaceMetadata: Workspace[] = [
  * The simulator catalog itself (`workspaceMetadata`) stays pinned to the 13
  * routed modes.
  */
-export type LandingLabId = WorkspaceId | "ternary_lab" | "qutrit_lab";
+export type LandingLabId = WorkspaceId | "ternary_lab" | "qutrit_lab" | "cpu_lab";
 
 export interface LandingLabCard {
   id: LandingLabId;
@@ -209,6 +209,14 @@ export const landingLabIndex: LandingLabCard[] = [
     icon: "qutrit",
     href: "/qutrit",
     sortOrder: 15,
+  },
+  {
+    id: "cpu_lab",
+    name: "Virtual CPU",
+    description: "Axiom-T9 balanced ternary Von Neumann architecture",
+    icon: "cpu",
+    href: "/cpu",
+    sortOrder: 16,
   },
 ];
 

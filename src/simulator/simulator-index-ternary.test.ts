@@ -17,7 +17,7 @@ describe("simulator Ternary Lab index", () => {
     expect(ternary).toBeDefined();
     expect(ternary?.href).toBe("/ternary");
     expect(
-      HOME_EXTERNAL_LABS.every((lab) => lab.href === "/ternary" || lab.href === "/qutrit"),
+      HOME_EXTERNAL_LABS.every((lab) => lab.href === "/ternary" || lab.href === "/qutrit" || lab.href === "/cpu"),
     ).toBe(true);
     expect(HOME_WORKSPACES.some((ws) => ws.name === "Ternary Lab")).toBe(false);
   });
