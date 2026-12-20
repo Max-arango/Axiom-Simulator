@@ -66,6 +66,98 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "qutrit-lab-p4-2",
+    milestone: "Qutrit Lab Phase P4.2",
+    title: copy("Phase P4.2 — Noisy simulation, density matrices, and Research workbench", "Fase P4.2 — Simulación con ruido, matrices de densidad y banco de trabajo de investigación"),
+    summary: copy(
+      "Pull request #32 merged onto main as b2c213b on 2026-12-19. It introduces 1- and 2-qutrit density-matrix simulation, Kraus noise channels (depolarizing, dephasing, amplitude damping), fidelity vs ideal metrics, and the Research tab for seeded noise sweeps with SVG charts and canonical digests. Package version 0.2.1.",
+      "El pull request #32 se fusionó en main como b2c213b el 2026-12-19. Introduce simulación con matrices de densidad de 1 y 2 qutrits, canales de ruido de Kraus (despolarización, desfase, amortiguamiento de amplitud), métricas de fidelidad frente al caso ideal y la pestaña Research para barridos de ruido con semilla, gráficos SVG y digests canónicos. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-19",
+    committedAt: "2026-12-19T08:38:05.000Z",
+    commit: "b2c213b",
+    commitFull: "b2c213b0e9527706aadf84aa80fe51a2278197a4",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "qutrit-density-engine",
+        category: "added",
+        title: copy("Density-matrix engine and Kraus noise channels", "Motor de matrices de densidad y canales de ruido de Kraus"),
+        detail: copy(
+          "src/lib/qutrit/density.ts and noise.ts provide 1/2-qutrit density matrix evolution, purity, and Kraus channels for depolarizing, dephasing, and amplitude damping noise. Merged as b2c213b (PR #32).",
+          "src/lib/qutrit/density.ts y noise.ts proporcionan evolución de matrices de densidad de 1/2 qutrits, pureza y canales de Kraus para ruido de despolarización, desfase y amortiguamiento de amplitud. Fusionado como b2c213b (PR #32).",
+        ),
+        commits: ["b2c213b"],
+      },
+      {
+        id: "qutrit-noisy-sim",
+        category: "added",
+        title: copy("Noisy circuit simulation and fidelity", "Simulación de circuitos con ruido y fidelidad"),
+        detail: copy(
+          "src/lib/qutrit/noisy-circuit.ts and fidelity.ts compute the noisy density-matrix evolution and the fidelity of the noisy density matrix against the ideal statevector. Merged as b2c213b (PR #32).",
+          "src/lib/qutrit/noisy-circuit.ts y fidelity.ts calculan la evolución de la matriz de densidad con ruido y la fidelidad de ese estado frente al vector de estado ideal. Fusionado como b2c213b (PR #32).",
+        ),
+        commits: ["b2c213b"],
+      },
+      {
+        id: "qutrit-research-tab",
+        category: "added",
+        title: copy("Research tab with noise sweeps and SVG charts", "Pestaña Research con barridos de ruido y gráficos SVG"),
+        detail: copy(
+          "src/components/qutrit/research-panel.tsx adds the Research tab for deterministic seeded noise sweeps, featuring an SVG chart, a canonical digest, and JSON export, plus noise controls in the workbench. Merged as b2c213b (PR #32).",
+          "src/components/qutrit/research-panel.tsx añade la pestaña Research para barridos de ruido deterministas con semilla, con un gráfico SVG, un digest canónico y exportación JSON, además de controles de ruido en el banco de trabajo. Fusionado como b2c213b (PR #32).",
+        ),
+        commits: ["b2c213b"],
+      },
+    ],
+  },
+  {
+    id: "qutrit-lab-p4-1",
+    milestone: "Qutrit Lab Phase P4.1",
+    title: copy("Phase P4.1 — Projective measurement, shot sampling, and circuit persistence", "Fase P4.1 — Medición proyectiva, muestreo de disparos y persistencia de circuitos"),
+    summary: copy(
+      "Pull request #31 merged onto main as f8304dd on 2026-12-13. It adds full-register projective measurement with state collapse, seeded shot sampling, initial state selection, circuit step reordering, and JSON/localStorage persistence. Package version 0.2.1.",
+      "El pull request #31 se fusionó en main como f8304dd el 2026-12-13. Añade medición proyectiva de registro completo con colapso de estado, muestreo de disparos con semilla, selección de estado inicial, reordenamiento de pasos del circuito y persistencia en JSON y localStorage. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-13",
+    committedAt: "2026-12-13T21:02:45.000Z",
+    commit: "f8304dd",
+    commitFull: "f8304dd0be09a588234b055168cdb113bfb5d4c2",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "qutrit-measurement",
+        category: "added",
+        title: copy("Full-register measurement and shot sampling", "Medición de registro completo y muestreo de disparos"),
+        detail: copy(
+          "src/lib/qutrit/measurement.ts implements projective measurement in the computational basis (1/2 qutrits) with state collapse and seeded shot sampling via mulberry32. Merged as f8304dd (PR #31).",
+          "src/lib/qutrit/measurement.ts implementa la medición proyectiva en la base computacional (1/2 qutrits) con colapso de estado y muestreo de disparos con semilla mediante mulberry32. Fusionado como f8304dd (PR #31).",
+        ),
+        commits: ["f8304dd"],
+      },
+      {
+        id: "qutrit-persistence",
+        category: "added",
+        title: copy("Circuit persistence and initial state selector", "Persistencia de circuitos y selector de estado inicial"),
+        detail: copy(
+          "src/lib/qutrit/serialization.ts and qutrit-lab.tsx add JSON import/export, axiom.qutrit. localStorage persistence, and an initial state selector. Merged as f8304dd (PR #31).",
+          "src/lib/qutrit/serialization.ts y qutrit-lab.tsx añaden importación/exportación JSON, persistencia en localStorage axiom.qutrit. y un selector de estado inicial. Fusionado como f8304dd (PR #31).",
+        ),
+        commits: ["f8304dd"],
+      },
+      {
+        id: "qutrit-ux-reorder",
+        category: "fixed",
+        title: copy("Step reordering and register-wide measurement fix", "Reordenamiento de pasos y corrección de la medición de registro completo"),
+        detail: copy(
+          "The circuit builder adds step reordering and insertion, and a review fix makes measurement in 2-qutrit mode cover the whole register instead of only the first qutrit. Merged as f8304dd (PR #31).",
+          "El constructor de circuitos añade el reordenamiento e inserción de pasos, y una corrección de revisión hace que la medición en modo de 2 qutrits abarque el registro completo en lugar de solo el primer qutrit. Fusionado como f8304dd (PR #31).",
+        ),
+        commits: ["f8304dd"],
+      },
+    ],
+  },
+  {
     id: "qutrit-lab-p4",
     milestone: "Qutrit Lab Phase P4",
     title: copy("Phase P4 — Independent Qutrit Lab engine, workbench UI, and /simulator index", "Fase P4 — Qutrit Lab independiente: motor, interfaz de banco de trabajo e índice en /simulator"),

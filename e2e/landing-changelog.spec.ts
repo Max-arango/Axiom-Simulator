@@ -62,7 +62,9 @@ test("landing Thermal Lab section and the changelog render cleanly", async ({ pa
   await expect(page.getByRole("heading", { level: 1, name: "Changelog" })).toBeVisible();
 
   const releases = page.getByTestId("changelog-release");
-  await expect(releases).toHaveCount(18);
+  await expect(releases).toHaveCount(20);
+  await expect(page.locator("[data-commit='b2c213b']")).toBeVisible();
+  await expect(page.locator("[data-commit='f8304dd']")).toBeVisible();
   await expect(page.locator("[data-commit='cdb7cb0']")).toBeVisible();
   await expect(page.locator("[data-commit='dfa2613']")).toBeVisible();
   await expect(page.locator("[data-commit='2d0eea9']")).toBeVisible();
