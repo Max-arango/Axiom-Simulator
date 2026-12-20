@@ -144,11 +144,11 @@ export function OpenSourceSection() {
               <p className="mt-6 border-t border-line pt-5 font-mono text-[11px] leading-relaxed text-graphite/70">
                 {/* easter egg */}
                 <span className="text-ink/60">$</span> git clone
-                https://github.com/Max-arango/Mathematics-simulator.git
+                https://github.com/Max-arango/Axiom-Simulator.git
                 <br />
                 <span className="text-ink/60">$</span> cd
-                Mathematics-simulator &&{" "}
-                <span className="text-vermilion">npm i && npm run dev</span>
+                Axiom-Simulator &&{" "}
+                <span className="text-vermilion">pnpm i && pnpm dev</span>
               </p>
             </div>
           </Reveal>

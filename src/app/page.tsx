@@ -2,6 +2,7 @@ import { Navbar } from "@/components/landing/navbar";
 import { Hero } from "@/components/landing/hero";
 import { EngineSection } from "@/components/landing/engine-section";
 import { WorkspacesSection } from "@/components/landing/workspaces-section";
+import { LabsSection } from "@/components/landing/labs-section";
 import { ThermalSection } from "@/components/landing/thermal-section";
 import { InteractiveSection } from "@/components/landing/interactive-section";
 import { FractalSection } from "@/components/landing/fractal-section";
@@ -34,6 +35,7 @@ export default function Home() {
         <Hero />
         <EngineSection />
         <WorkspacesSection />
+        <LabsSection />
         <ThermalSection />
         <InteractiveSection />
         <FractalSection />

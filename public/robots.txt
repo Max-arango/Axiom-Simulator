@@ -18,4 +18,4 @@ Allow: /
 User-agent: LinkedInBot
 Allow: /
 
-Sitemap: https://mathematics-simulator.vercel.app/sitemap.xml
+Sitemap: https://axiom-simulator.vercel.app/sitemap.xml
