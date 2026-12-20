@@ -260,6 +260,20 @@ export const HOME_EXTERNAL_LABS: ExternalLab[] = [
       </G>
     ),
   },
+  {
+    id: "cpu",
+    name: "Virtual CPU",
+    blurb: "Axiom-T9 balanced ternary Von Neumann architecture.",
+    href: "/cpu",
+    glyph: () => (
+      <G>
+        <rect x="14" y="14" width="36" height="36" rx="4" stroke={V} strokeWidth="2.5" />
+        <line x1="22" y1="22" x2="42" y2="22" stroke="currentColor" strokeWidth="1.5" opacity="0.5" />
+        <line x1="22" y1="32" x2="42" y2="32" stroke="currentColor" strokeWidth="1.5" opacity="0.5" />
+        <line x1="22" y1="42" x2="32" y2="42" stroke="currentColor" strokeWidth="1.5" opacity="0.5" />
+      </G>
+    ),
+  },
 ];
 
 const KIND_LABEL: Record<SearchEntry["kind"], string> = {

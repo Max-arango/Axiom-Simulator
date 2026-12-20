@@ -40,6 +40,7 @@ export const SEARCH_INDEX: SearchEntry[] = [
   // ── Public labs outside /simulator ──────────────────────────────────────────
   { id: "lab-ternary", kind: "lab", title: "Ternary Lab", keywords: ["ternary", "trit", "tryte", "ternario", "ternary logic", "balanced ternary", "balanced", "circuit"], route: "/ternary", href: "/ternary" },
   { id: "lab-qutrit", kind: "lab", title: "Qutrit Lab", keywords: ["qutrit", "qudit", "3-level", "three-level", "gell-mann", "weyl", "csum", "quantum", "qutrit circuit"], route: "/qutrit", href: "/qutrit" },
+  { id: "lab-cpu", kind: "lab", title: "Virtual CPU", keywords: ["cpu", "virtualcpu", "axiom-t9", "setun", "assembly", "von neumann", "ternary cpu"], route: "/cpu", href: "/cpu" },
 
   // ── Documentation sections (ids match content.ts) ───────────────────────────
   { id: "doc-linear", kind: "doc", title: "Linear Algebra", keywords: ["matrix", "vector", "eigenvalue", "eigenvector", "svd", "decomposition", "lu", "qr", "cholesky", "least squares", "determinant", "nullspace", "rank", "basis"], route: "linear-algebra" },

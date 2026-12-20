@@ -2,7 +2,7 @@
 
 Interactive mathematical playground built with Next.js 16, React 19, and TypeScript. One shared math engine powers 13 live workspaces — no duplicated evaluation logic, no `eval()`.
 
-P0 recovery (`dfa2613`, confirmed at `2d0eea9`) and P1 complete (`cdb7cb0`) are on `main`. That tree ships every routed workspace, Thermal Lab, Topology P1, the Mathematical Core contract, the ternary persistence trust boundary, Quantum Lab invariants, Ternary Lab (`/ternary`), Qutrit Lab (`/qutrit`), and a strict quality gate. The milestone list is [`CHANGELOG.md`](CHANGELOG.md) and the same entries are on the site at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
+P0 recovery (`dfa2613`, confirmed at `2d0eea9`) and P1 complete (`cdb7cb0`) are on `main`. That tree ships every routed workspace, Thermal Lab, Topology P1, the Mathematical Core contract, the ternary persistence trust boundary, Quantum Lab invariants, Ternary Lab (`/ternary`), Qutrit Lab (`/qutrit`), Virtual CPU (`/cpu`), and a strict quality gate. The milestone list is [`CHANGELOG.md`](CHANGELOG.md) and the same entries are on the site at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
 ## Workspaces
 

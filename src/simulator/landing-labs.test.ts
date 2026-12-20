@@ -23,16 +23,21 @@ describe("landing lab index", () => {
     expect(qutrit).toBeDefined();
     expect(qutrit?.name).toBe("Qutrit Lab");
     expect(qutrit?.href).toBe("/qutrit");
-    expect(landingLabIndex).toHaveLength(15);
+    const cpu = landingLabIndex.find((lab) => lab.id === "cpu_lab");
+    expect(cpu).toBeDefined();
+    expect(cpu?.name).toBe("Virtual CPU");
+    expect(cpu?.href).toBe("/cpu");
+    expect(landingLabIndex).toHaveLength(16);
     for (const lab of landingLabIndex) {
-      if (lab.id === "ternary_lab" || lab.id === "qutrit_lab") continue;
+      if (lab.id === "ternary_lab" || lab.id === "qutrit_lab" || lab.id === "cpu_lab") continue;
       expect(lab.href.startsWith("/simulator/"), lab.id).toBe(true);
     }
   });
 
-  it("publishes both public labs in the sitemap", () => {
+  it("publishes all public labs in the sitemap", () => {
     const urls = sitemap().map((entry) => entry.url);
     expect(urls).toContain("https://axiom-simulator.vercel.app/ternary");
     expect(urls).toContain("https://axiom-simulator.vercel.app/qutrit");
+    expect(urls).toContain("https://axiom-simulator.vercel.app/cpu");
   });
 });
