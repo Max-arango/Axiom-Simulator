@@ -1,11 +1,14 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { z } from "zod";
+import { buildShareUrl } from "@/lib/share-url";
 import {
   GATE_ARITY,
   MAX_CIRCUIT_EDGES,
   MAX_CIRCUIT_NODES,
   canRetargetCircuit,
+  canonicalCircuit,
   deserializeCircuit,
   isPersistableName,
   nextNodeSerial,
@@ -183,6 +186,65 @@ export function CircuitEditor({
   const saved = useSyncExternalStore(subscribeSaved, readSavedNames, () => EMPTY_SAVED);
   const [loadName, setLoadName] = useState<string>("");
   const [persistError, setPersistError] = useState<string | null>(null);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const [shareUrlFallback, setShareUrlFallback] = useState<string | null>(null);
+
+  const handleShare = () => {
+    setShareUrlFallback(null);
+    let circuitToShare;
+    try {
+      circuitToShare = canonicalCircuit(aligned);
+    } catch {
+      setShareStatus("Failed to process circuit for sharing.");
+      return;
+    }
+    const doc = { version: 1, circuit: circuitToShare };
+    const baseUrl = typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "";
+    const res = buildShareUrl({
+      baseUrl,
+      lab: "ternary",
+      data: doc,
+      schema: z.object({ version: z.literal(1), circuit: z.unknown() }),
+    });
+
+    if (!res.ok) {
+      if (res.reason === "too-large") {
+        setShareStatus("Circuit too large for URL sharing. Downloading JSON export instead.");
+        const blob = new Blob([serializeCircuit(aligned)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "ternary-circuit.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        setShareStatus("Failed to build share URL.");
+      }
+      return;
+    }
+
+    const copyToClipboard = async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(res.url);
+          setShareStatus("Link copied");
+        } else {
+          const textArea = document.createElement("textarea");
+          textArea.value = res.url;
+          document.body.appendChild(textArea);
+          textArea.select();
+          document.execCommand("copy");
+          document.body.removeChild(textArea);
+          setShareStatus("Link copied");
+        }
+      } catch {
+        setShareUrlFallback(res.url);
+        setShareStatus("Copy failed; use the URL below:");
+      }
+    };
+
+    copyToClipboard();
+  };
 
   // The lab toggle is the alphabet the user is looking at. Stored circuits keep
   // the system they were built in until an edit or a load writes the conjugate.
@@ -647,7 +709,36 @@ export function CircuitEditor({
             </Button>
           </div>
         </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Share</Label>
+          <div className="flex gap-1">
+            <Button
+              size="sm"
+              variant="outline"
+              data-testid="ternary-share"
+              onClick={handleShare}
+            >
+              Share URL
+            </Button>
+          </div>
+        </div>
       </div>
+      {shareStatus ? (
+        <p data-testid="ternary-share-status" role="status" className="text-muted-foreground text-xs">
+          {shareStatus}
+        </p>
+      ) : null}
+      {shareUrlFallback ? (
+        <div className="space-y-1">
+          <Input
+            readOnly
+            value={shareUrlFallback}
+            data-testid="ternary-share-url"
+            className="font-mono text-xs"
+            onClick={(e) => e.currentTarget.select()}
+          />
+        </div>
+      ) : null}
       {persistError ? (
         <p role="status" className="text-destructive text-xs">
           {persistError}

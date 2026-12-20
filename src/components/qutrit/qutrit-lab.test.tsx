@@ -199,6 +199,11 @@ describe("Qutrit lab render", () => {
     expect(components).toBe(8);
     expect(html).toContain("1.1547");
   });
+
+  it("renders the share button", () => {
+    const html = renderToString(<QutritLab />);
+    expect(html).toContain('data-testid="qutrit-share"');
+  });
 });
 
 describe("Qutrit lab ADR-008 boundary", () => {
