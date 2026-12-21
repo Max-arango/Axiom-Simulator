@@ -16,31 +16,31 @@ export function CpuMetricsBar({
   assembledWordCount,
 }: CpuMetricsBarProps) {
   const statusColors = {
-    READY: "bg-blue-500/20 text-blue-300 border-blue-500/30",
-    RUNNING: "bg-amber-500/20 text-amber-300 border-amber-500/30",
-    HALTED: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
-    TRAP: "bg-vermilion-500/20 text-vermilion-300 border-vermilion-500/30",
+    READY: "bg-amber/15 text-amber border-amber/30",
+    RUNNING: "bg-teal-soft text-teal border-teal/30",
+    HALTED: "bg-muted text-graphite border-line",
+    TRAP: "bg-vermilion-soft text-vermilion border-vermilion/30",
   };
 
   return (
     <div
       data-testid="cpu-metrics"
-      className="flex flex-wrap items-center justify-between gap-4 font-mono text-[11px]"
+      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-card px-4 py-3 font-mono text-xs shadow-xs"
     >
       <div className="flex flex-wrap items-center gap-3">
         <span
           data-testid="cpu-status-badge"
-          className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-0.5 uppercase tracking-wider font-semibold ${statusColors[status]}`}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold uppercase tracking-wider ${statusColors[status]}`}
         >
           <span
             className={`size-1.5 rounded-full ${
               status === "RUNNING"
-                ? "animate-pulse bg-amber-400"
+                ? "animate-pulse bg-teal"
                 : status === "HALTED"
-                ? "bg-emerald-400"
+                ? "bg-graphite"
                 : status === "TRAP"
-                ? "bg-vermilion-400"
-                : "bg-blue-400"
+                ? "bg-vermilion"
+                : "bg-amber"
             }`}
             aria-hidden="true"
           />
@@ -52,7 +52,7 @@ export function CpuMetricsBar({
 
         <div className="flex items-center gap-1.5 text-graphite">
           <span>CYCLES:</span>
-          <span data-testid="cpu-cycle-count" className="font-bold text-ink">
+          <span data-testid="cpu-cycle-count" className="tabular-nums font-bold text-ink">
             {state.cycles}
           </span>
         </div>
@@ -61,7 +61,7 @@ export function CpuMetricsBar({
 
         <div className="flex items-center gap-1.5 text-graphite">
           <span>PC:</span>
-          <span data-testid="cpu-metrics-pc" className="font-bold text-ink">
+          <span data-testid="cpu-metrics-pc" className="tabular-nums font-bold text-ink">
             {state.pc}
           </span>
         </div>
@@ -70,7 +70,7 @@ export function CpuMetricsBar({
 
         <div className="flex items-center gap-1.5 text-graphite">
           <span>SP:</span>
-          <span data-testid="cpu-metrics-sp" className="font-bold text-ink">
+          <span data-testid="cpu-metrics-sp" className="tabular-nums font-bold text-ink">
             {state.sp}
           </span>
         </div>
@@ -83,7 +83,7 @@ export function CpuMetricsBar({
         </div>
         <span>|</span>
         <div>
-          <span>RAM:</span> <span className="text-ink">729 words (0..728)</span>
+          <span>RAM:</span> <span className="text-ink">729 words</span>
         </div>
       </div>
     </div>

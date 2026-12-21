@@ -2,14 +2,65 @@
 
 import { useState, useMemo } from "react";
 import { CpuState, formatTrits9, decodeInstruction, disassembleInstruction } from "@/lib/cpu";
+import { Database } from "lucide-react";
 
 interface RamInspectorProps {
   state: CpuState;
+  lastWrittenAddr?: number | number[] | null;
+  writtenAddr?: number | number[] | null;
+  lastWrittenAddress?: number | number[] | null;
+  writtenAddress?: number | number[] | null;
+  lastWritten?: number | number[] | null;
+  written?: number | number[] | null;
 }
 
-export function RamInspector({ state }: RamInspectorProps) {
+function RamTritDisplay({ value }: { value: number }) {
+  const s = formatTrits9(value, "-0+");
+  const groups = [s.slice(0, 3), s.slice(3, 6), s.slice(6, 9)];
+  return (
+    <div className="flex items-center gap-1 font-mono tabular-nums text-[9px]" title={s} aria-label={`Trits: ${s}`}>
+      {groups.map((group, gIdx) => (
+        <span key={gIdx} className="inline-flex items-center gap-0.5">
+          {group.split("").map((t, tIdx) => {
+            if (t === "-") {
+              return (
+                <span key={tIdx} className="text-vermilion bg-vermilion-soft/80 rounded-[3px] px-[2px] font-semibold">
+                  -
+                </span>
+              );
+            }
+            if (t === "+") {
+              return (
+                <span key={tIdx} className="text-teal bg-teal-soft/80 rounded-[3px] px-[2px] font-semibold">
+                  +
+                </span>
+              );
+            }
+            return (
+              <span key={tIdx} className="text-graphite/60 px-[1px]">
+                0
+              </span>
+            );
+          })}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function RamInspector({
+  state,
+  lastWrittenAddr,
+  writtenAddr,
+  lastWrittenAddress,
+  writtenAddress,
+  lastWritten,
+  written,
+}: RamInspectorProps) {
   const [filterNonZero, setFilterNonZero] = useState(false);
   const [jumpAddr, setJumpAddr] = useState("");
+
+  const writtenTarget = lastWrittenAddr ?? writtenAddr ?? lastWrittenAddress ?? writtenAddress ?? lastWritten ?? written;
 
   const scrollToAddr = (addr: number) => {
     const el = document.getElementById(`ram-row-${addr}`);
@@ -36,87 +87,111 @@ export function RamInspector({ state }: RamInspectorProps) {
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-line bg-void-soft/35 p-4 font-mono text-[11px] h-[500px]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5">
-        <span className="mono-label text-[10px] text-graphite/70 uppercase tracking-wider">RAM Inspector</span>
+    <div className="flex flex-col gap-3 rounded-xl border border-line bg-card p-4 shadow-xs font-mono text-[11px] h-[520px]">
+      <div className="flex flex-col gap-2.5 border-b border-line pb-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Database className="size-4 text-vermilion" />
+            <span className="font-semibold text-ink text-xs uppercase tracking-wider">Von Neumann RAM (0..728)</span>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <form onSubmit={handleJump} className="flex items-center gap-1">
-            <input
-              type="number"
-              min={0}
-              max={728}
-              placeholder="Addr"
-              aria-label="Jump to RAM address"
-              value={jumpAddr}
-              onChange={(e) => setJumpAddr(e.target.value)}
-              className="w-14 rounded border border-line bg-void px-1.5 py-0.5 text-[10px] text-ink outline-none focus:border-vermilion-400/50"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <form onSubmit={handleJump} className="flex items-center gap-1">
+              <input
+                type="number"
+                min={0}
+                max={728}
+                placeholder="Addr"
+                aria-label="Jump to RAM address"
+                value={jumpAddr}
+                onChange={(e) => setJumpAddr(e.target.value)}
+                className="w-14 rounded border border-line bg-card px-1.5 py-0.5 text-[10px] text-ink outline-none focus:border-vermilion/50 focus:ring-1 focus:ring-vermilion/30"
+              />
+              <button
+                type="submit"
+                className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
+              >
+                Go
+              </button>
+            </form>
+
+            <div className="h-4 w-px bg-line mx-1" />
+
             <button
-              type="submit"
-              className="rounded bg-void-soft border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink"
+              type="button"
+              onClick={() => scrollToAddr(0)}
+              className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
             >
-              Go
+              Start
             </button>
-          </form>
+            <button
+              type="button"
+              onClick={() => scrollToAddr(state.pc)}
+              className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
+            >
+              PC
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToAddr(state.sp)}
+              className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
+            >
+              SP
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToAddr(100)}
+              className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
+            >
+              100
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToAddr(200)}
+              className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
+            >
+              200
+            </button>
 
-          <div className="h-4 w-px bg-line mx-1" />
+            <label className="flex items-center gap-1.5 cursor-pointer ml-2">
+              <input
+                type="checkbox"
+                checked={filterNonZero}
+                onChange={(e) => setFilterNonZero(e.target.checked)}
+                className="size-3 accent-vermilion"
+              />
+              <span className="text-[10px] text-graphite select-none">Non-zero</span>
+            </label>
+          </div>
+        </div>
 
-          <button
-            type="button"
-            onClick={() => scrollToAddr(0)}
-            className="rounded bg-void-soft border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink"
-          >
-            Start
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToAddr(state.pc)}
-            className="rounded bg-void-soft border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink"
-          >
-            PC
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToAddr(state.sp)}
-            className="rounded bg-void-soft border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink"
-          >
-            SP
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToAddr(100)}
-            className="rounded bg-void-soft border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink"
-          >
-            100
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToAddr(200)}
-            className="rounded bg-void-soft border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink"
-          >
-            200
-          </button>
-
-          <label className="flex items-center gap-1.5 cursor-pointer ml-2">
-            <input
-              type="checkbox"
-              checked={filterNonZero}
-              onChange={(e) => setFilterNonZero(e.target.checked)}
-              className="size-3 accent-vermilion-500"
-            />
-            <span className="text-[10px] text-graphite select-none">Non-zero</span>
-          </label>
+        <div className="flex flex-wrap items-center gap-3 text-[10px] text-graphite pt-1">
+          <span className="inline-flex items-center gap-1">
+            <span className="size-2 rounded-full bg-vermilion" />
+            <span>PC = vermilion</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="size-2 rounded-full bg-amber" />
+            <span>SP = amber</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="size-2 rounded-full bg-teal" />
+            <span>Written = teal</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="size-2 rounded-full bg-ink" />
+            <span>Non-zero = ink</span>
+          </span>
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar">
         <table className="w-full border-collapse">
-          <thead className="sticky top-0 bg-void-soft/95 backdrop-blur-sm z-10">
+          <thead className="sticky top-0 bg-card/95 backdrop-blur-sm z-10">
             <tr className="text-left text-[9px] text-graphite/60 border-b border-line/50">
-              <th className="py-1.5 font-medium w-20 text-left pl-2">Addr</th>
+              <th className="py-1.5 font-medium w-24 text-left pl-2">Addr</th>
               <th className="py-1.5 font-medium w-16 text-right pr-4">Value</th>
-              <th className="py-1.5 font-medium w-24">Ternary</th>
+              <th className="py-1.5 font-medium w-28">Ternary</th>
               <th className="py-1.5 font-medium">Instruction / Data</th>
             </tr>
           </thead>
@@ -125,6 +200,9 @@ export function RamInspector({ state }: RamInspectorProps) {
               const val = state.ram[addr];
               const isPc = state.pc === addr;
               const isSp = state.sp === addr;
+              const isWritten = Array.isArray(writtenTarget)
+                ? writtenTarget.includes(addr)
+                : writtenTarget === addr;
               const decoded = decodeInstruction(state.ram, addr);
               const disassembly = disassembleInstruction(decoded);
 
@@ -133,33 +211,58 @@ export function RamInspector({ state }: RamInspectorProps) {
                   key={addr}
                   id={`ram-row-${addr}`}
                   data-testid={`ram-row-${addr}`}
-                  className={`group transition-colors hover:bg-white/5 ${
-                    isPc ? "bg-vermilion-500/10" : isSp ? "bg-amber-500/10" : ""
+                  className={`group transition-colors hover:bg-muted/50 ${
+                    isPc
+                      ? "bg-vermilion-soft/40 border-l-2 border-vermilion"
+                      : isSp
+                      ? "bg-amber/20 border-l-2 border-amber"
+                      : isWritten
+                      ? "bg-teal-soft/30 border-l-2 border-teal"
+                      : ""
                   }`}
                 >
                   <td className="py-1.5 pl-2 text-left whitespace-nowrap">
-                    <span className={`text-[10px] ${isPc ? "text-vermilion-300 font-bold" : isSp ? "text-amber-300 font-bold" : "text-graphite/70"}`}>
+                    <span
+                      className={`text-[10px] ${
+                        isPc
+                          ? "text-vermilion font-bold"
+                          : isSp
+                          ? "text-amber font-bold"
+                          : isWritten
+                          ? "text-teal font-bold"
+                          : "text-graphite/70"
+                      }`}
+                    >
                       {addr}
                     </span>
                     {isPc && (
-                      <span className="ml-1.5 rounded bg-vermilion-500/25 px-1 py-0.5 text-[8px] font-bold text-vermilion-200">
+                      <span className="ml-1.5 rounded bg-vermilion-soft px-1 py-0.5 text-[8px] font-bold text-vermilion border border-vermilion/30">
                         PC
                       </span>
                     )}
                     {isSp && (
-                      <span className="ml-1.5 rounded bg-amber-500/25 px-1 py-0.5 text-[8px] font-bold text-amber-200">
+                      <span className="ml-1.5 rounded bg-amber/20 px-1 py-0.5 text-[8px] font-bold text-amber border border-amber/30">
                         SP
                       </span>
                     )}
+                    {isWritten && (
+                      <span className="ml-1.5 inline-flex items-center justify-center size-3.5 rounded-full bg-teal text-cream text-[8px] font-bold" title="Written by last instruction">
+                        W
+                      </span>
+                    )}
                   </td>
-                  <td className={`py-1.5 text-right pr-4 text-[10px] font-medium ${val !== 0 ? "text-ink" : "text-graphite/40"}`}>
+                  <td
+                    className={`py-1.5 text-right pr-4 text-[10px] font-medium ${
+                      val !== 0 ? "text-ink font-bold" : "text-graphite/40"
+                    }`}
+                  >
                     {val}
                   </td>
-                  <td className="py-1.5 font-light text-[9px] text-graphite/50 tabular-nums">
-                    {formatTrits9(val, "T01")}
+                  <td className="py-1.5">
+                    <RamTritDisplay value={val} />
                   </td>
                   <td className="py-1.5 text-[10px]">
-                    <span className={`${val !== 0 ? "text-vermilion-200/90" : "text-graphite/30"}`}>
+                    <span className={`${val !== 0 ? "text-ink/90 font-medium" : "text-graphite/30"}`}>
                       {disassembly}
                     </span>
                   </td>

@@ -1,5 +1,7 @@
 "use client";
 
+import { StepForward, FastForward, Play, Pause, RotateCcw, Gauge } from "lucide-react";
+
 interface CpuControlsPanelProps {
   status: "READY" | "RUNNING" | "HALTED" | "TRAP";
   onStep: () => void;
@@ -7,6 +9,10 @@ interface CpuControlsPanelProps {
   onReset: () => void;
   maxCycles: number;
   onMaxCyclesChange: (cycles: number) => void;
+  isPlaying?: boolean;
+  onTogglePlay?: () => void;
+  speedHz?: number;
+  onSpeedChange?: (hz: number) => void;
 }
 
 export function CpuControlsPanel({
@@ -16,20 +22,25 @@ export function CpuControlsPanel({
   onReset,
   maxCycles,
   onMaxCyclesChange,
+  isPlaying,
+  onTogglePlay,
+  speedHz,
+  onSpeedChange,
 }: CpuControlsPanelProps) {
   const isHalted = status === "HALTED" || status === "TRAP";
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-void-soft/35 p-3 font-mono text-[11px]">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-card p-3.5 font-mono text-xs shadow-xs">
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           data-testid="cpu-step-btn"
           disabled={isHalted}
           onClick={onStep}
-          className="focusable rounded border border-line bg-void-soft/70 px-3 py-1.5 font-medium text-ink transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-40 disabled:hover:border-line disabled:hover:text-ink"
+          className="flex items-center gap-1.5 rounded-lg border border-line bg-muted/50 px-3 py-1.5 font-medium text-ink transition hover:border-vermilion/30 disabled:opacity-40"
         >
-          Step (1 Cycle)
+          <StepForward size={14} />
+          Step
         </button>
 
         <button
@@ -37,40 +48,70 @@ export function CpuControlsPanel({
           data-testid="cpu-run-btn"
           disabled={isHalted}
           onClick={onRun}
-          className="focusable rounded border border-emerald-400/50 bg-emerald-500/20 px-3 py-1.5 font-medium text-emerald-200 transition hover:bg-emerald-500/30 disabled:opacity-40"
+          className="flex items-center gap-1.5 rounded-lg border border-teal/30 bg-teal-soft/20 px-3 py-1.5 font-medium text-teal transition hover:bg-teal-soft/30 disabled:opacity-40"
         >
-          Run to HALT
+          <FastForward size={14} />
+          Run
         </button>
+
+        {onTogglePlay && (
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            className="flex items-center gap-1.5 rounded-lg border border-line bg-muted/50 px-3 py-1.5 font-medium text-ink transition hover:border-teal/30"
+          >
+            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+            {isPlaying ? "Pause" : "Play"}
+          </button>
+        )}
 
         <button
           type="button"
           data-testid="cpu-reset-btn"
           onClick={onReset}
-          className="focusable rounded border border-line bg-void-soft/70 px-3 py-1.5 font-medium text-graphite transition hover:border-vermilion-400/50 hover:text-ink"
+          className="flex items-center gap-1.5 rounded-lg border border-line bg-muted/50 px-3 py-1.5 font-medium text-graphite transition hover:border-vermilion/30 hover:text-ink"
         >
-          Reset CPU
+          <RotateCcw size={14} />
+          Reset
         </button>
       </div>
 
-      <div className="flex items-center gap-2">
-        <label htmlFor="cpu-max-cycles" className="text-graphite text-[10px]">
-          Max Cycles:
-        </label>
-        <input
-          id="cpu-max-cycles"
-          type="number"
-          min={1}
-          max={10000}
-          data-testid="cpu-max-cycles-input"
-          value={maxCycles}
-          onChange={(e) => {
-            const val = parseInt(e.target.value, 10);
-            if (!isNaN(val)) {
-              onMaxCyclesChange(Math.max(1, Math.min(10000, val)));
-            }
-          }}
-          className="w-20 rounded border border-line bg-void px-2 py-1 text-center text-ink outline-none focus:border-vermilion-400/50"
-        />
+      <div className="flex items-center gap-3">
+        {onSpeedChange && speedHz && (
+          <div className="flex items-center gap-2">
+            <Gauge size={14} className="text-graphite" />
+            <select
+              value={speedHz}
+              onChange={(e) => onSpeedChange(Number(e.target.value))}
+              className="rounded-lg border border-line bg-card px-2 py-1 text-ink outline-none"
+            >
+              <option value={1}>1 Hz</option>
+              <option value={4}>4 Hz</option>
+              <option value={12}>12 Hz</option>
+              <option value={30}>30 Hz</option>
+            </select>
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          <label htmlFor="cpu-max-cycles" className="text-graphite">
+            Max Cycles:
+          </label>
+          <input
+            id="cpu-max-cycles"
+            type="number"
+            min={1}
+            max={10000}
+            data-testid="cpu-max-cycles-input"
+            value={maxCycles}
+            onChange={(e) => {
+              const val = parseInt(e.target.value, 10);
+              if (!isNaN(val)) {
+                onMaxCyclesChange(Math.max(1, Math.min(10000, val)));
+              }
+            }}
+            className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-center text-ink outline-none"
+          />
+        </div>
       </div>
     </div>
   );
