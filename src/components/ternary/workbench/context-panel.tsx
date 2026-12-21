@@ -28,7 +28,7 @@ function PanelSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="border-b border-line px-3 py-3 last:border-b-0">
+    <section className="border-b border-line px-4 py-3.5 last:border-b-0">
       <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-graphite">
         {title}
       </h2>
@@ -45,7 +45,7 @@ export function WorkbenchContextPanel({ system }: { system: System }) {
   return (
     <aside
       aria-label="Workbench reference"
-      className="overflow-hidden rounded-lg border border-line bg-void-soft/45"
+      className="overflow-hidden rounded-xl border border-line bg-void-soft/45 shadow-sm"
     >
       <PanelSection title="Quick trit legend">
         <div
@@ -56,7 +56,7 @@ export function WorkbenchContextPanel({ system }: { system: System }) {
           {values.map((value) => (
             <div
               key={value}
-              className="flex items-center justify-between gap-3 rounded border border-line/70 bg-void/40 px-2 py-1.5"
+              className="flex items-center justify-between gap-3 rounded-lg border border-line/70 bg-void/40 px-3 py-2 transition hover:border-vermilion-400/40 hover:bg-void-soft/80"
             >
               <TritBadge value={value} system={system} />
               <span className="text-right font-mono text-[11px] text-graphite">

@@ -23,7 +23,7 @@ export function SystemSwitcher({
     <div
       role="group"
       aria-label="Number system"
-      className="inline-flex items-center rounded-lg border border-line bg-void-soft/80 p-0.5"
+      className="inline-flex items-center rounded-lg border border-line bg-void-soft/80 p-0.5 shadow-sm"
     >
       {SYSTEMS.map((option) => {
         const active = option === system;
@@ -36,7 +36,7 @@ export function SystemSwitcher({
             onClick={() => onChange(option)}
             className={`focusable flex items-center gap-2 rounded-md px-3 py-1.5 text-left transition ${
               active
-                ? "bg-vermilion-500/15 text-vermilion-100 ring-1 ring-vermilion-400/40"
+                ? "bg-vermilion-500/15 text-vermilion-100 ring-1 ring-inset ring-vermilion-400/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
                 : "text-graphite hover:bg-white/5 hover:text-ink"
             }`}
           >

@@ -49,11 +49,14 @@ export function ModuleNav({
       <div
         role="tablist"
         aria-label="Ternary Lab modules"
-        className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-start lg:gap-x-6 lg:gap-y-2"
+        className="flex flex-row overflow-x-auto scrollbar-none items-stretch gap-2.5 pb-1 lg:flex-row lg:flex-wrap lg:items-start lg:gap-4 lg:overflow-visible"
       >
         {MODULE_GROUPS.map((group) => (
-          <div key={group.title} className="flex flex-col gap-1">
-            <span className="mono-label text-[10px] text-graphite/70">
+          <div
+            key={group.title}
+            className="flex shrink-0 flex-col gap-1.5 rounded-lg border border-line bg-void-soft/50 p-2 shadow-sm"
+          >
+            <span className="mono-label px-1 text-[10px] text-graphite/80">
               {group.title}
             </span>
             <div className="flex flex-wrap items-center gap-1">
@@ -73,10 +76,10 @@ export function ModuleNav({
                     tabIndex={selected ? 0 : -1}
                     onClick={() => onSelect(module.id)}
                     onKeyDown={(event) => handleKeyDown(event, module.id)}
-                    className={`focusable shrink-0 rounded border px-2.5 py-1 text-[11px] font-medium transition ${
+                    className={`focusable shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                       selected
-                        ? "border-vermilion-400/50 bg-vermilion-500/15 text-vermilion-100"
-                        : "border-transparent text-graphite hover:border-line hover:bg-white/5 hover:text-ink"
+                        ? "bg-vermilion-500/15 text-vermilion-100 ring-1 ring-inset ring-vermilion-400/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                        : "text-graphite hover:bg-white/5 hover:text-ink"
                     }`}
                   >
                     {module.label}

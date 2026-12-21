@@ -19,7 +19,7 @@ import { SystemSwitcher } from "./workbench/system-switcher";
 import { ModuleNav } from "./workbench/module-nav";
 import { WorkbenchContextPanel } from "./workbench/context-panel";
 import { TernaryKeyboardShortcuts } from "./workbench/keyboard-shortcuts";
-import { moduleLabel, type ModuleId } from "./workbench/modules";
+import { moduleLabel, moduleDescription, type ModuleId } from "./workbench/modules";
 
 function ModuleWorkspace({
   module,
@@ -156,12 +156,12 @@ export function TernaryLab() {
       data-testid="ternary-workbench"
       className="dark flex min-h-screen w-full flex-col bg-void text-ink"
     >
-      <header className="sticky top-0 z-20 border-b border-line bg-void/95 backdrop-blur">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+      <header className="sticky top-0 z-25 border-b border-line bg-gradient-to-b from-void/95 to-void-soft/90 backdrop-blur">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <a
               href="/simulator"
-              className="focusable inline-flex items-center gap-1.5 rounded border border-line bg-void-soft/70 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
+              className="focusable inline-flex items-center gap-1.5 rounded-lg border border-line bg-void-soft/70 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 shadow-sm"
             >
               <span aria-hidden="true">←</span>
               Simulator
@@ -181,7 +181,7 @@ export function TernaryLab() {
             <SystemSwitcher system={system} onChange={setSystem} />
             <span
               data-testid="workbench-status"
-              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-void-soft/80 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-graphite"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-void-soft/80 px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-graphite shadow-sm"
             >
               <span
                 className="size-1.5 animate-pulse rounded-full bg-teal-400"
@@ -202,19 +202,19 @@ export function TernaryLab() {
           </div>
         </div>
 
-        <div className="border-t border-line/70 px-4 py-2">
+        <div className="border-t border-line/70 px-3 py-2.5 sm:px-6">
           <TernaryMetricsBar system={system} activeModule={currentModule} />
         </div>
       </header>
 
-      <div className="border-b border-line bg-void-soft/25 px-4 py-2.5 space-y-2">
+      <div className="border-b border-line bg-void-soft/25 px-3 py-3 sm:px-6 space-y-3">
         <ModuleNav active={currentModule} onSelect={setCurrentModule} />
         {shareNotice && (
           <div
             data-testid="ternary-share-notice"
             role="status"
             data-status={shareNotice.type}
-            className={`rounded border px-3 py-1.5 font-mono text-[10px] ${
+            className={`rounded-lg border px-3 py-2 font-mono text-[10px] shadow-sm ${
               shareNotice.type === "ok"
                 ? "border-teal-500/30 bg-teal-500/10 text-teal-300"
                 : "border-vermilion-500/30 bg-vermilion-500/10 text-vermilion-300"
@@ -225,23 +225,28 @@ export function TernaryLab() {
         )}
       </div>
 
-      <div className="grid flex-1 grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
+      <div className="grid flex-1 grid-cols-1 gap-4 px-3 py-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
         <main className="min-w-0">
           <div
             role="tabpanel"
             id={`ternary-panel-${currentModule}`}
             aria-labelledby={`ternary-tab-${currentModule}`}
             tabIndex={0}
-            className="focusable min-h-[60vh] rounded-lg border border-line bg-void-soft/35 p-4 lg:p-5"
+            className="focusable min-h-[60vh] rounded-xl border border-line bg-gradient-to-b from-void-soft/60 to-void-soft/30 p-4 shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_8px_24px_-16px_rgba(0,0,0,0.8)] lg:p-6"
           >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-              <div className="flex items-baseline gap-2">
-                <span className="mono-label text-[10px] text-graphite/70">
-                  Module
-                </span>
-                <span className="font-display text-base text-ink">
-                  {moduleLabel(currentModule)}
-                </span>
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-baseline gap-2">
+                  <span className="mono-label text-[10px] text-graphite/70">
+                    Module
+                  </span>
+                  <span className="font-display text-lg text-ink">
+                    {moduleLabel(currentModule)}
+                  </span>
+                </div>
+                <p className="text-xs text-graphite">
+                  {moduleDescription(currentModule)}
+                </p>
               </div>
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-graphite/70">
                 {system} · classical

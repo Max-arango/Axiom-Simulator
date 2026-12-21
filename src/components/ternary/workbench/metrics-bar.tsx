@@ -23,17 +23,17 @@ function Metric({
   testId?: string;
 }) {
   return (
-    <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-      <span className="text-[10px] uppercase tracking-[0.16em] text-graphite/80">
+    <div className="inline-flex items-center gap-2 rounded-lg border border-line bg-void-soft/50 px-2.5 py-1 font-mono text-[11px] shadow-sm">
+      <span className="text-[10px] uppercase tracking-[0.16em] text-graphite/70">
         {label}
       </span>
       <span
         data-testid={testId}
-        className="text-ink tabular-nums"
+        className="text-ink tabular-nums font-medium"
       >
         {value}
       </span>
-    </span>
+    </div>
   );
 }
 
@@ -48,7 +48,7 @@ export function TernaryMetricsBar({
   return (
     <div
       data-testid="ternary-metrics"
-      className="flex flex-wrap items-center gap-x-5 gap-y-1.5 font-mono text-[11px]"
+      className="flex flex-wrap items-center gap-2"
     >
       <Metric
         label="Active System"
@@ -66,10 +66,10 @@ export function TernaryMetricsBar({
         value={moduleLabel(activeModule)}
         testId="metric-active-module"
       />
-      <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-teal-400/35 bg-teal-500/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-teal-300">
+      <div className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-teal-400/35 bg-teal-500/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-teal-300 shadow-sm">
         <span className="size-1.5 rounded-full bg-teal-400" aria-hidden="true" />
         Classical logic
-      </span>
+      </div>
     </div>
   );
 }
