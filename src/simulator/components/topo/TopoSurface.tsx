@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useWebGLStatus, WebGLStatusOverlay } from "../webgl/WebGLStatus.tsx";
 import { perspective, multiply, orbitView, project, type Mat4 } from "../graph/mat4.ts";
 import { buildTopoMesh } from "../../topo/mesh.ts";
 import { useTopo } from "../../topo/topoStore.ts";
@@ -149,6 +150,8 @@ export function TopoSurface() {
     iboType: IndexType; lboType: IndexType;
   } | null>(null);
 
+  const { status, markUnavailable } = useWebGLStatus(ref);
+
   const sourceId = useTopo((s) => s.sourceId);
   const targetId = useTopo((s) => s.targetId);
   const t = useTopo((s) => s.t);
@@ -180,7 +183,10 @@ export function TopoSurface() {
     // preserveDrawingBuffer keeps the presented frame readable (toDataURL / readPixels)
     // after the browser composites it. The image on screen is unchanged.
     const gl = canvas.getContext("webgl", { antialias: true, preserveDrawingBuffer: true });
-    if (!gl) return;
+    if (!gl) {
+      queueMicrotask(() => markUnavailable());
+      return;
+    }
     const solid = makeProgram(gl, FS), line = makeProgram(gl, LINE_FS);
     gl.enable(gl.DEPTH_TEST);
     glRef.current = {
@@ -380,6 +386,7 @@ export function TopoSurface() {
       >
         {pickLabel}
       </div>
+      <WebGLStatusOverlay status={status} label="The topology surface" />
     </>
   );
 }

@@ -67,7 +67,7 @@ export function InstrumentFrame({
         {meta ? (
           <div
             className={cn(
-              "mono-label shrink-0 tabular-nums",
+              "mono-label min-w-0 max-w-[50%] text-right break-words tabular-nums",
               dark ? "text-cream/50" : "text-graphite/80"
             )}
           >

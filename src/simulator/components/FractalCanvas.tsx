@@ -3,6 +3,7 @@ import { Renderer } from "../webgl/Renderer.ts";
 import { buildCustomShader } from "../webgl/customShader.ts";
 import { useStore } from "../store.ts";
 import { FRACTAL_BY_ID } from "../fractals/registry.ts";
+import { useWebGLStatus, WebGLStatusOverlay } from "./webgl/WebGLStatus.tsx";
 
 export interface Stats {
   fps: number;
@@ -28,6 +29,7 @@ export function FractalCanvas({ onStats }: { onStats: (s: Stats) => void }) {
   const rendererRef = useRef<Renderer | null>(null);
   const dirty = useRef(true);
   const [error, setError] = useState<string | null>(null);
+  const webgl = useWebGLStatus(canvasRef);
 
   // Set up renderer + resize + render loop once.
   useEffect(() => {
@@ -41,6 +43,7 @@ export function FractalCanvas({ onStats }: { onStats: (s: Stats) => void }) {
       // a failed WebGL setup from a callback so the update is not synchronous
       // in this effect.
       const id = requestAnimationFrame(() => setError(message));
+      queueMicrotask(() => webgl.markUnavailable());
       return () => cancelAnimationFrame(id);
     }
     rendererRef.current = renderer;
@@ -191,22 +194,10 @@ export function FractalCanvas({ onStats }: { onStats: (s: Stats) => void }) {
   const pickMode = useStore((s) => s.pickMode);
   const usesC = useStore((s) => FRACTAL_BY_ID[s.activeId].usesJuliaC);
 
-  if (error) {
-    return (
-      <div className="flex h-full items-center justify-center p-8 text-center text-red-300">
-        <div>
-          <p className="mb-2 font-semibold">WebGL error</p>
-          <p className="text-sm text-red-200/70">{error}</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <canvas
-      ref={canvasRef}
-      className="h-full w-full touch-none"
-      style={{ cursor: pickMode && !usesC ? "crosshair" : "grab", display: "block" }}
-    />
+    <div className="relative h-full w-full">
+      <canvas ref={canvasRef} className="h-full w-full touch-none" style={{ cursor: pickMode && !usesC ? "crosshair" : "grab", display: "block" }} />
+      {error ? <WebGLStatusOverlay status="unavailable" label="The Fractal Lab" /> : <WebGLStatusOverlay status={webgl.status} label="The Fractal Lab" />}
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useWebGLStatus, WebGLStatusOverlay } from "../webgl/WebGLStatus.tsx";
 import { perspective, multiply, orbitView } from "../graph/mat4.ts";
 import { rotate4, project4to3, type Vec4 } from "../../fourd/vec4.ts";
 import { useFour } from "../../fourd/fourStore.ts";
@@ -40,10 +41,15 @@ export function Plot4D({ shape }: { shape: Shape }) {
   const playing = useFour((s) => s.anim.playing);
   const speed = useFour((s) => s.anim.speed);
 
+  const { status, markUnavailable } = useWebGLStatus(ref);
+
   useEffect(() => {
     const canvas = ref.current!;
     const gl = canvas.getContext("webgl", { antialias: true });
-    if (!gl) return;
+    if (!gl) {
+      queueMicrotask(() => markUnavailable());
+      return;
+    }
     const prog = gl.createProgram()!;
     gl.attachShader(prog, shader(gl, gl.VERTEX_SHADER, VS));
     gl.attachShader(prog, shader(gl, gl.FRAGMENT_SHADER, FS));
@@ -154,7 +160,10 @@ export function Plot4D({ shape }: { shape: Shape }) {
   };
 
   return (
-    <canvas ref={ref} className="absolute inset-0 h-full w-full touch-none" style={{ display: "block", cursor: "grab" }}
-      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} />
+    <>
+      <canvas ref={ref} className="absolute inset-0 h-full w-full touch-none" style={{ display: "block", cursor: "grab" }}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} />
+      <WebGLStatusOverlay status={status} label="The 4D viewer" />
+    </>
   );
 }

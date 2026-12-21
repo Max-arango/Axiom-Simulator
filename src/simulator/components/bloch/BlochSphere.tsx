@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useWebGLStatus, WebGLStatusOverlay } from "../webgl/WebGLStatus.tsx";
 import { perspective, multiply, orbitView, project, type Mat4 } from "../graph/mat4.ts";
 import { buildBlochGeo, buildDynamic, buildPreview } from "./blochGeo.ts";
 import { useBloch } from "../../bloch/blochStore.ts";
@@ -48,11 +49,16 @@ export function BlochSphere() {
   const data = useRef({ vec: blochVector(state), traj: trajectory, state, preview, showTrail });
   data.current = { vec: blochVector(state), traj: trajectory, state, preview, showTrail };
 
+  const { status, markUnavailable } = useWebGLStatus(canvasRef);
+
   // Init GL once.
   useEffect(() => {
     const canvas = canvasRef.current!;
     const gl = canvas.getContext("webgl", { antialias: true });
-    if (!gl) return;
+    if (!gl) {
+      queueMicrotask(() => markUnavailable());
+      return;
+    }
     const prog = gl.createProgram()!;
     gl.attachShader(prog, shader(gl, gl.VERTEX_SHADER, VS));
     gl.attachShader(prog, shader(gl, gl.FRAGMENT_SHADER, FS));
@@ -194,6 +200,7 @@ export function BlochSphere() {
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" style={{ display: "block", cursor: "grab" }}
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} />
       <canvas ref={labelRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+      <WebGLStatusOverlay status={status} label="The Bloch sphere" />
     </>
   );
 }
