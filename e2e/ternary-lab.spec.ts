@@ -171,3 +171,160 @@ test("simulator home exposes the Ternary Lab external entry", async ({
   await expect(page).toHaveURL(/\/ternary$/);
   await expect(page.getByRole("heading", { name: "Ternary Lab" })).toBeVisible();
 });
+
+test("theme toggle switches dark/light, persists, and hydrates without mismatch", async ({
+  page,
+}) => {
+  const errors = trackPageErrors(page);
+  const hydrationErrors: string[] = [];
+  page.on("console", (message) => {
+    if (/hydrat/i.test(message.text())) hydrationErrors.push(message.text());
+  });
+  await page.goto("/ternary");
+  const root = page.getByTestId("ternary-workbench");
+  await expect(root).toHaveAttribute("data-ternary-theme", "dark");
+  await expect(root).toHaveClass(/\bdark\b/);
+
+  await page.getByTestId("ternary-theme-toggle").click();
+  await expect(root).toHaveAttribute("data-ternary-theme", "light");
+  await expect(root).not.toHaveClass(/\bdark\b/);
+  expect(await page.evaluate(() => localStorage.getItem("axiom-ternary-theme"))).toBe("light");
+  const bg = await root.evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(bg).toBe("rgb(250, 249, 245)");
+  // Text stays readable: dark ink on the light surface.
+  const fg = await root.evaluate((node) => getComputedStyle(node).color);
+  expect(fg).toBe("rgb(27, 26, 22)");
+
+  await page.reload();
+  await expect(page.getByTestId("ternary-workbench")).toHaveAttribute(
+    "data-ternary-theme",
+    "light",
+  );
+  await page.getByTestId("ternary-theme-toggle").click();
+  await expect(page.getByTestId("ternary-workbench")).toHaveAttribute(
+    "data-ternary-theme",
+    "dark",
+  );
+  expect(await page.evaluate(() => localStorage.getItem("axiom-ternary-theme"))).toBe("dark");
+  expect(hydrationErrors).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("EN/ES toggle translates the workbench and persists in axiom-lang", async ({
+  page,
+}) => {
+  const errors = trackPageErrors(page);
+  await page.goto("/ternary");
+  const langToggle = page.getByTestId("ternary-lang-toggle");
+  await expect(langToggle).toHaveText("EN");
+  await langToggle.click();
+  await expect(langToggle).toHaveText("ES");
+  expect(await page.evaluate(() => localStorage.getItem("axiom-lang"))).toBe("es");
+  await expect(page.getByRole("link", { name: /Simulador/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Circuitos", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Tabla de verdad", exact: true })).toBeVisible();
+  await expect(page.getByText("Leyenda rápida de trits")).toBeVisible();
+  await expect(page.getByText("Sistema activo")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Circuitos", exact: true }).click();
+  await expect(page.getByText("Paleta de compuertas")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ejecutar", exact: true })).toBeVisible();
+  await expect(page.getByText("Añadir nodos")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByTestId("ternary-lang-toggle")).toHaveText("ES");
+  await page.getByTestId("ternary-lang-toggle").click();
+  await expect(page.getByRole("tab", { name: "Circuits", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("axiom-lang"))).toBe("en");
+  expect(errors).toEqual([]);
+});
+
+test("gate palette chips drag and drop onto the circuit canvas, click-to-add still works", async ({
+  page,
+}) => {
+  const errors = trackPageErrors(page);
+  await page.goto("/ternary");
+  await page.getByRole("tab", { name: "Circuits", exact: true }).click();
+  const canvas = page.getByTestId("ternary-circuit-canvas");
+  await expect(canvas).toBeVisible();
+  const cards = canvas.locator('[data-slot="card"]');
+  const before = await cards.count();
+  expect(before).toBe(6);
+
+  const chip = page.getByRole("button", { name: "OR", exact: true });
+  await expect(chip).toHaveAttribute("draggable", "true");
+  // The sticky header can leave the palette above the viewport after selecting
+  // the tab; a native HTML5 drag only starts from a visible source element.
+  // Scroll so both the palette and the top of the canvas are on screen: a drop
+  // at the canvas centre would scroll the source chip out of view mid-drag.
+  await page.getByText("Gate Palette", { exact: true }).evaluate((node) =>
+    node.scrollIntoView({ block: "start", behavior: "instant" }),
+  );
+  await expect(chip).toBeInViewport();
+  await expect(page.getByTestId("ternary-drop-hint")).toBeInViewport();
+  const chipBox = await chip.boundingBox();
+  const canvasBox = await canvas.boundingBox();
+  if (!chipBox || !canvasBox) throw new Error("chip or canvas has no bounding box");
+  await page.mouse.move(chipBox.x + chipBox.width / 2, chipBox.y + chipBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(chipBox.x + chipBox.width / 2 + 12, chipBox.y + chipBox.height / 2 + 8, { steps: 4 });
+  await page.mouse.move(canvasBox.x + 200, canvasBox.y + 24, { steps: 12 });
+  await expect(canvas).toHaveAttribute("data-drag-over", "true");
+  await page.mouse.up();
+  await expect(cards).toHaveCount(before + 1);
+  await expect(canvas.getByText("OR(n7)")).toBeVisible();
+  await expect(page.getByTestId("ternary-drop-hint")).toContainText("OR added to the circuit");
+  await expect(canvas).toHaveAttribute("data-drag-over", "false");
+
+  // Click-to-select + "+ Gate" path remains intact.
+  await page.getByRole("button", { name: "NOT", exact: true }).click();
+  await expect(page.getByRole("button", { name: "NOT", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "+ Gate", exact: true }).click();
+  await expect(cards).toHaveCount(before + 2);
+  await expect(canvas.getByText("NOT(n8)")).toBeVisible();
+
+  // Keyboard: focus a chip and activate with Enter selects it.
+  const compare = page.getByRole("button", { name: "COMPARE", exact: true });
+  await compare.focus();
+  await page.keyboard.press("Enter");
+  await expect(compare).toHaveAttribute("aria-pressed", "true");
+  expect(errors).toEqual([]);
+});
+
+test("360x640 mobile: no horizontal overflow and touch targets are at least 40px", async ({
+  page,
+}) => {
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/ternary");
+  const overflow = () =>
+    page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  const checkTargets = async (selector: string) => {
+    const items = page.locator(selector);
+    const count = await items.count();
+    for (let i = 0; i < count; i++) {
+      const item = items.nth(i);
+      if (!(await item.isVisible())) continue;
+      const box = await item.boundingBox();
+      if (!box) continue;
+      expect(box.height, `${selector} #${i} height`).toBeGreaterThanOrEqual(40);
+    }
+  };
+
+  await checkTargets('[data-testid="ternary-workbench"] header a, [data-testid="ternary-workbench"] header button');
+  await checkTargets('[role="tab"]');
+
+  for (const name of MODULES.map((module) => module.name)) {
+    await page.getByRole("tab", { name, exact: true }).click();
+    expect(await overflow(), `overflow in ${name}`).toBeLessThanOrEqual(0);
+    await checkTargets('[role="tabpanel"] button, [role="tabpanel"] [data-slot="select-trigger"]');
+  }
+  expect(errors).toEqual([]);
+});

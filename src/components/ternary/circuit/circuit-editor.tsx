@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type DragEvent } from "react";
 import { z } from "zod";
 import { buildShareUrl } from "@/lib/share-url";
 import {
@@ -43,6 +43,14 @@ import {
   GATE_DESCRIPTIONS,
   GateChip,
 } from "../workbench/gate-chip";
+import { useTernaryLang, TERNARY_STRINGS } from "../workbench/preferences";
+
+/** dataTransfer MIME type for gates dragged from the Ternary Lab palette. */
+const GATE_DRAG_TYPE = "application/x-axiom-ternary-gate";
+
+function isGateName(value: string): value is GateName {
+  return (GATE_NAMES as readonly string[]).includes(value);
+}
 
 const GATE_NAMES = Object.keys(GATE_ARITY) as GateName[];
 const NONE = "__none__"; // Radix Select can't hold value="" — sentinel to clear a wire.
@@ -195,6 +203,11 @@ export function CircuitEditor({
   const [persistError, setPersistError] = useState<string | null>(null);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
   const [shareUrlFallback, setShareUrlFallback] = useState<string | null>(null);
+  const { lang } = useTernaryLang();
+  const t = TERNARY_STRINGS[lang];
+  const [draggingGate, setDraggingGate] = useState<GateName | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [dropNotice, setDropNotice] = useState<string | null>(null);
 
   const handleShare = () => {
     setShareUrlFallback(null);
@@ -411,8 +424,55 @@ export function CircuitEditor({
     columns.push(aligned.nodes.filter((n) => (depths[n.id] ?? 0) === d));
 
   const stepLabel = shownStep
-    ? `Step ${shownStep.index + 1}/${shownStep.frames.length}`
-    : "Step";
+    ? `${t.step} ${shownStep.index + 1}/${shownStep.frames.length}`
+    : t.step;
+
+  const handleGateDragStart = (gate: GateName) => (event: DragEvent<HTMLButtonElement>) => {
+    event.dataTransfer.setData(GATE_DRAG_TYPE, gate);
+    event.dataTransfer.setData("text/plain", gate);
+    event.dataTransfer.effectAllowed = "copy";
+    setDraggingGate(gate);
+    setDropNotice(null);
+  };
+  const handleGateDragEnd = () => {
+    setDraggingGate(null);
+    setDragOver(false);
+  };
+  const isGateDrag = (event: DragEvent<HTMLElement>): boolean =>
+    draggingGate !== null || Array.from(event.dataTransfer.types).includes(GATE_DRAG_TYPE);
+  const handleCanvasDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!isGateDrag(event) || atNodeCap) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    if (!dragOver) setDragOver(true);
+  };
+  const handleCanvasDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget;
+    if (next instanceof Node && event.currentTarget.contains(next)) return;
+    // Chromium can leave relatedTarget null while the pointer is still over a
+    // child node of the canvas (autoscroll, child swaps); keep the highlight if
+    // the pointer is still geometrically inside the drop zone.
+    if (next === null) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const inside =
+        event.clientX > rect.left &&
+        event.clientX < rect.right &&
+        event.clientY > rect.top &&
+        event.clientY < rect.bottom;
+      if (inside) return;
+    }
+    setDragOver(false);
+  };
+  const handleCanvasDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragOver(false);
+    setDraggingGate(null);
+    const raw = event.dataTransfer.getData(GATE_DRAG_TYPE) || event.dataTransfer.getData("text/plain") || draggingGate || "";
+    if (!isGateName(raw) || atNodeCap) return;
+    setGateToAdd(raw);
+    addNode({ kind: "gate", gate: raw });
+    setDropNotice(`${raw} ${t.gateAdded}`);
+  };
 
   return (
     <div className="space-y-6">
@@ -427,7 +487,7 @@ export function CircuitEditor({
         {/* Cluster 1: Add nodes */}
         <div className="rounded-xl border border-line bg-void-soft/50 p-3 space-y-3 shadow-sm">
           <div className="mono-label text-[10px] uppercase tracking-widest text-graphite">
-            Add Nodes
+            {t.toolbarAddNodes}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -439,7 +499,7 @@ export function CircuitEditor({
               }
               className="h-8 text-xs font-mono"
             >
-              + Input
+              {t.addInput}
             </Button>
             <Button
               size="sm"
@@ -448,7 +508,7 @@ export function CircuitEditor({
               onClick={() => addNode({ kind: "output", label: `out${nextId}` })}
               className="h-8 text-xs font-mono"
             >
-              + Output
+              {t.addOutput}
             </Button>
           </div>
           <div className="flex items-center gap-1.5">
@@ -474,7 +534,7 @@ export function CircuitEditor({
               onClick={() => addNode({ kind: "gate", gate: gateToAdd })}
               className="h-8 text-xs font-mono whitespace-nowrap"
             >
-              + Gate
+              {t.addGate}
             </Button>
           </div>
           <div className="text-muted-foreground font-mono text-[10px]">
@@ -485,7 +545,7 @@ export function CircuitEditor({
         {/* Cluster 2: Simulate */}
         <div className="rounded-xl border border-line bg-void-soft/50 p-3 space-y-3 shadow-sm">
           <div className="mono-label text-[10px] uppercase tracking-widest text-graphite">
-            Simulate
+            {t.toolbarSimulate}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -494,7 +554,7 @@ export function CircuitEditor({
               disabled={!v.ok}
               className="h-8 font-mono text-xs bg-vermilion-500/20 text-vermilion-100 hover:bg-vermilion-500/30 border border-vermilion-400/40"
             >
-              Run
+              {t.run}
             </Button>
             <Button
               size="sm"
@@ -511,7 +571,7 @@ export function CircuitEditor({
               onClick={clearRun}
               className="h-8 font-mono text-xs"
             >
-              Reset
+              {t.reset}
             </Button>
           </div>
           <div className="text-muted-foreground text-[11px]">
@@ -522,7 +582,7 @@ export function CircuitEditor({
         {/* Cluster 3: Save · Load · Share */}
         <div className="rounded-xl border border-line bg-void-soft/50 p-3 space-y-3 shadow-sm">
           <div className="mono-label text-[10px] uppercase tracking-widest text-graphite">
-            Save · Load · Share
+            {t.toolbarSaveLoadShare}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1">
@@ -531,10 +591,10 @@ export function CircuitEditor({
                 value={saveName}
                 onChange={(e) => setSaveName(e.target.value)}
                 className="h-8 w-28 font-mono text-xs"
-                placeholder="name"
+                placeholder={t.namePlaceholder}
               />
               <Button size="sm" variant="outline" onClick={save} className="h-8 text-xs font-mono">
-                Save
+                {t.save}
               </Button>
             </div>
             <div className="flex items-center gap-1">
@@ -544,7 +604,7 @@ export function CircuitEditor({
                 disabled={saved.length === 0}
               >
                 <SelectTrigger className="h-8 w-28 font-mono text-xs">
-                  <SelectValue placeholder="saved…" />
+                  <SelectValue placeholder={t.savedPlaceholder} />
                 </SelectTrigger>
                 <SelectContent>
                   {saved.map((name) => (
@@ -561,7 +621,7 @@ export function CircuitEditor({
                 onClick={() => load(loadName)}
                 className="h-8 text-xs font-mono"
               >
-                Load
+                {t.load}
               </Button>
             </div>
             <Button
@@ -571,7 +631,7 @@ export function CircuitEditor({
               onClick={handleShare}
               className="h-8 text-xs font-mono"
             >
-              Share URL
+              {t.shareUrl}
             </Button>
           </div>
         </div>
@@ -603,17 +663,17 @@ export function CircuitEditor({
       <section className="space-y-2 rounded-xl border border-line bg-void-soft/40 p-3.5 shadow-sm">
         <div className="flex items-baseline justify-between gap-2">
           <span className="mono-label text-[10px] font-semibold uppercase tracking-widest text-graphite">
-            Gate Palette
+            {t.gatePalette}
           </span>
           <span className="font-mono text-[10px] text-graphite">
-            Click a chip to select for "+ Gate"
+            {t.gatePaletteHint}
           </span>
         </div>
         <div className="flex flex-col gap-2">
           {GATE_CATEGORY_GROUPS.map((group) => (
             <div key={group.category} className="flex flex-wrap items-center gap-1.5">
               <span className="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.14em] text-graphite/70">
-                {group.title}
+                {group.category === "unary" ? t.paletteUnary : group.category === "binary" ? t.paletteBinary : t.paletteCompare}
               </span>
               {group.gates.map((gate) => (
                 <GateChip
@@ -622,6 +682,10 @@ export function CircuitEditor({
                   category={group.category}
                   active={gateToAdd === gate}
                   onClick={() => setGateToAdd(gate)}
+                  draggable={!atNodeCap}
+                  onDragStart={handleGateDragStart(gate)}
+                  onDragEnd={handleGateDragEnd}
+                  dragLabel={t.dragHandle}
                 />
               ))}
             </div>
@@ -668,13 +732,41 @@ export function CircuitEditor({
       )}
 
       {/* Canvas wrapper */}
-      <div className="rounded-xl border border-line bg-[radial-gradient(rgba(240,238,229,0.08)_1px,transparent_1px)] [background-size:16px_16px] bg-void/30 p-4 overflow-x-auto shadow-sm">
+      <div
+        data-testid="ternary-circuit-canvas"
+        data-ternary-dropzone=""
+        data-drag-over={dragOver ? "true" : "false"}
+        onDragOver={handleCanvasDragOver}
+        onDragEnter={handleCanvasDragOver}
+        onDragLeave={handleCanvasDragLeave}
+        onDrop={handleCanvasDrop}
+        className={`rounded-xl border bg-[radial-gradient(rgba(240,238,229,0.08)_1px,transparent_1px)] [background-size:16px_16px] bg-void/30 p-4 overflow-x-auto shadow-sm transition ${
+          dragOver
+            ? "border-vermilion-400 ring-2 ring-vermilion-400/70 bg-vermilion-500/10"
+            : draggingGate
+              ? "border-dashed border-vermilion-400/60"
+              : "border-line"
+        }`}
+      >
+        <div
+          data-testid="ternary-drop-hint"
+          aria-live="polite"
+          className={`mb-3 flex min-h-8 items-center justify-center rounded-md border border-dashed px-3 py-1.5 text-center font-mono text-[11px] transition ${
+            dragOver
+              ? "border-vermilion-300 bg-vermilion-500/20 text-vermilion-100"
+              : draggingGate
+                ? "border-vermilion-400/60 text-vermilion-200"
+                : "border-line/70 text-graphite"
+          }`}
+        >
+          {dragOver ? t.dropActive : dropNotice && !draggingGate ? dropNotice : t.dropHint}
+        </div>
         <div className="flex gap-4 min-w-max pb-2">
           {columns.map((col, d) => (
             <div key={d} className="flex w-64 flex-col gap-3">
               <div className="mono-label rounded-md border border-line bg-void-soft/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest text-graphite shadow-xs inline-flex items-center justify-between">
-                <span>Depth {d}</span>
-                <span className="text-muted-foreground">{col.length} node{col.length === 1 ? "" : "s"}</span>
+                <span>{t.depth} {d}</span>
+                <span className="text-muted-foreground">{col.length} {col.length === 1 ? t.node : t.nodes}</span>
               </div>
               {col.map((n) => {
                 const val = shownValues?.[n.id];

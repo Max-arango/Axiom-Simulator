@@ -3,10 +3,8 @@ import {
   DEFAULT_TRYTE_STATES,
   DEFAULT_TRYTE_WIDTH,
 } from "@/lib/ternary/contracts";
-import { moduleLabel, type ModuleId } from "./modules";
-
-const systemLabel = (system: System): string =>
-  system === "balanced" ? "Balanced" : "Unbalanced";
+import { type ModuleId } from "./modules";
+import { useTernaryLang, TERNARY_STRINGS } from "./preferences";
 
 const alphabet = (system: System): string =>
   tritValues(system)
@@ -45,30 +43,34 @@ export function TernaryMetricsBar({
   system: System;
   activeModule: ModuleId;
 }) {
+  const { lang } = useTernaryLang();
+  const t = TERNARY_STRINGS[lang];
+  const systemLabel = (value: System): string =>
+    value === "balanced" ? t.balanced : t.unbalanced;
   return (
     <div
       data-testid="ternary-metrics"
       className="flex flex-wrap items-center gap-2"
     >
       <Metric
-        label="Active System"
+        label={t.metricActiveSystem}
         value={systemLabel(system)}
         testId="metric-active-system"
       />
-      <Metric label="Trit Alphabet" value={alphabet(system)} testId="metric-trit-alphabet" />
+      <Metric label={t.metricTritAlphabet} value={alphabet(system)} testId="metric-trit-alphabet" />
       <Metric
-        label="Tryte Radix"
+        label={t.metricTryteRadix}
         value={`3^${DEFAULT_TRYTE_WIDTH} = ${DEFAULT_TRYTE_STATES}`}
         testId="metric-tryte-radix"
       />
       <Metric
-        label="Active Module"
-        value={moduleLabel(activeModule)}
+        label={t.metricActiveModule}
+        value={t.moduleLabels[activeModule]}
         testId="metric-active-module"
       />
       <div className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-teal-400/35 bg-teal-500/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-teal-300 shadow-sm">
         <span className="size-1.5 rounded-full bg-teal-400" aria-hidden="true" />
-        Classical logic
+        {t.classicalLogic}
       </div>
     </div>
   );

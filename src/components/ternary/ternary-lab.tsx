@@ -19,7 +19,8 @@ import { SystemSwitcher } from "./workbench/system-switcher";
 import { ModuleNav } from "./workbench/module-nav";
 import { WorkbenchContextPanel } from "./workbench/context-panel";
 import { TernaryKeyboardShortcuts } from "./workbench/keyboard-shortcuts";
-import { moduleLabel, moduleDescription, type ModuleId } from "./workbench/modules";
+import { type ModuleId } from "./workbench/modules";
+import { useTernaryTheme, useTernaryLang, TERNARY_STRINGS, TERNARY_LIGHT_CSS } from "./workbench/preferences";
 
 function ModuleWorkspace({
   module,
@@ -132,6 +133,9 @@ function getTernaryServerHashState() {
 }
 
 export function TernaryLab() {
+  const { theme, toggleTheme } = useTernaryTheme();
+  const { lang, toggleLang } = useTernaryLang();
+  const t = TERNARY_STRINGS[lang];
   const shared = useSyncExternalStore(
     () => () => {},
     getTernaryHashState,
@@ -154,17 +158,19 @@ export function TernaryLab() {
   return (
     <div
       data-testid="ternary-workbench"
-      className="dark flex min-h-screen w-full flex-col bg-void text-ink"
+      data-ternary-theme={theme}
+      className={(theme === "dark" ? "dark " : "") + "flex min-h-screen w-full flex-col bg-void text-ink"}
     >
+      <style>{TERNARY_LIGHT_CSS}</style>
       <header className="sticky top-0 z-25 border-b border-line bg-gradient-to-b from-void/95 to-void-soft/90 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <a
               href="/simulator"
-              className="focusable inline-flex items-center gap-1.5 rounded-lg border border-line bg-void-soft/70 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 shadow-sm"
+              className="focusable inline-flex min-h-[40px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-line bg-void-soft/70 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 shadow-sm"
             >
               <span aria-hidden="true">←</span>
-              Simulator
+              {t.backToSimulator}
             </a>
             <span className="h-6 w-px bg-line" aria-hidden="true" />
             <div className="min-w-0">
@@ -172,13 +178,34 @@ export function TernaryLab() {
                 Ternary Lab
               </h1>
               <p className="text-[10px] uppercase tracking-[0.18em] text-graphite/80">
-                Classical ternary logic workbench
+                {t.subtitle}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <SystemSwitcher system={system} onChange={setSystem} />
+            <button
+              type="button"
+              data-testid="ternary-theme-toggle"
+              onClick={toggleTheme}
+              aria-pressed={theme === "light"}
+              aria-label={theme === "dark" ? t.themeToggleToLight : t.themeToggleToDark}
+              title={theme === "dark" ? t.themeToggleToLight : t.themeToggleToDark}
+              className="focusable inline-flex min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 sm:h-8 items-center justify-center gap-1 rounded-lg border border-line bg-void-soft/80 px-2.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 shadow-sm"
+            >
+              <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>
+              <span>{theme === "dark" ? t.themeLight : t.themeDark}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="ternary-lang-toggle"
+              onClick={toggleLang}
+              aria-label={lang === "en" ? "Switch language to Spanish" : "Cambiar idioma a inglés"}
+              className="focusable inline-flex min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 sm:h-8 items-center justify-center gap-1 rounded-lg border border-line bg-void-soft/80 px-2.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 shadow-sm"
+            >
+              {lang.toUpperCase()}
+            </button>
             <span
               data-testid="workbench-status"
               className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-void-soft/80 px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-graphite shadow-sm"
@@ -187,9 +214,9 @@ export function TernaryLab() {
                 className="size-1.5 animate-pulse rounded-full bg-teal-400"
                 aria-hidden="true"
               />
-              Live
+              {t.live}
               <span className="text-graphite/60">·</span>
-              {system}
+              {lang === "en" ? system : system === "balanced" ? t.balanced : t.unbalanced}
             </span>
             <TernaryKeyboardShortcuts
               onSelectModule={setCurrentModule}
@@ -220,7 +247,11 @@ export function TernaryLab() {
                 : "border-vermilion-500/30 bg-vermilion-500/10 text-vermilion-300"
             }`}
           >
-            {shareNotice.text}
+            {shareNotice.text === "Shared circuit loaded"
+              ? lang === "en"
+                ? shareNotice.text
+                : t.shareLoaded
+              : shareNotice.text}
           </div>
         )}
       </div>
@@ -238,18 +269,18 @@ export function TernaryLab() {
               <div className="flex flex-col gap-0.5">
                 <div className="flex items-baseline gap-2">
                   <span className="mono-label text-[10px] text-graphite/70">
-                    Module
+                    {t.moduleLabelLabel}
                   </span>
                   <span className="font-display text-lg text-ink">
-                    {moduleLabel(currentModule)}
+                    {t.moduleLabels[currentModule]}
                   </span>
                 </div>
                 <p className="text-xs text-graphite">
-                  {moduleDescription(currentModule)}
+                  {t.moduleDescriptions[currentModule]}
                 </p>
               </div>
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-graphite/70">
-                {system} · classical
+                {lang === "en" ? system : system === "balanced" ? t.balanced : t.unbalanced} · {t.classical}
               </span>
             </div>
             <ModuleWorkspace module={currentModule} system={system} initialCircuit={initialCircuit} key={initialCircuit ? `shared-${initialCircuit.system}` : system} />

@@ -2,6 +2,7 @@
 
 import { useRef, type KeyboardEvent } from "react";
 import { MODULE_GROUPS, MODULES, type ModuleId } from "./modules";
+import { useTernaryLang, TERNARY_STRINGS } from "./preferences";
 
 export function ModuleNav({
   active,
@@ -10,6 +11,8 @@ export function ModuleNav({
   active: ModuleId;
   onSelect: (module: ModuleId) => void;
 }) {
+  const { lang } = useTernaryLang();
+  const t = TERNARY_STRINGS[lang];
   const refs = useRef<Partial<Record<ModuleId, HTMLButtonElement | null>>>({});
 
   const focusModule = (index: number) => {
@@ -57,7 +60,7 @@ export function ModuleNav({
             className="flex shrink-0 flex-col gap-1.5 rounded-lg border border-line bg-void-soft/50 p-2 shadow-sm"
           >
             <span className="mono-label px-1 text-[10px] text-graphite/80">
-              {group.title}
+              {t.groups[group.title as keyof typeof t.groups] ?? group.title}
             </span>
             <div className="flex flex-wrap items-center gap-1">
               {group.modules.map((module) => {
@@ -76,13 +79,13 @@ export function ModuleNav({
                     tabIndex={selected ? 0 : -1}
                     onClick={() => onSelect(module.id)}
                     onKeyDown={(event) => handleKeyDown(event, module.id)}
-                    className={`focusable shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                    className={`focusable shrink-0 min-h-[40px] sm:min-h-0 inline-flex items-center justify-center rounded-md px-3 py-1.5 text-xs font-medium transition ${
                       selected
                         ? "bg-vermilion-500/15 text-vermilion-100 ring-1 ring-inset ring-vermilion-400/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
                         : "text-graphite hover:bg-white/5 hover:text-ink"
                     }`}
                   >
-                    {module.label}
+                    {t.moduleLabels[module.id]}
                   </button>
                 );
               })}

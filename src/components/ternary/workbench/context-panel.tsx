@@ -1,23 +1,18 @@
+"use client";
+
 import { tritValues, type System, type Trit } from "@/lib/ternary";
+import { useTernaryLang, TERNARY_STRINGS, type TernaryStrings } from "./preferences";
 import { TritBadge, tritLabel } from "../trit-cell";
 
-const systemTitle = (system: System): string =>
-  system === "balanced" ? "Balanced ternary" : "Unbalanced ternary";
-
-const systemDescription = (system: System): string =>
-  system === "balanced"
-    ? "Signed base-3 alphabet centred on zero. Every integer has a finite representation."
-    : "Unsigned base-3 alphabet starting at zero. Values are non-negative.";
-
-const meaning = (value: Trit, system: System): string => {
+const meaning = (value: Trit, system: System, t: TernaryStrings): string => {
   if (system === "balanced") {
-    if (value < 0) return "Negative sign";
-    if (value === 0) return "Zero / unknown";
-    return "Positive sign";
+    if (value < 0) return t.meaningNeg;
+    if (value === 0) return t.meaningZero;
+    return t.meaningPos;
   }
-  if (value === 0) return "Low level";
-  if (value === 1) return "Middle level";
-  return "High level";
+  if (value === 0) return t.meaningLow;
+  if (value === 1) return t.meaningMid;
+  return t.meaningHigh;
 };
 
 function PanelSection({
@@ -39,6 +34,8 @@ function PanelSection({
 
 /** Contextual reference column shown beside the active workspace on desktop. */
 export function WorkbenchContextPanel({ system }: { system: System }) {
+  const { lang } = useTernaryLang();
+  const t = TERNARY_STRINGS[lang];
   const values = tritValues(system);
   const alphabet = values.map((value) => tritLabel(value, system)).join(" · ");
 
@@ -47,7 +44,7 @@ export function WorkbenchContextPanel({ system }: { system: System }) {
       aria-label="Workbench reference"
       className="overflow-hidden rounded-xl border border-line bg-void-soft/45 shadow-sm"
     >
-      <PanelSection title="Quick trit legend">
+      <PanelSection title={t.contextQuickLegend}>
         <div
           data-testid="trit-legend"
           data-system={system}
@@ -60,28 +57,26 @@ export function WorkbenchContextPanel({ system }: { system: System }) {
             >
               <TritBadge value={value} system={system} />
               <span className="text-right font-mono text-[11px] text-graphite">
-                {meaning(value, system)}
+                {meaning(value, system, t)}
               </span>
             </div>
           ))}
         </div>
       </PanelSection>
 
-      <PanelSection title="System domain">
-        <p className="font-display text-base text-ink">{systemTitle(system)}</p>
+      <PanelSection title={t.contextSystemDomain}>
+        <p className="font-display text-base text-ink">{system === "balanced" ? t.contextBalancedTitle : t.contextUnbalancedTitle}</p>
         <p className="mt-1 font-mono text-[11px] tabular-nums text-vermilion-200">
           {`{ ${alphabet} }`}
         </p>
         <p className="mt-2 text-[11px] leading-relaxed text-graphite">
-          {systemDescription(system)}
+          {system === "balanced" ? t.contextBalancedDesc : t.contextUnbalancedDesc}
         </p>
       </PanelSection>
 
-      <PanelSection title="Classical ternary scope">
+      <PanelSection title={t.contextScope}>
         <p className="text-[11px] leading-relaxed text-graphite">
-          This workbench models classical logical trits only. Values, gates and
-          traces are deterministic symbolic data; no physical quantity, hardware
-          state or measurement process is represented.
+          {t.contextScopeText}
         </p>
       </PanelSection>
     </aside>
