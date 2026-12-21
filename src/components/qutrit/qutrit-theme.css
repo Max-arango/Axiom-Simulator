@@ -1,0 +1,80 @@
+/*
+ * Qutrit Lab light theme. Scoped to the /qutrit root via [data-qutrit-theme="light"].
+ * The lab's dark look relies on the hard-coded --color-void / --color-void-soft
+ * tokens and pale Tailwind tints, so light mode remaps those utilities locally.
+ * Rules are unlayered so they win over Tailwind's layered utilities.
+ */
+[data-qutrit-theme="light"] {
+  color-scheme: light;
+  --background: #faf9f5;
+  --foreground: #1b1a16;
+  --card: #ffffff;
+  --card-foreground: #1b1a16;
+  --popover: #ffffff;
+  --popover-foreground: #1b1a16;
+  --muted: #f1efe7;
+  --muted-foreground: #5f5c52;
+  --secondary: #efece3;
+  --secondary-foreground: #2a2921;
+  --accent: #f1efe7;
+  --border: #ddd9cb;
+  --input: #ddd9cb;
+  background-color: #faf9f5;
+  color: #1b1a16;
+}
+
+[data-qutrit-theme="light"] .bg-void,
+[data-qutrit-theme="light"] .hover\:bg-void:hover {
+  background-color: #ffffff;
+}
+[data-qutrit-theme="light"] .bg-void-soft,
+[data-qutrit-theme="light"] .hover\:bg-void-soft:hover {
+  background-color: #f3f1e9;
+}
+[data-qutrit-theme="light"] .bg-void-soft\/20 { background-color: rgb(243 241 233 / 0.3); }
+[data-qutrit-theme="light"] .bg-void-soft\/40 { background-color: rgb(243 241 233 / 0.5); }
+[data-qutrit-theme="light"] .bg-void-soft\/50 { background-color: rgb(243 241 233 / 0.6); }
+[data-qutrit-theme="light"] .bg-void-soft\/60 { background-color: rgb(243 241 233 / 0.7); }
+[data-qutrit-theme="light"] .bg-void-soft\/70 { background-color: rgb(243 241 233 / 0.8); }
+[data-qutrit-theme="light"] .bg-void-soft\/75 { background-color: rgb(243 241 233 / 0.85); }
+[data-qutrit-theme="light"] .bg-void-soft\/80 { background-color: rgb(243 241 233 / 0.9); }
+[data-qutrit-theme="light"] .bg-void-soft\/90 { background-color: #f3f1e9; }
+[data-qutrit-theme="light"] .bg-void\/20 { background-color: rgb(255 255 255 / 0.3); }
+[data-qutrit-theme="light"] .bg-void\/40 { background-color: rgb(255 255 255 / 0.5); }
+[data-qutrit-theme="light"] .bg-void\/50 { background-color: rgb(255 255 255 / 0.6); }
+[data-qutrit-theme="light"] .bg-void\/60 { background-color: rgb(255 255 255 / 0.7); }
+[data-qutrit-theme="light"] .bg-void\/70,
+[data-qutrit-theme="light"] .hover\:bg-void\/70:hover { background-color: rgb(255 255 255 / 0.8); }
+[data-qutrit-theme="light"] .bg-void\/80 { background-color: rgb(255 255 255 / 0.9); }
+
+[data-qutrit-theme="light"] .from-void-soft\/75 { --tw-gradient-from: rgb(243 241 233 / 0.85); }
+[data-qutrit-theme="light"] .from-void-soft\/90 { --tw-gradient-from: #f3f1e9; }
+[data-qutrit-theme="light"] .from-void-soft\/95 { --tw-gradient-from: #f6f4ed; }
+[data-qutrit-theme="light"] .to-void\/90 { --tw-gradient-to: #faf9f5; }
+[data-qutrit-theme="light"] .to-void\/95 { --tw-gradient-to: #faf9f5; }
+
+[data-qutrit-theme="light"] .bg-white\/5,
+[data-qutrit-theme="light"] .hover\:bg-white\/5:hover,
+[data-qutrit-theme="light"] .hover\:bg-white\/\[0\.05\]:hover { background-color: rgb(27 26 22 / 0.05); }
+[data-qutrit-theme="light"] .bg-white\/10 { background-color: rgb(27 26 22 / 0.08); }
+[data-qutrit-theme="light"] .bg-white\/\[0\.03\] { background-color: rgb(27 26 22 / 0.03); }
+[data-qutrit-theme="light"] .ring-white\/\[0\.03\],
+[data-qutrit-theme="light"] .ring-white\/\[0\.04\] { --tw-ring-color: rgb(27 26 22 / 0.06); }
+
+/* Pale tints designed for dark backgrounds become darker ink on light ones. */
+[data-qutrit-theme="light"] .text-vermilion-100,
+[data-qutrit-theme="light"] .text-vermilion-200,
+[data-qutrit-theme="light"] .hover\:text-vermilion-200:hover { color: #a33715; }
+[data-qutrit-theme="light"] .text-vermilion-300 { color: #b8431c; }
+[data-qutrit-theme="light"] .text-teal-200,
+[data-qutrit-theme="light"] .text-teal-300 { color: #1f6659; }
+[data-qutrit-theme="light"] .text-rose-200,
+[data-qutrit-theme="light"] .text-rose-300 { color: #be123c; }
+[data-qutrit-theme="light"] .text-amber-200 { color: #92400e; }
+[data-qutrit-theme="light"] .text-indigo-200 { color: #3730a3; }
+[data-qutrit-theme="light"] .text-orange-200 { color: #9a3412; }
+[data-qutrit-theme="light"] .text-violet-200 { color: #5b21b6; }
+
+/* Control dot: bg-ink flips to dark in light mode, so the glyph must be light. */
+[data-qutrit-theme="light"] .text-void { color: #faf9f5; }
+[data-qutrit-theme="light"] .bg-void\/30 { background-color: rgb(255 255 255 / 0.4); }
