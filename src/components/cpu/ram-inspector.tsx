@@ -1,5 +1,8 @@
 "use client";
 
+import { useCpuLang } from "./cpu-prefs";
+import { cpuText } from "./cpu-i18n";
+
 import { useState, useMemo } from "react";
 import { CpuState, formatTrits9, decodeInstruction, disassembleInstruction } from "@/lib/cpu";
 import { Database } from "lucide-react";
@@ -57,6 +60,9 @@ export function RamInspector({
   lastWritten,
   written,
 }: RamInspectorProps) {
+
+  const lang = useCpuLang();
+  const t = cpuText(lang);
   const [filterNonZero, setFilterNonZero] = useState(false);
   const [jumpAddr, setJumpAddr] = useState("");
 
@@ -92,7 +98,7 @@ export function RamInspector({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Database className="size-4 text-vermilion" />
-            <span className="font-semibold text-ink text-xs uppercase tracking-wider">Von Neumann RAM (0..728)</span>
+            <span className="font-semibold text-ink text-xs uppercase tracking-wider">{t.ramTitle}</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -101,17 +107,17 @@ export function RamInspector({
                 type="number"
                 min={0}
                 max={728}
-                placeholder="Addr"
+                placeholder={t.addr}
                 aria-label="Jump to RAM address"
                 value={jumpAddr}
                 onChange={(e) => setJumpAddr(e.target.value)}
-                className="w-14 rounded border border-line bg-card px-1.5 py-0.5 text-[10px] text-ink outline-none focus:border-vermilion/50 focus:ring-1 focus:ring-vermilion/30"
+                className="min-h-[40px] w-16 rounded border border-line bg-card px-1.5 py-0.5 text-[10px] sm:min-h-0 sm:w-14 text-ink outline-none focus:border-vermilion/50 focus:ring-1 focus:ring-vermilion/30"
               />
               <button
                 type="submit"
-                className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded border border-line bg-muted px-2 py-0.5 text-[10px] text-graphite transition hover:text-ink sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:text-[9px]"
               >
-                Go
+                {t.go}
               </button>
             </form>
 
@@ -120,47 +126,47 @@ export function RamInspector({
             <button
               type="button"
               onClick={() => scrollToAddr(0)}
-              className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
+              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded border border-line bg-muted px-2 py-0.5 text-[10px] text-graphite transition hover:text-ink sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:text-[9px]"
             >
-              Start
+              {t.start}
             </button>
             <button
               type="button"
               onClick={() => scrollToAddr(state.pc)}
-              className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
+              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded border border-line bg-muted px-2 py-0.5 text-[10px] text-graphite transition hover:text-ink sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:text-[9px]"
             >
               PC
             </button>
             <button
               type="button"
               onClick={() => scrollToAddr(state.sp)}
-              className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
+              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded border border-line bg-muted px-2 py-0.5 text-[10px] text-graphite transition hover:text-ink sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:text-[9px]"
             >
               SP
             </button>
             <button
               type="button"
               onClick={() => scrollToAddr(100)}
-              className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
+              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded border border-line bg-muted px-2 py-0.5 text-[10px] text-graphite transition hover:text-ink sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:text-[9px]"
             >
               100
             </button>
             <button
               type="button"
               onClick={() => scrollToAddr(200)}
-              className="rounded bg-muted border border-line px-1.5 py-0.5 text-[9px] text-graphite hover:text-ink transition"
+              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded border border-line bg-muted px-2 py-0.5 text-[10px] text-graphite transition hover:text-ink sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:text-[9px]"
             >
               200
             </button>
 
-            <label className="flex items-center gap-1.5 cursor-pointer ml-2">
+            <label className="ml-2 flex min-h-[40px] cursor-pointer items-center gap-1.5 sm:min-h-0">
               <input
                 type="checkbox"
                 checked={filterNonZero}
                 onChange={(e) => setFilterNonZero(e.target.checked)}
                 className="size-3 accent-vermilion"
               />
-              <span className="text-[10px] text-graphite select-none">Non-zero</span>
+              <span className="text-[10px] text-graphite select-none">{t.nonZero}</span>
             </label>
           </div>
         </div>
@@ -168,19 +174,19 @@ export function RamInspector({
         <div className="flex flex-wrap items-center gap-3 text-[10px] text-graphite pt-1">
           <span className="inline-flex items-center gap-1">
             <span className="size-2 rounded-full bg-vermilion" />
-            <span>PC = vermilion</span>
+            <span>{t.legendPc}</span>
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="size-2 rounded-full bg-amber" />
-            <span>SP = amber</span>
+            <span>{t.legendSp}</span>
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="size-2 rounded-full bg-teal" />
-            <span>Written = teal</span>
+            <span>{t.legendWritten}</span>
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="size-2 rounded-full bg-ink" />
-            <span>Non-zero = ink</span>
+            <span>{t.legendNonZero}</span>
           </span>
         </div>
       </div>
@@ -189,10 +195,10 @@ export function RamInspector({
         <table className="w-full border-collapse">
           <thead className="sticky top-0 bg-card/95 backdrop-blur-sm z-10">
             <tr className="text-left text-[9px] text-graphite/60 border-b border-line/50">
-              <th className="py-1.5 font-medium w-24 text-left pl-2">Addr</th>
-              <th className="py-1.5 font-medium w-16 text-right pr-4">Value</th>
-              <th className="py-1.5 font-medium w-28">Ternary</th>
-              <th className="py-1.5 font-medium">Instruction / Data</th>
+              <th className="py-1.5 font-medium w-24 text-left pl-2">{t.addr}</th>
+              <th className="py-1.5 font-medium w-16 text-right pr-4">{t.value}</th>
+              <th className="py-1.5 font-medium w-28">{t.ternary}</th>
+              <th className="py-1.5 font-medium">{t.instrData}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line/30">

@@ -1,5 +1,8 @@
 "use client";
 
+import { useCpuLang } from "./cpu-prefs";
+import { cpuText } from "./cpu-i18n";
+
 import { useRef, useState, useSyncExternalStore, useEffect } from "react";
 import {
   CPU_PRESETS,
@@ -70,6 +73,9 @@ export function CpuEditorPanel({
   onSelectPreset,
   activeLine,
 }: CpuEditorPanelProps) {
+
+  const lang = useCpuLang();
+  const t = cpuText(lang);
   const [ioError, setIoError] = useState<string | null>(null);
   const [isIsaOpen, setIsIsaOpen] = useState(false);
   const savedNames = useSyncExternalStore(subscribeSaved, readSavedNames, serverSavedNames);
@@ -88,7 +94,7 @@ export function CpuEditorPanel({
   const lineNumbers = Array.from({ length: Math.max(source.split("\n").length, 1) }, (_, i) => i + 1);
 
   const saveToStorage = () => {
-    const name = window.prompt("Save CPU Program as:", activePreset ? activePreset.name : "My Program")?.trim();
+    const name = window.prompt(t.savePrompt, activePreset ? activePreset.name : t.myProgram)?.trim();
     if (!name) return;
     try {
       const doc: CpuProgramDocument = {
@@ -175,7 +181,7 @@ export function CpuEditorPanel({
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-card p-4 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
         <div className="flex items-center gap-2">
-          <span className="mono-label text-[10px] text-graphite/70">Presets</span>
+          <span className="mono-label text-[10px] text-graphite/70">{t.presets}</span>
           <div className="flex flex-wrap items-center gap-1.5">
             {CPU_PRESETS.map((preset) => (
               <button
@@ -183,7 +189,7 @@ export function CpuEditorPanel({
                 type="button"
                 data-testid={`cpu-preset-${preset.id}`}
                 onClick={() => onSelectPreset(preset.id)}
-                className={`focusable rounded border px-2 py-1 font-mono text-[10px] transition ${
+                className={`focusable inline-flex min-h-[40px] items-center rounded border px-2.5 py-1 font-mono text-[10px] transition sm:min-h-0 ${
                   selectedPresetId === preset.id
                     ? "border-vermilion bg-vermilion/20 text-vermilion"
                     : "border-line bg-muted text-graphite hover:border-vermilion/50 hover:text-vermilion"
@@ -200,25 +206,25 @@ export function CpuEditorPanel({
             type="button"
             data-testid="cpu-save"
             onClick={saveToStorage}
-            className="focusable rounded border border-line bg-muted px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+            className="focusable inline-flex min-h-[40px] items-center rounded border border-line bg-muted px-2.5 py-1 font-mono text-[10px] text-graphite hover:text-ink sm:min-h-0"
           >
-            Save
+            {t.save}
           </button>
           <button
             type="button"
             data-testid="cpu-export"
             onClick={exportJSON}
-            className="focusable rounded border border-line bg-muted px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+            className="focusable inline-flex min-h-[40px] items-center rounded border border-line bg-muted px-2.5 py-1 font-mono text-[10px] text-graphite hover:text-ink sm:min-h-0"
           >
-            Export
+            {t.export}
           </button>
           <button
             type="button"
             data-testid="cpu-import-trigger"
             onClick={() => fileInputRef.current?.click()}
-            className="focusable rounded border border-line bg-muted px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+            className="focusable inline-flex min-h-[40px] items-center rounded border border-line bg-muted px-2.5 py-1 font-mono text-[10px] text-graphite hover:text-ink sm:min-h-0"
           >
-            Import
+            {t.import}
           </button>
           <input
             ref={fileInputRef}
@@ -242,15 +248,15 @@ export function CpuEditorPanel({
         <button
           type="button"
           onClick={() => setIsIsaOpen(!isIsaOpen)}
-          className="focusable rounded border border-line bg-muted px-3 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+          className="focusable inline-flex min-h-[40px] items-center rounded border border-line bg-muted px-3 py-1 font-mono text-[10px] text-graphite hover:text-ink sm:min-h-0"
         >
-          {isIsaOpen ? "Hide ISA Guide" : "ISA Guide"}
+          {isIsaOpen ? t.hideIsaGuide : t.isaGuide}
         </button>
       </div>
 
       {isIsaOpen && (
         <div className="rounded border border-line bg-muted/50 p-3 font-mono text-[10px] text-graphite">
-          <p className="font-semibold text-ink">ISA Guide</p>
+          <p className="font-semibold text-ink">{t.isaGuide}</p>
           <p>Trit: - (-1), 0 (0), + (+1) | Range: -9,841 .. +9,841</p>
           <p>Registers: R0..R8, PC, SP (starts at 728), SF {"{-1, 0, +1}"}, OF</p>
           <p className="mt-1">Instructions: BR3, LDI, MOV, ADD, SUB, MUL, NEG, CMP, LD, ST, PUSH, POP, CALL, RET, JMP, HALT</p>
@@ -259,7 +265,7 @@ export function CpuEditorPanel({
 
       {savedNames.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 border-b border-line/50 pb-2">
-          <span className="mono-label text-[10px] text-graphite/70">Saved</span>
+          <span className="mono-label text-[10px] text-graphite/70">{t.saved}</span>
           {savedNames.map((name) => (
             <div
               key={name}
@@ -269,7 +275,7 @@ export function CpuEditorPanel({
                 type="button"
                 data-testid={`cpu-load-${name}`}
                 onClick={() => loadFromStorage(name)}
-                className="focusable px-2 py-1 text-left font-mono text-[10px] text-graphite transition hover:text-vermilion"
+                className="focusable inline-flex min-h-[40px] items-center px-2.5 py-1 text-left font-mono text-[10px] sm:min-h-0 text-graphite transition hover:text-vermilion"
               >
                 {name}
               </button>
@@ -278,7 +284,7 @@ export function CpuEditorPanel({
                 data-testid={`cpu-delete-${name}`}
                 aria-label={`Delete ${name}`}
                 onClick={() => deleteFromStorage(name)}
-                className="focusable border-l border-line px-1.5 py-1 font-mono text-[10px] text-graphite hover:text-vermilion"
+                className="focusable inline-flex min-h-[40px] min-w-[40px] items-center justify-center border-l border-line px-1.5 py-1 font-mono text-[10px] sm:min-h-0 sm:min-w-0 text-graphite hover:text-vermilion"
               >
                 ×
               </button>
@@ -318,7 +324,7 @@ export function CpuEditorPanel({
             ref={textareaRef}
             id="cpu-assembly-editor"
             data-testid="cpu-source-editor"
-            aria-label="Assembly Source Code"
+            aria-label={t.sourceLabel}
             value={source}
             onChange={(e) => onSourceChange(e.target.value)}
             onScroll={handleScroll}
@@ -334,14 +340,15 @@ export function CpuEditorPanel({
           type="button"
           data-testid="cpu-assemble-btn"
           onClick={onAssemble}
-          className="focusable rounded border border-vermilion/60 bg-vermilion/20 px-4 py-2 font-mono text-[11px] font-semibold text-vermilion transition hover:bg-vermilion/30"
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          className="focusable inline-flex min-h-[40px] items-center rounded border border-vermilion/60 bg-vermilion/20 px-4 py-2 font-mono sm:min-h-0 text-[11px] font-semibold text-vermilion transition hover:bg-vermilion/30"
         >
-          Assemble &amp; Load
+          {t.assembleLoad}
         </button>
 
         {errors.length === 0 && (
           <span className="font-mono text-[10px] text-teal/90">
-            Assembly Ready
+            {t.assemblyReady}
           </span>
         )}
       </div>
@@ -352,11 +359,11 @@ export function CpuEditorPanel({
           className="flex flex-col gap-1 rounded border border-vermilion/40 bg-vermilion/10 p-3 font-mono text-[11px] text-vermilion"
         >
           <div className="font-semibold text-vermilion">
-            Assembly Errors ({errors.length}):
+            {t.assemblyErrors} ({errors.length}):
           </div>
           {errors.map((err, idx) => (
             <div key={idx} className="leading-snug">
-              Line {err.line}: {err.message}
+              {t.line} {err.line}: {err.message}
             </div>
           ))}
         </div>

@@ -1,6 +1,8 @@
 "use client";
 
 import { CpuState, TrapReason } from "@/lib/cpu";
+import { useCpuLang } from "./cpu-prefs";
+import { cpuText } from "./cpu-i18n";
 
 interface CpuMetricsBarProps {
   state: CpuState;
@@ -15,6 +17,14 @@ export function CpuMetricsBar({
   trapReason,
   assembledWordCount,
 }: CpuMetricsBarProps) {
+  const lang = useCpuLang();
+  const t = cpuText(lang);
+  const statusLabel = {
+    READY: t.statusReady,
+    RUNNING: t.statusRunning,
+    HALTED: t.statusHalted,
+    TRAP: t.statusTrap,
+  }[status];
   const statusColors = {
     READY: "bg-amber/15 text-amber border-amber/30",
     RUNNING: "bg-teal-soft text-teal border-teal/30",
@@ -27,7 +37,7 @@ export function CpuMetricsBar({
       data-testid="cpu-metrics"
       className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-card px-4 py-3 font-mono text-xs shadow-xs"
     >
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span
           data-testid="cpu-status-badge"
           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold uppercase tracking-wider ${statusColors[status]}`}
@@ -44,20 +54,20 @@ export function CpuMetricsBar({
             }`}
             aria-hidden="true"
           />
-          {status}
-          {status === "TRAP" && trapReason ? `: ${trapReason}` : ""}
+          <span data-status={status}>{statusLabel}</span>
+          {status === "TRAP" && trapReason ? <span>: {trapReason}</span> : null}
         </span>
 
-        <span className="text-graphite">|</span>
+        <span aria-hidden="true" className="hidden text-graphite sm:inline">|</span>
 
         <div className="flex items-center gap-1.5 text-graphite">
-          <span>CYCLES:</span>
+          <span>{t.cycles}</span>
           <span data-testid="cpu-cycle-count" className="tabular-nums font-bold text-ink">
             {state.cycles}
           </span>
         </div>
 
-        <span className="text-graphite">|</span>
+        <span aria-hidden="true" className="hidden text-graphite sm:inline">|</span>
 
         <div className="flex items-center gap-1.5 text-graphite">
           <span>PC:</span>
@@ -66,7 +76,7 @@ export function CpuMetricsBar({
           </span>
         </div>
 
-        <span className="text-graphite">|</span>
+        <span aria-hidden="true" className="hidden text-graphite sm:inline">|</span>
 
         <div className="flex items-center gap-1.5 text-graphite">
           <span>SP:</span>
@@ -76,14 +86,14 @@ export function CpuMetricsBar({
         </div>
       </div>
 
-      <div className="flex items-center gap-3 text-graphite">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-graphite">
         <div>
-          <span>PROGRAM SIZE:</span>{" "}
-          <span className="text-ink">{assembledWordCount} words</span>
+          <span>{t.programSize}</span>{" "}
+          <span className="text-ink">{assembledWordCount} {t.words}</span>
         </div>
-        <span>|</span>
+        <span aria-hidden="true" className="hidden sm:inline">|</span>
         <div>
-          <span>RAM:</span> <span className="text-ink">729 words</span>
+          <span>RAM:</span> <span className="text-ink">{t.ramSize}</span>
         </div>
       </div>
     </div>

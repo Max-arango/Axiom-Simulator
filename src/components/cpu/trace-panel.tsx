@@ -1,5 +1,8 @@
 "use client";
 
+import { useCpuLang } from "./cpu-prefs";
+import { cpuText } from "./cpu-i18n";
+
 import { TraceEntry } from "@/lib/cpu";
 import { useEffect, useRef } from "react";
 import { ScrollText } from "lucide-react";
@@ -9,6 +12,9 @@ interface TracePanelProps {
 }
 
 export function TracePanel({ trace }: TracePanelProps) {
+
+  const lang = useCpuLang();
+  const t = cpuText(lang);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -22,10 +28,10 @@ export function TracePanel({ trace }: TracePanelProps) {
       <div className="flex items-center justify-between border-b border-line pb-2.5">
         <div className="flex items-center gap-2">
           <ScrollText className="size-4 text-vermilion" />
-          <span className="font-semibold text-ink text-xs uppercase tracking-wider">Execution Trace</span>
+          <span className="font-semibold text-ink text-xs uppercase tracking-wider">{t.traceTitle}</span>
         </div>
         <span className="rounded-full bg-muted border border-line px-2 py-0.5 text-[10px] font-medium text-graphite">
-          {trace.length} entries
+          {trace.length} {t.entries}
         </span>
       </div>
 
@@ -35,8 +41,8 @@ export function TracePanel({ trace }: TracePanelProps) {
             <tr className="text-left text-[9px] text-graphite/60 border-b border-line/50">
               <th className="py-1 font-medium w-10">#</th>
               <th className="py-1 font-medium w-12">PC</th>
-              <th className="py-1 font-medium w-28">Instruction</th>
-              <th className="py-1 font-medium">State Changes</th>
+              <th className="py-1 font-medium w-28">{t.instruction}</th>
+              <th className="py-1 font-medium">{t.stateChanges}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line/20">
@@ -90,7 +96,7 @@ export function TracePanel({ trace }: TracePanelProps) {
             {trace.length === 0 && (
               <tr>
                 <td colSpan={4} className="py-12 text-center text-graphite/50 italic">
-                  No execution trace recorded yet. Click <span className="font-semibold text-ink">Step</span> or <span className="font-semibold text-ink">Run</span> to execute instructions.
+                  {t.traceEmpty}
                 </td>
               </tr>
             )}
