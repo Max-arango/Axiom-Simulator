@@ -167,7 +167,7 @@ export function TryteInspector({ system }: { system: System }) {
                     <TritCell value={t} system={system} />
                   </button>
                   <span className="font-mono text-[10px] font-medium text-graphite">
-                    {`i=${exp} · 3^${exp}`}
+                    {`i=${exp} · 3^${exp} = ${3 ** exp}`}
                   </span>
                 </div>
               );
