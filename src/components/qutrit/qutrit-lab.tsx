@@ -20,6 +20,7 @@ import {
 } from "@/lib/qutrit";
 import { QutritMetricsBar } from "./metrics-bar";
 import { QutritCircuitBuilder } from "./circuit-builder";
+import { QutritCircuitWireCanvas } from "./circuit-wire-canvas";
 import { StatevectorPanel } from "./statevector-panel";
 import { DensityPanel } from "./density-panel";
 import { GellMannPanel } from "./gellmann-panel";
@@ -414,8 +415,8 @@ export function QutritLab() {
       data-testid="qutrit-workbench"
       className="dark flex min-h-screen w-full flex-col bg-void text-ink"
     >
-      <header className="sticky top-0 z-20 border-b border-line bg-void/95 backdrop-blur">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+      <header className="sticky top-0 z-20 border-b border-line bg-gradient-to-b from-void-soft/95 to-void/90 shadow-sm backdrop-blur">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <a
               href="/simulator"
@@ -430,43 +431,63 @@ export function QutritLab() {
                 Qutrit Lab
               </h1>
               <p className="text-[10px] uppercase tracking-[0.18em] text-graphite/80">
-                3-level quantum state workbench
+                3-Level Quantum Workbench · SU(3)
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex gap-1 mr-2">
+            <div className="flex flex-wrap items-center gap-1.5 mr-1">
               <button
                 type="button"
                 data-testid="qutrit-save"
                 onClick={saveToStorage}
-                className="focusable rounded border border-line bg-void-soft/70 px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+                className="focusable inline-flex items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
               >
+                <svg viewBox="0 0 16 16" width="12" height="12" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                  <path d="M2 3a1 1 0 0 1 1-1h8.586a1 1 0 0 1 .707.293l2.414 2.414a1 1 0 0 1 .293.707V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3z"/>
+                  <path d="M5 2v4h6V2"/>
+                  <path d="M5 11h6v3H5v-3z"/>
+                </svg>
                 Save
               </button>
               <button
                 type="button"
                 data-testid="qutrit-export"
                 onClick={exportJSON}
-                className="focusable rounded border border-line bg-void-soft/70 px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+                className="focusable inline-flex items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
               >
+                <svg viewBox="0 0 16 16" width="12" height="12" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                  <path d="M13 10v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3"/>
+                  <path d="M8 2v9"/>
+                  <path d="M5 5l3-3 3 3"/>
+                </svg>
                 Export
               </button>
               <button
                 type="button"
                 data-testid="qutrit-share"
                 onClick={handleShare}
-                className="focusable rounded border border-line bg-void-soft/70 px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+                className="focusable inline-flex items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
               >
+                <svg viewBox="0 0 16 16" width="12" height="12" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                  <path d="M6 8a3 3 0 1 0 3-3"/>
+                  <path d="M10 6l3.5-3.5"/>
+                  <path d="M13 6V2.5H9.5"/>
+                </svg>
                 Share URL
               </button>
               <button
                 type="button"
                 data-testid="qutrit-import-trigger"
                 onClick={() => fileInputRef.current?.click()}
-                className="focusable rounded border border-line bg-void-soft/70 px-2 py-1 font-mono text-[10px] text-graphite hover:text-ink"
+                className="focusable inline-flex items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
               >
+                <svg viewBox="0 0 16 16" width="12" height="12" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                  <path d="M13 10v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3"/>
+                  <path d="M8 11V2"/>
+                  <path d="M5 8l3 3 3-3"/>
+                </svg>
                 Import
               </button>
               <input
@@ -482,7 +503,7 @@ export function QutritLab() {
             <div
               role="group"
               aria-label="Qutrit count"
-              className="inline-flex overflow-hidden rounded border border-line bg-void-soft/70"
+              className="inline-flex overflow-hidden rounded-lg border border-line bg-void-soft/80 p-0.5 shadow-inner"
             >
               {([1, 2] as const).map((mode) => (
                 <button
@@ -490,9 +511,9 @@ export function QutritLab() {
                   type="button"
                   aria-pressed={state.mode === mode}
                   onClick={() => changeMode(mode)}
-                  className={`focusable px-2.5 py-1.5 font-mono text-[11px] transition ${
+                  className={`focusable rounded-md px-3 py-1.5 font-mono text-[11px] font-medium transition ${
                     state.mode === mode
-                      ? "bg-vermilion-500/20 text-vermilion-100"
+                      ? "bg-vermilion-500/25 text-vermilion-100 shadow-sm ring-1 ring-vermilion-400/50"
                       : "text-graphite hover:bg-white/5 hover:text-ink"
                   }`}
                 >
@@ -502,7 +523,7 @@ export function QutritLab() {
             </div>
             <span
               data-testid="qutrit-workbench-status"
-              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-void-soft/80 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-graphite"
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-void-soft/90 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-graphite shadow-sm"
             >
               <span className="size-1.5 animate-pulse rounded-full bg-teal-400" aria-hidden="true" />
               Live
@@ -523,17 +544,17 @@ export function QutritLab() {
         </div>
       </header>
 
-      <div className="border-b border-line bg-void-soft/25 px-4 py-2.5">
-        <div className="flex flex-col gap-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mono-label mr-1 text-[10px] text-graphite/70">Presets</span>
+      <div className="border-b border-line bg-void-soft/40 px-4 py-3">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mono-label mr-1 text-[10px] uppercase tracking-[0.18em] text-graphite/70">Presets</span>
             {QUTRIT_PRESETS.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
                 data-testid={`qutrit-preset-${preset.id}`}
                 onClick={() => choosePreset(preset.id)}
-                className="focusable rounded border border-line bg-void-soft/50 px-2 py-1 text-left font-mono text-[10px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
+                className="focusable rounded-full border border-line bg-void-soft/60 px-3 py-1 text-left font-mono text-[10px] text-graphite transition hover:border-vermilion-400/50 hover:bg-vermilion-500/10 hover:text-vermilion-200"
               >
                 {PRESET_LABELS[preset.id] ?? preset.name}
               </button>
@@ -541,15 +562,15 @@ export function QutritLab() {
           </div>
 
           {savedNames.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mono-label mr-1 text-[10px] text-graphite/70">Saved</span>
+            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line/50">
+              <span className="mono-label mr-1 text-[10px] uppercase tracking-[0.18em] text-graphite/70">Saved</span>
               {savedNames.map((name) => (
-                <div key={name} className="flex items-center overflow-hidden rounded border border-line bg-void-soft/50">
+                <div key={name} className="flex items-center overflow-hidden rounded-full border border-line bg-void-soft/60 shadow-sm">
                   <button
                     type="button"
                     data-testid={`qutrit-load-${name}`}
                     onClick={() => loadFromStorage(name)}
-                    className="focusable px-2 py-1 text-left font-mono text-[10px] text-graphite transition hover:text-vermilion-200"
+                    className="focusable px-3 py-1 text-left font-mono text-[10px] text-graphite transition hover:text-vermilion-200"
                   >
                     {name}
                   </button>
@@ -558,7 +579,7 @@ export function QutritLab() {
                     data-testid={`qutrit-delete-${name}`}
                     aria-label={`Delete ${name}`}
                     onClick={() => deleteFromStorage(name)}
-                    className="focusable border-l border-line px-1.5 py-1 font-mono text-[10px] text-graphite hover:text-vermilion-400"
+                    className="focusable border-l border-line px-2 py-1 font-mono text-[10px] text-graphite hover:bg-destructive/20 hover:text-destructive"
                   >
                     ×
                   </button>
@@ -616,80 +637,90 @@ export function QutritLab() {
         </div>
       </div>
 
-      <div className="grid flex-1 grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <main className="min-w-0">
-          <div
-            role="tablist"
-            aria-label="Qutrit visualizers"
-            className="mb-3 flex flex-wrap items-center gap-1 rounded border border-line bg-void-soft/35 p-1"
-          >
-            {TABS.map((entry) => {
-              const selected = entry.id === tab;
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  role="tab"
-                  id={`qutrit-tab-${entry.id}`}
-                  aria-selected={selected}
-                  aria-controls={`qutrit-panel-${entry.id}`}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => setTab(entry.id)}
-                  className={`focusable rounded px-3 py-1.5 text-[11px] font-medium transition ${
-                    selected
-                      ? "bg-vermilion-500/15 text-vermilion-100 ring-1 ring-vermilion-400/40"
-                      : "text-graphite hover:bg-white/5 hover:text-ink"
-                  }`}
-                >
-                  {entry.label}
-                </button>
-              );
-            })}
-            <span className="ml-auto px-2 font-mono text-[9px] uppercase tracking-[0.14em] text-graphite/60">
-              keys 1 · 2 · 3 · 4 / r
-            </span>
-          </div>
+      <div className="grid flex-1 grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start">
+        {/* Palette first on desktop (left column); circuit first on mobile/tablet so it is not buried below the palette. */}
+        <div className="order-2 min-w-0 lg:order-1">
+          <QutritCircuitBuilder
+            mode={state.mode}
+            initial={state.initial}
+            noise={state.noise}
+            onInitialChange={handleInitialChange}
+            onNoiseChannelChange={handleNoiseChannelChange}
+            onNoisePChange={handleNoisePChange}
+            onAddSingle={addSingle}
+            onAddTwo={addTwo}
+          />
+        </div>
 
-          <div
-            role="tabpanel"
-            id={`qutrit-panel-${tab}`}
-            aria-labelledby={`qutrit-tab-${tab}`}
-            tabIndex={0}
-            className="focusable min-h-[60vh] rounded-lg border border-line bg-void-soft/35 p-4 lg:p-5"
-          >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-              <div className="flex items-baseline gap-2">
-                <span className="mono-label text-[10px] text-graphite/70">View</span>
-                <span className="font-display text-base text-ink">
-                  {TABS.find((entry) => entry.id === tab)?.label}
-                </span>
-              </div>
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-graphite/70">
-                step {stepIndex} / {maxStep} · {state.mode === 1 ? "ℂ³" : "ℂ⁹"}
+        <main className="order-1 flex min-w-0 flex-col gap-4 lg:order-2">
+          <QutritCircuitWireCanvas
+            mode={state.mode}
+            initial={state.initial}
+            steps={state.steps}
+            stepIndex={stepIndex}
+            maxStep={maxStep}
+            onStepChange={setActiveStep}
+            onMoveStep={handleMoveStep}
+            onInsertStep={handleInsertStep}
+            onRemove={remove}
+            onClear={reset}
+          />
+
+          <div>
+            <div
+              role="tablist"
+              aria-label="Qutrit visualizers"
+              className="mb-4 flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-void-soft/60 p-1.5 shadow-inner"
+            >
+              {TABS.map((entry) => {
+                const selected = entry.id === tab;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    role="tab"
+                    id={`qutrit-tab-${entry.id}`}
+                    aria-selected={selected}
+                    aria-controls={`qutrit-panel-${entry.id}`}
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => setTab(entry.id)}
+                    className={`focusable rounded-lg px-3.5 py-2 text-[11px] font-medium transition ${
+                      selected
+                        ? "bg-vermilion-500/20 text-vermilion-100 shadow-sm ring-1 ring-vermilion-400/50"
+                        : "text-graphite hover:bg-white/5 hover:text-ink"
+                    }`}
+                  >
+                    {entry.label}
+                  </button>
+                );
+              })}
+              <span className="ml-auto px-2 font-mono text-[9px] uppercase tracking-[0.14em] text-graphite/60">
+                keys 1 · 2 · 3 · 4 / r
               </span>
             </div>
-            {runSelectedTab()}
+
+            <div
+              role="tabpanel"
+              id={`qutrit-panel-${tab}`}
+              aria-labelledby={`qutrit-tab-${tab}`}
+              tabIndex={0}
+              className="focusable min-h-[60vh] rounded-xl border border-line bg-gradient-to-b from-void-soft/75 to-void/90 p-4 lg:p-5 shadow-sm ring-1 ring-white/[0.04]"
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+                <div className="flex items-baseline gap-2">
+                  <span className="mono-label text-[10px] text-graphite/70">View</span>
+                  <span className="font-display text-base text-ink">
+                    {TABS.find((entry) => entry.id === tab)?.label}
+                  </span>
+                </div>
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-graphite/70">
+                  step {stepIndex} / {maxStep} · {state.mode === 1 ? "ℂ³" : "ℂ⁹"}
+                </span>
+              </div>
+              {runSelectedTab()}
+            </div>
           </div>
         </main>
-
-        <QutritCircuitBuilder
-          mode={state.mode}
-          initial={state.initial}
-          steps={state.steps}
-          noise={state.noise}
-          stepIndex={stepIndex}
-          maxStep={maxStep}
-          onStepChange={setActiveStep}
-          onInitialChange={handleInitialChange}
-          onNoiseChannelChange={handleNoiseChannelChange}
-          onNoisePChange={handleNoisePChange}
-          onAddSingle={addSingle}
-          onAddTwo={addTwo}
-          onMoveStep={handleMoveStep}
-          onInsertStep={handleInsertStep}
-          onRemove={remove}
-          onClear={reset}
-        />
       </div>
     </div>
   );

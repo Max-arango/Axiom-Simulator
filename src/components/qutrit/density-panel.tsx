@@ -27,7 +27,35 @@ function heatCellStyle(value: Matrix[number][number]): React.CSSProperties {
   if (magnitude < PHASE_EPSILON) return { backgroundColor: "transparent" };
   const degrees = ((cArg(value) * 180) / Math.PI + 360) % 360;
   const alpha = 0.18 + 0.72 * Math.min(1, magnitude);
-  return { backgroundColor: `hsla(${degrees.toFixed(0)}, 68%, 52%, ${alpha.toFixed(2)})` };
+  const hue = degrees.toFixed(0);
+  return {
+    backgroundColor: `hsla(${hue}, 68%, 42%, ${(alpha * 0.55).toFixed(2)})`,
+    backgroundImage: `radial-gradient(circle at 32% 28%, hsla(${hue}, 85%, 68%, ${alpha.toFixed(2)}) 0%, hsla(${hue}, 70%, 46%, ${(alpha * 0.45).toFixed(2)}) 100%)`,
+  };
+}
+
+function SummaryStat({
+  label,
+  value,
+  testId,
+}: {
+  label: string;
+  value: string;
+  testId?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-1 rounded-xl border border-line bg-void/60 p-4 ring-1 ring-white/[0.04]">
+      <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-graphite">
+        {label}
+      </span>
+      <strong
+        data-testid={testId}
+        className="font-mono text-lg leading-none text-ink tabular-nums"
+      >
+        {value}
+      </strong>
+    </div>
+  );
 }
 
 function DensityMatrixCard({ label, rho }: { label: string; rho: Matrix }) {
@@ -36,44 +64,72 @@ function DensityMatrixCard({ label, rho }: { label: string; rho: Matrix }) {
   const entropy = vonNeumannEntropy(rho);
 
   return (
-    <section className="rounded border border-line bg-void/35 p-3">
+    <section className="rounded-xl border border-line bg-void/60 p-4 ring-1 ring-white/[0.04]">
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <h3 className="font-display text-sm text-ink">{label}</h3>
         <span className="font-mono text-[10px] text-graphite">3 × 3</span>
       </div>
 
-      <div className="grid grid-cols-3 gap-1">
+      <div className="grid grid-cols-3 gap-1.5">
         {rho.map((row, i) =>
           row.map((value, j) => (
             <div
               key={`${i}-${j}`}
               title={`ρ[${i},${j}] = ${formatComplex(value)}`}
               data-testid={`qutrit-density-cell-${label}-${i}-${j}`}
-              className="flex aspect-square flex-col items-center justify-center rounded border border-line/60 bg-white/[0.03] px-1 text-center"
+              className="relative flex aspect-square flex-col items-center justify-center gap-0.5 overflow-hidden rounded-md border border-line/80 bg-white/[0.03] px-1 text-center shadow-inner ring-1 ring-inset ring-white/[0.04]"
               style={heatCellStyle(value)}
             >
               <span className="font-mono text-[9px] leading-tight text-ink drop-shadow">
-                {formatNumber(cAbs(value), 2)}
+                |ρ| {formatNumber(cAbs(value), 2)}
               </span>
               <span className="font-mono text-[8px] leading-tight text-ink/80">
-                {cAbs(value) < PHASE_EPSILON ? "—" : formatPhaseDegrees(value)}
+                {cAbs(value) < PHASE_EPSILON ? "—" : `∠ ${formatPhaseDegrees(value)}`}
               </span>
             </div>
           )),
         )}
       </div>
 
-      <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px] text-graphite">
-        <dt>Purity Tr(ρ²)</dt>
-        <dd className="text-right text-ink tabular-nums">{formatNumber(p, 4)}</dd>
-        <dt>Entropy S</dt>
-        <dd className="text-right text-ink tabular-nums">
-          {formatEntropyTrits(entropy.trits)}
-        </dd>
-        <dt>Entropy S</dt>
-        <dd className="text-right text-ink tabular-nums">
-          {formatEntropyBits(entropy.bits)}
-        </dd>
+      <div className="mt-2 grid grid-cols-2 gap-2 font-mono text-[9px] text-graphite">
+        <div className="flex items-center gap-1.5">
+          <span className="shrink-0">phase</span>
+          <span
+            className="h-1.5 flex-1 rounded-full"
+            style={{
+              background:
+                "linear-gradient(90deg, hsl(0 68% 52%), hsl(60 68% 52%), hsl(120 68% 52%), hsl(180 68% 52%), hsl(240 68% 52%), hsl(300 68% 52%), hsl(360 68% 52%))",
+            }}
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="shrink-0">|ρ|</span>
+          <span
+            className="h-1.5 flex-1 rounded-full"
+            style={{
+              background: "linear-gradient(90deg, transparent, hsla(210, 68%, 52%, 0.9))",
+            }}
+          />
+        </div>
+      </div>
+
+      <dl className="mt-3 grid grid-cols-3 gap-2 font-mono text-[10px] text-graphite">
+        <div className="rounded-lg border border-line/70 bg-void/50 px-2 py-1.5">
+          <dt className="text-[9px] uppercase tracking-[0.12em]">Purity Tr(ρ²)</dt>
+          <dd className="mt-0.5 text-sm text-ink tabular-nums">{formatNumber(p, 4)}</dd>
+        </div>
+        <div className="rounded-lg border border-line/70 bg-void/50 px-2 py-1.5">
+          <dt className="text-[9px] uppercase tracking-[0.12em]">Entropy S</dt>
+          <dd className="mt-0.5 text-sm text-ink tabular-nums">
+            {formatEntropyTrits(entropy.trits)}
+          </dd>
+        </div>
+        <div className="rounded-lg border border-line/70 bg-void/50 px-2 py-1.5">
+          <dt className="text-[9px] uppercase tracking-[0.12em]">Entropy S</dt>
+          <dd className="mt-0.5 text-sm text-ink tabular-nums">
+            {formatEntropyBits(entropy.bits)}
+          </dd>
+        </div>
       </dl>
 
       <div className="mt-2">
@@ -123,25 +179,33 @@ export function DensityPanel({
               <DensityMatrixCard label="Noisy ρ_A" rho={partialTraceDensityB(noisySnapshot.rho)} />
               <DensityMatrixCard label="Noisy ρ_B" rho={partialTraceDensityA(noisySnapshot.rho)} />
             </div>
-            <div className="flex flex-wrap items-center gap-4 rounded border border-line bg-void/35 p-3 font-mono text-xs">
-              <div>
-                Noisy Purity Tr(ρ²): <strong data-testid="qutrit-density-noisy-purity">{formatNumber(noisySnapshot.purity, 4)}</strong>
-              </div>
-              <div>
-                Fidelity vs Ideal: <strong data-testid="qutrit-density-noisy-fidelity">{formatNumber(noisySnapshot.fidelity, 4)}</strong>
-              </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SummaryStat
+                label="Noisy Purity Tr(ρ²)"
+                value={formatNumber(noisySnapshot.purity, 4)}
+                testId="qutrit-density-noisy-purity"
+              />
+              <SummaryStat
+                label="Fidelity vs Ideal"
+                value={formatNumber(noisySnapshot.fidelity, 4)}
+                testId="qutrit-density-noisy-fidelity"
+              />
             </div>
           </div>
         ) : (
           <div className="space-y-4">
             <DensityMatrixCard label="Noisy ρ" rho={noisySnapshot.rho} />
-            <div className="flex flex-wrap items-center gap-4 rounded border border-line bg-void/35 p-3 font-mono text-xs">
-              <div>
-                Noisy Purity Tr(ρ²): <strong data-testid="qutrit-density-noisy-purity">{formatNumber(noisySnapshot.purity, 4)}</strong>
-              </div>
-              <div>
-                Fidelity vs Ideal: <strong data-testid="qutrit-density-noisy-fidelity">{formatNumber(noisySnapshot.fidelity, 4)}</strong>
-              </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SummaryStat
+                label="Noisy Purity Tr(ρ²)"
+                value={formatNumber(noisySnapshot.purity, 4)}
+                testId="qutrit-density-noisy-purity"
+              />
+              <SummaryStat
+                label="Fidelity vs Ideal"
+                value={formatNumber(noisySnapshot.fidelity, 4)}
+                testId="qutrit-density-noisy-fidelity"
+              />
             </div>
           </div>
         )
