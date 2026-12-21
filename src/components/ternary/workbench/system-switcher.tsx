@@ -1,6 +1,7 @@
 "use client";
 
 import { tritValues, type System } from "@/lib/ternary";
+import { useTernaryLang, TERNARY_STRINGS } from "./preferences";
 
 const SYSTEMS: readonly System[] = ["balanced", "unbalanced"];
 
@@ -19,6 +20,8 @@ export function SystemSwitcher({
   system: System;
   onChange: (system: System) => void;
 }) {
+  const { lang } = useTernaryLang();
+  const t = TERNARY_STRINGS[lang];
   return (
     <div
       role="group"
@@ -41,7 +44,7 @@ export function SystemSwitcher({
             }`}
           >
             <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">
-              {systemTitle(option)}
+              {option === "balanced" ? t.balanced : t.unbalanced}
             </span>
             <span
               className={`whitespace-nowrap font-mono text-[10px] tabular-nums ${
