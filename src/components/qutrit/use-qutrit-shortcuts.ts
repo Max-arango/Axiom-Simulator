@@ -11,7 +11,7 @@ const TAB_KEYS: Record<string, QutritTab> = {
   "4": "research",
 };
 
-function isTypingTarget(target: EventTarget | null): boolean {
+export function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   return (
@@ -22,17 +22,101 @@ function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
+function isActivatableTarget(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && target.closest("button, a, summary, [role='button']") !== null;
+}
+
+export interface QutritShortcutHandlers {
+  onSelectTab: (tab: QutritTab) => void;
+  onReset: () => void;
+  onToggleHelp?: () => void;
+  onCloseHelp?: () => void;
+  /** Space: play / pause the playhead. */
+  onTogglePlay?: () => void;
+  /** → : advance the playhead one step. */
+  onStepForward?: () => void;
+  /** ← : move the playhead one step back. */
+  onStepBack?: () => void;
+  /** Ctrl/Cmd+Z : undo the last circuit edit. */
+  onUndo?: () => void;
+  /** Ctrl/Cmd+Shift+Z or Ctrl+Y : redo. */
+  onRedo?: () => void;
+  /** While the help dialog is open, plain shortcuts are suspended. */
+  helpOpen?: boolean;
+}
+
 export function useQutritShortcuts({
   onSelectTab,
   onReset,
-}: {
-  onSelectTab: (tab: QutritTab) => void;
-  onReset: () => void;
-}): void {
+  onToggleHelp,
+  onCloseHelp,
+  onTogglePlay,
+  onStepForward,
+  onStepBack,
+  onUndo,
+  onRedo,
+  helpOpen = false,
+}: QutritShortcutHandlers): void {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (event.defaultPrevented || event.altKey) return;
+
+      if (event.key === "Escape") {
+        if (helpOpen) {
+          event.preventDefault();
+          onCloseHelp?.();
+        }
+        return;
+      }
+
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+
+      if (mod) {
+        if (isTypingTarget(event.target)) return;
+        if (key === "z") {
+          event.preventDefault();
+          if (event.shiftKey) onRedo?.();
+          else onUndo?.();
+          return;
+        }
+        if (key === "y" && !event.shiftKey) {
+          event.preventDefault();
+          onRedo?.();
+        }
+        return;
+      }
+
+      if (event.key === "?") {
+        if (isTypingTarget(event.target)) return;
+        event.preventDefault();
+        onToggleHelp?.();
+        return;
+      }
+
+      if (helpOpen) return;
+      if (event.shiftKey) return;
       if (isTypingTarget(event.target)) return;
+
+      if (event.key === " " || event.code === "Space") {
+        // Focused buttons/links keep their native Space activation.
+        if (isActivatableTarget(event.target)) return;
+        event.preventDefault();
+        onTogglePlay?.();
+        return;
+      }
+      if (event.key === "ArrowRight") {
+        if (isActivatableTarget(event.target) && event.target instanceof HTMLElement && event.target.closest("[role='tablist']")) return;
+        event.preventDefault();
+        onStepForward?.();
+        return;
+      }
+      if (event.key === "ArrowLeft") {
+        if (isActivatableTarget(event.target) && event.target instanceof HTMLElement && event.target.closest("[role='tablist']")) return;
+        event.preventDefault();
+        onStepBack?.();
+        return;
+      }
 
       const tab = TAB_KEYS[event.key];
       if (tab) {
@@ -40,7 +124,6 @@ export function useQutritShortcuts({
         onSelectTab(tab);
         return;
       }
-      const key = event.key.toLowerCase();
       if (key === "r") {
         event.preventDefault();
         onReset();
@@ -49,5 +132,16 @@ export function useQutritShortcuts({
 
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [onSelectTab, onReset]);
+  }, [
+    onSelectTab,
+    onReset,
+    onToggleHelp,
+    onCloseHelp,
+    onTogglePlay,
+    onStepForward,
+    onStepBack,
+    onUndo,
+    onRedo,
+    helpOpen,
+  ]);
 }
