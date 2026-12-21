@@ -14,7 +14,6 @@ import {
 } from "@/lib/ternary/waveform";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { TritCell } from "./trit-cell";
 
 export type WaveformPresetId = "half-adder" | "comparator" | "inverter-chain";
@@ -271,9 +270,9 @@ export function LogicalWaveform({ system }: { system: System }) {
       : "";
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <h3 className="text-lg font-semibold">Logical waveform</h3>
+    <div className="space-y-4">
+      <div className="space-y-2 rounded-lg border border-line bg-void-soft/45 p-3">
+        <h3 className="font-display text-lg text-ink">Logical waveform</h3>
         <p className="text-muted-foreground text-sm">
           Step trace of a combinational ternary circuit. Traces are sampled from
           the circuit engine over an ordered stimulus; no physical signal is
@@ -330,7 +329,7 @@ export function LogicalWaveform({ system }: { system: System }) {
         {`${presetInfo.name}: ${presetInfo.description} · ${trace.stepCount} steps · ${trace.summary.signalCount} signals · ${system} domain`}
       </p>
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto rounded-lg border border-line bg-void/40 p-3">
         <svg
           role="img"
           aria-labelledby={`${titleId}-title ${titleId}-desc`}
@@ -464,9 +463,7 @@ export function LogicalWaveform({ system }: { system: System }) {
         </div>
       </div>
 
-      <Separator />
-
-      <section className="space-y-2">
+      <section className="space-y-2 rounded-lg border border-line bg-void/40 p-4">
         <div className="mono-label text-muted-foreground text-xs uppercase">
           Stimulus frame · click an input to cycle its logical level
         </div>
@@ -494,7 +491,7 @@ export function LogicalWaveform({ system }: { system: System }) {
         </div>
       </section>
 
-      <section className="space-y-2">
+      <section className="space-y-2 rounded-lg border border-line bg-void/40 p-4">
         <div className="mono-label text-muted-foreground text-xs uppercase">
           {`Signal levels at step ${selected + 1} · ${system}`}
         </div>

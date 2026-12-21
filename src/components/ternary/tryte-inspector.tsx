@@ -106,38 +106,40 @@ export function TryteInspector({ system }: { system: System }) {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-2">
-          <label
-            htmlFor="tryte-width"
-            className="mono-label text-muted-foreground text-xs uppercase"
-          >
-            Tryte width
-          </label>
-          <select
-            id="tryte-width"
-            aria-label="Tryte width in trits"
-            value={width}
-            onChange={(e) => handleWidthChange(Number(e.target.value))}
-            className="border-input bg-transparent focus-visible:border-ring focus-visible:ring-ring/50 h-9 rounded-md border px-3 font-mono text-sm shadow-xs outline-none focus-visible:ring-[3px]"
-          >
-            {WIDTHS.map((w) => (
-              <option key={w} value={w}>
-                {`${w} trit${w === 1 ? "" : "s"}`}
-              </option>
-            ))}
-          </select>
+    <div className="space-y-4">
+      <div className="rounded-lg border border-line bg-void/40 p-4 space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="tryte-width"
+              className="text-[10px] font-semibold uppercase tracking-widest text-graphite"
+            >
+              Tryte width
+            </label>
+            <select
+              id="tryte-width"
+              aria-label="Tryte width in trits"
+              value={width}
+              onChange={(e) => handleWidthChange(Number(e.target.value))}
+              className="border-input bg-transparent focus-visible:border-ring focus-visible:ring-ring/50 h-9 rounded-md border px-3 font-mono text-sm shadow-xs outline-none focus-visible:ring-[3px]"
+            >
+              {WIDTHS.map((w) => (
+                <option key={w} value={w}>
+                  {`${w} trit${w === 1 ? "" : "s"}`}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Badge variant="outline" className="font-mono text-xs">
+            {`${width} trits · 3^${width} = ${3 ** width} states`}
+          </Badge>
         </div>
-        <Badge variant="outline" className="font-mono">
-          {`${width} trits · 3^${width} = ${3 ** width} states`}
-        </Badge>
       </div>
 
-      <section aria-labelledby="tryte-trits-heading" className="space-y-2">
-        <h3 id="tryte-trits-heading" className="text-sm font-medium">
+      <section aria-labelledby="tryte-trits-heading" className="rounded-lg border border-line bg-void/40 p-4 space-y-3">
+        <h3 id="tryte-trits-heading" className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
           Trits{" "}
-          <span className="text-muted-foreground font-normal">
+          <span className="text-muted-foreground font-normal lowercase">
             (MSB → LSB, click to cycle)
           </span>
         </h3>
@@ -146,7 +148,7 @@ export function TryteInspector({ system }: { system: System }) {
             (exp) => {
               const t = trits[exp];
               return (
-                <div key={exp} className="flex flex-col items-center gap-0.5">
+                <div key={exp} className="flex flex-col items-center gap-1">
                   <button
                     type="button"
                     onClick={() =>
@@ -164,7 +166,7 @@ export function TryteInspector({ system }: { system: System }) {
                   >
                     <TritCell value={t} system={system} />
                   </button>
-                  <span className="text-muted-foreground font-mono text-[10px]">
+                  <span className="font-mono text-[10px] font-medium text-graphite">
                     {`i=${exp} · 3^${exp} = ${3 ** exp}`}
                   </span>
                 </div>
@@ -174,27 +176,25 @@ export function TryteInspector({ system }: { system: System }) {
         </div>
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-md border p-3">
-          <div className="mono-label text-muted-foreground text-xs uppercase">
+      <section className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-lg border border-line bg-void/40 p-4 space-y-1.5">
+          <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
             Exact decimal value
           </div>
-          <div className="font-mono text-lg tabular-nums">{value}</div>
+          <div className="font-mono text-xl font-bold tabular-nums text-primary">{value}</div>
         </div>
-        <div className="rounded-md border p-3">
-          <div className="mono-label text-muted-foreground text-xs uppercase">
+        <div className="rounded-lg border border-line bg-void/40 p-4 space-y-1.5">
+          <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
             {`Representable range (${width} trits)`}
           </div>
-          <div className="font-mono text-sm tabular-nums">
+          <div className="font-mono text-sm font-semibold tabular-nums">
             {minValue} … {maxValue}
           </div>
         </div>
       </section>
 
-      <Separator />
-
-      <section className="space-y-2">
-        <div className="mono-label text-muted-foreground text-xs uppercase">
+      <section className="rounded-lg border border-line bg-void/40 p-4 space-y-3">
+        <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
           {`Cross-system representation (${system} → ${other})`}
         </div>
         {cross.trits ? (
@@ -204,44 +204,49 @@ export function TryteInspector({ system }: { system: System }) {
         )}
       </section>
 
-      <section aria-label="Presets" className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" onClick={() => update(zeroTrits(width))}>
-          Zero
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => update(rangeTrits(width, system, true))}
-        >
-          Max
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => update(rangeTrits(width, system, false))}
-        >
-          Min
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => update(encode(1, system).trits)}
-        >
-          +1
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!minusOneAvailable}
-          title={
-            minusOneAvailable
-              ? undefined
-              : "unbalanced ternary is unsigned; -1 is not representable"
-          }
-          onClick={() => update(encode(-1, system).trits)}
-        >
-          -1
-        </Button>
+      <section aria-label="Presets" className="rounded-lg border border-line bg-void/40 p-4 space-y-3">
+        <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
+          Presets
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => update(zeroTrits(width))}>
+            Zero
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => update(rangeTrits(width, system, true))}
+          >
+            Max
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => update(rangeTrits(width, system, false))}
+          >
+            Min
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => update(encode(1, system).trits)}
+          >
+            +1
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!minusOneAvailable}
+            title={
+              minusOneAvailable
+                ? undefined
+                : "unbalanced ternary is unsigned; -1 is not representable"
+            }
+            onClick={() => update(encode(-1, system).trits)}
+          >
+            -1
+          </Button>
+        </div>
       </section>
     </div>
   );

@@ -20,6 +20,20 @@ const ACTIVE_TONE: Record<ChipCategory, string> = {
   sequential: "border-sky-300 bg-sky-500/25 text-sky-100 ring-1 ring-sky-400/40",
 };
 
+export const GATE_DESCRIPTIONS: Record<string, string> = {
+  NOT: "Inverts trit (-1 -> +1, 0 -> 0, +1 -> -1)",
+  AND: "Bounded conjunction: minimum of inputs",
+  OR: "Bounded disjunction: maximum of inputs",
+  SUM: "Balanced ternary sum modulo 3",
+  CARRY: "Balanced ternary addition carry",
+  CONSENSUS: "Returns input if all agree, else 0",
+  ANY: "Returns non-zero input if any, else 0",
+  NEG: "Negates input trit",
+  INC: "Increments trit",
+  DEC: "Decrements trit",
+  COMPARE: "Compares two trits",
+};
+
 const GATE_NAMES = Object.keys(GATE_ARITY) as GateName[];
 
 export interface GateCategoryGroup {
@@ -60,12 +74,14 @@ export function GateChip({
   active?: boolean;
   onClick?: () => void;
 }) {
+  const desc = GATE_DESCRIPTIONS[gate] || gate;
   return (
     <button
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`focusable rounded border px-2 py-1 font-mono text-[11px] font-semibold transition ${
+      title={`${gate}: ${desc}`}
+      className={`focusable h-8 rounded border px-2 font-mono text-[11px] font-semibold transition flex items-center justify-center ${
         active ? ACTIVE_TONE[category] : CHIP_TONE[category]
       }`}
     >

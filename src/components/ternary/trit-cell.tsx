@@ -5,11 +5,11 @@ import type { System, Trit } from "@/lib/ternary";
 // negative → destructive, zero → muted, positive → teal. The middle unbalanced
 // digit is amber so 0/1/2 read as three distinct logical levels.
 const tone = (v: Trit, system: System): string => {
-  if (v < 0) return "bg-destructive/10 text-destructive border-destructive/35";
+  if (v < 0) return "bg-destructive/10 text-destructive border-destructive/35 shadow-[0_0_0_1px_rgba(194,69,29,0.2)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]";
   if (system === "unbalanced" && v === 1)
-    return "bg-amber-500/10 text-amber-300 border-amber-400/35";
-  if (v === 0) return "bg-void-soft/70 text-graphite border-line";
-  return "bg-teal-500/10 text-teal-300 border-teal-400/35";
+    return "bg-amber-500/10 text-amber-300 border-amber-400/35 shadow-[0_0_0_1px_rgba(184,129,31,0.2)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]";
+  if (v === 0) return "bg-void-soft/70 text-graphite border-line shadow-[0_0_0_1px_rgba(240,238,229,0.03)] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]";
+  return "bg-teal-500/10 text-teal-300 border-teal-400/35 shadow-[0_0_0_1px_rgba(46,125,110,0.2)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]";
 };
 
 // Balanced shows an explicit +1 (to distinguish sign); unbalanced digits
@@ -30,7 +30,7 @@ export function TritBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-7 min-w-7 items-center justify-center rounded border px-1.5 font-mono text-xs font-semibold tabular-nums",
+        "inline-flex h-7 min-w-7 items-center justify-center rounded-md border px-1.5 font-mono text-xs font-bold tabular-nums",
         tone(value, system),
         className,
       )}
@@ -53,7 +53,7 @@ export function TritCell({
   return (
     <span
       className={cn(
-        "inline-flex h-9 min-w-9 items-center justify-center rounded-md border px-2 font-mono text-sm font-semibold tabular-nums",
+        "inline-flex h-9 min-w-9 items-center justify-center rounded-md border px-2 font-mono text-sm font-bold tabular-nums",
         tone(value, system),
         className,
       )}
@@ -76,7 +76,7 @@ export function TritRow({ trits, system }: { trits: Trit[]; system: System }) {
         .map(({ t, exp }) => (
           <div key={exp} className="flex flex-col items-center gap-0.5">
             <TritCell value={t} system={system} />
-            <span className="text-muted-foreground font-mono text-[10px]">
+            <span className="font-mono text-[10px] font-medium text-graphite">
               3^{exp}
             </span>
           </div>

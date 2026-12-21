@@ -190,216 +190,239 @@ export function TruthTableExplorer({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end gap-3">
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          value={mode}
-          onValueChange={(value) => {
-            if (value === "gates" || value === "custom") {
-              setMode(value);
-              setOutputFilter("all");
-            }
-          }}
-        >
-          <ToggleGroupItem value="gates" className="px-4">
-            Gate library
-          </ToggleGroupItem>
-          <ToggleGroupItem value="custom" className="px-4">
-            Custom operator
-          </ToggleGroupItem>
-        </ToggleGroup>
-
-        {mode === "gates" ? (
-          <div className="space-y-2">
-            <label
-              htmlFor="gate-select"
-              className="mono-label text-muted-foreground text-xs uppercase"
-            >
-              Gate
-            </label>
-            <select
-              id="gate-select"
-              aria-label="Gate"
-              value={gate}
-              onChange={(e) => setGate(e.target.value as GateName)}
-              className="border-input bg-transparent focus-visible:border-ring focus-visible:ring-ring/50 h-9 rounded-md border px-3 font-mono text-sm shadow-xs outline-none focus-visible:ring-[3px]"
-            >
-              {GATE_NAMES.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <span className="mono-label text-muted-foreground text-xs uppercase">
-              Inputs
+    <div className="space-y-4">
+      <div className="rounded-lg border border-line bg-void/40 p-4 space-y-4">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="space-y-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-widest text-graphite block">
+              Mode
             </span>
             <ToggleGroup
               type="single"
               variant="outline"
-              value={String(customArity)}
+              value={mode}
               onValueChange={(value) => {
-                if (value === "1" || value === "2") {
-                  setCustomArity(value === "1" ? 1 : 2);
+                if (value === "gates" || value === "custom") {
+                  setMode(value);
                   setOutputFilter("all");
                 }
               }}
             >
-              <ToggleGroupItem value="1" className="px-3">
-                1 trit
+              <ToggleGroupItem value="gates" className="px-4 font-mono text-xs">
+                Gate library
               </ToggleGroupItem>
-              <ToggleGroupItem value="2" className="px-3">
-                2 trits
+              <ToggleGroupItem value="custom" className="px-4 font-mono text-xs">
+                Custom operator
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
-        )}
 
-        <div className="space-y-2">
-          <span className="mono-label text-muted-foreground text-xs uppercase">
-            Output filter
-          </span>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            value={activeFilter}
-            onValueChange={(value) => {
-              if (value) setOutputFilter(value);
-            }}
-          >
-            <ToggleGroupItem value="all" className="px-3">
-              all
-            </ToggleGroupItem>
-            {outputValues.map((value) => (
-              <ToggleGroupItem
-                key={value}
-                value={String(value)}
-                className="px-3 font-mono"
+          {mode === "gates" ? (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="gate-select"
+                className="text-[10px] font-semibold uppercase tracking-widest text-graphite block"
               >
-                {tritLabel(value, system)}
+                Gate
+              </label>
+              <select
+                id="gate-select"
+                aria-label="Gate"
+                value={gate}
+                onChange={(e) => setGate(e.target.value as GateName)}
+                className="border-input bg-transparent focus-visible:border-ring focus-visible:ring-ring/50 h-9 rounded-md border px-3 font-mono text-sm shadow-xs outline-none focus-visible:ring-[3px]"
+              >
+                {GATE_NAMES.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-graphite block">
+                Inputs
+              </span>
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                value={String(customArity)}
+                onValueChange={(value) => {
+                  if (value === "1" || value === "2") {
+                    setCustomArity(value === "1" ? 1 : 2);
+                    setOutputFilter("all");
+                  }
+                }}
+              >
+                <ToggleGroupItem value="1" className="px-3 font-mono text-xs">
+                  1 trit
+                </ToggleGroupItem>
+                <ToggleGroupItem value="2" className="px-3 font-mono text-xs">
+                  2 trits
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-widest text-graphite block">
+              Output filter
+            </span>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              value={activeFilter}
+              onValueChange={(value) => {
+                if (value) setOutputFilter(value);
+              }}
+            >
+              <ToggleGroupItem value="all" className="px-3 font-mono text-xs">
+                all
               </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+              {outputValues.map((value) => (
+                <ToggleGroupItem
+                  key={value}
+                  value={String(value)}
+                  className="px-3 font-mono text-xs"
+                >
+                  {tritLabel(value, system)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line/50">
+          <Badge variant={closed ? "secondary" : "destructive"}>
+            {closed
+              ? `Domain-closed: { ${outputValues.join(", ")} }`
+              : `Out of domain: outputs must lie in { ${outputValues.join(", ")} }`}
+          </Badge>
+          <Badge variant="outline" className="font-mono text-xs">
+            {`${rows.length} rows · arity ${arity}`}
+          </Badge>
+          {mode === "gates" && (
+            <span className="text-muted-foreground text-sm font-mono">{GATE_DOC[gate]}</span>
+          )}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={closed ? "secondary" : "destructive"}>
-          {closed
-            ? `Domain-closed: { ${outputValues.join(", ")} }`
-            : `Out of domain: outputs must lie in { ${outputValues.join(", ")} }`}
-        </Badge>
-        <Badge variant="outline" className="font-mono">
-          {`${rows.length} rows · arity ${arity}`}
-        </Badge>
-        {mode === "gates" && (
-          <span className="text-muted-foreground text-sm">{GATE_DOC[gate]}</span>
-        )}
+      <div className="rounded-lg border border-line bg-void/40 overflow-hidden shadow-sm">
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent border-b border-line">
+              {Array.from({ length: arity }, (_, i) => (
+                <TableHead key={i} className="font-mono text-center text-xs text-graphite">
+                  {i === 0 ? "a" : "b"}
+                </TableHead>
+              ))}
+              <TableHead className="font-mono text-center text-xs text-graphite border-l border-line bg-void-soft/30">
+                out
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visibleRows.map((row) => {
+              const output = row.outputs[0];
+              return (
+                <TableRow
+                  key={row.inputs.join(",")}
+                  className="hover:bg-white/[0.03] transition-colors border-b border-line/40"
+                >
+                  {row.inputs.map((value, i) => (
+                    <TableCell key={i} className="text-center py-2">
+                      <div className="flex justify-center">
+                        <TritCell value={value} system={system} />
+                      </div>
+                    </TableCell>
+                  ))}
+                  <TableCell
+                    className={`text-center py-2 border-l border-line bg-void-soft/25 ${
+                      inDomain(output, system) ? "" : "bg-destructive/10"
+                    }`}
+                  >
+                    <div className="flex justify-center">
+                      {mode === "custom" ? (
+                        <button
+                          type="button"
+                          onClick={() => cycleCustomOutput(row.inputs)}
+                          aria-label={`Output for ${row.inputs
+                            .map(
+                              (value, i) =>
+                                `${i === 0 ? "a" : "b"}=${tritLabel(value, system)}`,
+                            )
+                            .join(", ")}: ${tritLabel(output, system)}; click to cycle`}
+                          className="focus-visible:ring-ring focus-visible:ring-offset-background rounded-md outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                        >
+                          <TritCell value={output} system={system} />
+                        </button>
+                      ) : (
+                        <TritCell value={output} system={system} />
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       </div>
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {Array.from({ length: arity }, (_, i) => (
-              <TableHead key={i} className="font-mono">
-                {i === 0 ? "a" : "b"}
-              </TableHead>
-            ))}
-            <TableHead className="font-mono">out</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {visibleRows.map((row) => {
-            const output = row.outputs[0];
-            return (
-              <TableRow key={row.inputs.join(",")}>
-                {row.inputs.map((value, i) => (
-                  <TableCell key={i}>
-                    <TritCell value={value} system={system} />
-                  </TableCell>
-                ))}
-                <TableCell
-                  className={
-                    inDomain(output, system) ? undefined : "bg-destructive/10"
-                  }
-                >
-                  {mode === "custom" ? (
-                    <button
-                      type="button"
-                      onClick={() => cycleCustomOutput(row.inputs)}
-                      aria-label={`Output for ${row.inputs
-                        .map(
-                          (value, i) =>
-                            `${i === 0 ? "a" : "b"}=${tritLabel(value, system)}`,
-                        )
-                        .join(", ")}: ${tritLabel(output, system)}; click to cycle`}
-                      className="focus-visible:ring-ring focus-visible:ring-offset-background rounded-md outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-                    >
-                      <TritCell value={output} system={system} />
-                    </button>
-                  ) : (
-                    <TritCell value={output} system={system} />
-                  )}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-
       {visibleRows.length === 0 && (
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-sm p-4 text-center">
           No rows match this output filter.
         </p>
       )}
 
-      <section aria-label="Export active table" className="space-y-2">
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void copyText(json, "JSON");
-            }}
+      <details className="rounded-lg border border-line bg-void/40 p-4 space-y-3">
+        <summary className="cursor-pointer text-[10px] font-semibold uppercase tracking-widest text-graphite select-none hover:text-foreground transition-colors">
+          Export & data
+        </summary>
+        <div className="space-y-3 pt-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void copyText(json, "JSON");
+              }}
+            >
+              Copy JSON
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void copyText(csv, "CSV");
+              }}
+            >
+              Copy CSV
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={downloadCsv}
+            >
+              Download CSV
+            </Button>
+          </div>
+          {copyStatus && (
+            <p role="status" className="text-muted-foreground text-sm">
+              {copyStatus}
+            </p>
+          )}
+          <pre
+            aria-label="Active table JSON preview"
+            className="bg-muted/50 max-h-48 overflow-auto rounded-md border border-line p-3 font-mono text-xs text-foreground/80"
           >
-            Copy JSON
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void copyText(csv, "CSV");
-            }}
-          >
-            Copy CSV
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={downloadCsv}
-          >
-            Download CSV
-          </Button>
+            {json}
+          </pre>
         </div>
-        {copyStatus && (
-          <p role="status" className="text-muted-foreground text-sm">
-            {copyStatus}
-          </p>
-        )}
-        <pre
-          aria-label="Active table JSON preview"
-          className="bg-muted/50 max-h-48 overflow-auto rounded-md border p-3 font-mono text-xs"
-        >
-          {json}
-        </pre>
-      </section>
+      </details>
     </div>
   );
 }
