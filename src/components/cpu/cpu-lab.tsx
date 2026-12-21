@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useSyncExternalStore, type CSSProperties } from "react";
 import { ArrowLeft, Cpu } from "lucide-react";
 import {
   createCpu,
@@ -20,6 +20,9 @@ import { CpuMetricsBar } from "./metrics-bar";
 import { RegistersPanel } from "./registers-panel";
 import { RamInspector } from "./ram-inspector";
 import { TracePanel } from "./trace-panel";
+import { CpuLabToolbar, CpuShortcutsHelp } from "./lab-toolbar";
+import { setCpuTheme, useCpuLang, useCpuThemePreference } from "./cpu-prefs";
+import { cpuText } from "./cpu-i18n";
 
 type SourceMap = Record<number, { line: number; source: string }>;
 
@@ -53,6 +56,54 @@ function cloneCpuState(s: CpuState): CpuState {
   };
 }
 
+/**
+ * Light palette re-applied locally so an explicit "light" choice wins even when
+ * the document (<html class="dark">, next-themes) is in dark mode.
+ */
+const LIGHT_THEME_VARS: CSSProperties & Record<`--${string}`, string> = {
+  colorScheme: "light",
+  "--vermilion-soft": "#f5e6de",
+  "--teal-soft": "#e2eeea",
+  "--background": "#faf9f5",
+  "--foreground": "#1b1a16",
+  "--card": "#ffffff",
+  "--card-foreground": "#1b1a16",
+  "--popover": "#ffffff",
+  "--popover-foreground": "#1b1a16",
+  "--primary": "#c2451d",
+  "--primary-foreground": "#fdf9f4",
+  "--secondary": "#efece3",
+  "--secondary-foreground": "#2a2921",
+  "--muted": "#f1efe7",
+  "--muted-foreground": "#6e6b60",
+  "--accent": "#f1efe7",
+  "--accent-foreground": "#232219",
+  "--destructive": "#b3261e",
+  "--border": "#e5e2d6",
+  "--input": "#e5e2d6",
+  "--ring": "#c2451d",
+};
+
+function subscribeDocumentTheme(callback: () => void): () => void {
+  const observer = new MutationObserver(callback);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}
+
+function documentIsDark(): boolean {
+  return document.documentElement.classList.contains("dark");
+}
+
+function serverDocumentIsDark(): boolean {
+  return false;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT" || target.isContentEditable;
+}
+
 function diffRamAddresses(prevRam: number[], nextRam: number[]): number[] {
   const changed: number[] = [];
   for (let i = 0; i < nextRam.length; i++) {
@@ -81,6 +132,20 @@ export default function CpuLab() {
   const [sourceMap, setSourceMap] = useState<SourceMap>(initial.sourceMap);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedHz, setSpeedHz] = useState(4);
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  const themePreference = useCpuThemePreference();
+  const documentDark = useSyncExternalStore(subscribeDocumentTheme, documentIsDark, serverDocumentIsDark);
+  const theme: "light" | "dark" =
+    themePreference === "system" ? (documentDark ? "dark" : "light") : themePreference;
+  const lang = useCpuLang();
+  const t = cpuText(lang);
+
+  const toggleTheme = useCallback(() => {
+    setCpuTheme(theme === "dark" ? "light" : "dark");
+  }, [theme]);
+  const toggleHelp = useCallback(() => setHelpOpen((prev) => !prev), []);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
 
   const handleSourceChange = useCallback((nextSource: string) => {
     setSource(nextSource);
@@ -220,9 +285,58 @@ export default function CpuLab() {
     }
   }, []);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey) return;
+      if (isEditableTarget(event.target)) return;
+      const mod = event.ctrlKey || event.metaKey;
+
+      if (event.key === "Enter" && mod) {
+        event.preventDefault();
+        handleAssemble();
+        return;
+      }
+      if (mod) return;
+
+      if (event.key === "?") {
+        event.preventDefault();
+        setHelpOpen((prev) => !prev);
+        return;
+      }
+      if (helpOpen) return;
+
+      if (event.code === "Space" || event.key === " ") {
+        // Let focused buttons/links keep their native Space activation.
+        if (event.target instanceof HTMLElement && event.target.closest("button, a, [role='button']")) return;
+        event.preventDefault();
+        if (status === "HALTED" || status === "TRAP") return;
+        setIsPlaying((prev) => !prev);
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "s") {
+        event.preventDefault();
+        handleStep();
+      } else if (key === "r") {
+        event.preventDefault();
+        handleReset();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleAssemble, handleStep, handleReset, helpOpen, status]);
+
   const activeLine = sourceMap[state.pc]?.line ?? null;
+  const forcedLight = themePreference === "light";
 
   return (
+    <div
+      data-testid="cpu-lab-root"
+      data-cpu-theme={theme}
+      lang={lang}
+      className={`${theme === "dark" && !documentDark ? "dark " : ""}min-h-screen bg-paper text-ink`}
+      style={forcedLight ? LIGHT_THEME_VARS : undefined}
+    >
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <header className="flex flex-col gap-3 border-b border-line pb-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -235,22 +349,30 @@ export default function CpuLab() {
                 Axiom-T9 Virtual CPU
               </h1>
               <span className="rounded-full border border-line bg-muted px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-graphite">
-                Von Neumann · Balanced Ternary
+                {t.archBadge}
               </span>
             </div>
             <p className="max-w-2xl text-sm text-graphite">
-              9-trit balanced ternary words (−9,841 to +9,841), 9 registers (R0–R8), 3-way{" "}
+              {t.intro}{" "}
               <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-ink">BR3</code>{" "}
-              branching, and 729 words of unified Von Neumann RAM.
+              {t.introEnd}
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+          <CpuLabToolbar
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            helpOpen={helpOpen}
+            onToggleHelp={toggleHelp}
+          />
           <Link
             href="/simulator"
-            className="focusable inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3.5 py-2 font-mono text-xs text-graphite shadow-xs transition hover:border-vermilion/50 hover:text-ink"
+            className="focusable inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-line bg-card px-3.5 py-2 font-mono sm:min-h-0 text-xs text-graphite shadow-xs transition hover:border-vermilion/50 hover:text-ink"
           >
             <ArrowLeft className="size-3.5" aria-hidden="true" />
-            Simulator
+            {t.backToSimulator}
           </Link>
+          </div>
         </div>
       </header>
 
@@ -300,6 +422,8 @@ export default function CpuLab() {
           <RamInspector state={state} lastWrittenAddr={lastWrittenAddrs} />
         </div>
       </div>
+    </div>
+    <CpuShortcutsHelp open={helpOpen} onClose={closeHelp} />
     </div>
   );
 }
