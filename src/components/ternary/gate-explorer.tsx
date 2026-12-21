@@ -42,54 +42,78 @@ export function GateExplorer({ system }: { system: System }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <Select value={name} onValueChange={(v) => setName(v as GateName)}>
-          <SelectTrigger className="w-40 font-mono">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {GATE_NAMES.map((g) => (
-              <SelectItem key={g} value={g} className="font-mono">
-                {g}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {axiomDefined ? (
-          <Badge variant="secondary">AXIOM-defined</Badge>
-        ) : (
-          <Badge variant="outline">standard</Badge>
-        )}
+      <div className="rounded-lg border border-line bg-void/40 p-4 space-y-4">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="gate-explorer-select"
+              className="text-[10px] font-semibold uppercase tracking-widest text-graphite block"
+            >
+              Gate
+            </label>
+            <Select value={name} onValueChange={(v) => setName(v as GateName)}>
+              <SelectTrigger id="gate-explorer-select" aria-label="Gate" className="w-40 font-mono">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {GATE_NAMES.map((g) => (
+                  <SelectItem key={g} value={g} className="font-mono">
+                    {g}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex items-center gap-2 pb-1">
+            {axiomDefined ? (
+              <Badge variant="secondary">AXIOM-defined</Badge>
+            ) : (
+              <Badge variant="outline">standard</Badge>
+            )}
+          </div>
+        </div>
+
+        <p className="text-muted-foreground text-sm">{GATE_DOC[name]}</p>
       </div>
 
-      <p className="text-muted-foreground text-sm">{GATE_DOC[name]}</p>
-
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="font-mono">a</TableHead>
-            {arity === 2 && <TableHead className="font-mono">b</TableHead>}
-            <TableHead className="font-mono">{name}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((r, i) => (
-            <TableRow key={i}>
-              <TableCell>
-                <TritCell value={r.inputs[0]} system={system} />
-              </TableCell>
+      <div className="rounded-lg border border-line bg-void/40 overflow-hidden shadow-sm">
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent border-b border-line">
+              <TableHead className="font-mono text-center text-xs text-graphite">a</TableHead>
               {arity === 2 && (
-                <TableCell>
-                  <TritCell value={r.inputs[1]} system={system} />
-                </TableCell>
+                <TableHead className="font-mono text-center text-xs text-graphite">b</TableHead>
               )}
-              <TableCell>
-                <TritCell value={r.output} system={outSystem} />
-              </TableCell>
+              <TableHead className="font-mono text-center text-xs text-graphite border-l border-line bg-void-soft/30">
+                {name}
+              </TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {rows.map((r, i) => (
+              <TableRow key={i} className="hover:bg-white/[0.03] transition-colors border-b border-line/40">
+                <TableCell className="text-center py-2">
+                  <div className="flex justify-center">
+                    <TritCell value={r.inputs[0]} system={system} />
+                  </div>
+                </TableCell>
+                {arity === 2 && (
+                  <TableCell className="text-center py-2">
+                    <div className="flex justify-center">
+                      <TritCell value={r.inputs[1]} system={system} />
+                    </div>
+                  </TableCell>
+                )}
+                <TableCell className="text-center py-2 border-l border-line bg-void-soft/25">
+                  <div className="flex justify-center">
+                    <TritCell value={r.output} system={outSystem} />
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 }
