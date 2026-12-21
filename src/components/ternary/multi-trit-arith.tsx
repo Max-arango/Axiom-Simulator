@@ -26,7 +26,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import {
   Table,
   TableBody,
@@ -225,9 +224,9 @@ export function MultiTritArith({ system }: { system: System }) {
   const resultOverflowsWidth = resultLength > current.width;
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <h3 className="text-lg font-semibold">Multi-trit arithmetic</h3>
+    <div className="space-y-4">
+      <div className="space-y-2 rounded-lg border border-line bg-void-soft/45 p-3">
+        <h3 className="font-display text-lg text-ink">Multi-trit arithmetic</h3>
         <p className="text-muted-foreground text-sm">
           Fixed-width ternary operands with column alignment, carry/borrow
           propagation and decimal equivalence. All arithmetic is delegated to
@@ -235,6 +234,7 @@ export function MultiTritArith({ system }: { system: System }) {
         </p>
       </div>
 
+      <div className="space-y-3 rounded-lg border border-line bg-void/40 p-4">
       <div className="flex flex-wrap items-end gap-4">
         <div className="space-y-1">
           <Label htmlFor="mta-width" className="text-xs">
@@ -322,6 +322,8 @@ export function MultiTritArith({ system }: { system: System }) {
         </span>
       </div>
 
+      </div>
+
       {a.error && (
         <p role="status" className="text-destructive text-sm">
           A: {a.error}
@@ -340,9 +342,7 @@ export function MultiTritArith({ system }: { system: System }) {
 
       {result && (
         <>
-          <Separator />
-
-          <section className="space-y-2">
+          <section className="space-y-2 rounded-lg border border-line bg-void/40 p-4">
             <div className="mono-label text-muted-foreground text-xs uppercase">
               {`Column alignment · ${current.system}`}
             </div>
@@ -391,8 +391,8 @@ export function MultiTritArith({ system }: { system: System }) {
             )}
           </section>
 
-          <section className="space-y-1">
-            <div className="mono-label text-muted-foreground text-xs uppercase">
+          <section className="space-y-1 rounded-lg border border-vermilion-400/30 bg-void-soft/60 p-4 shadow-sm ring-1 ring-vermilion-400/10">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
               Decimal equivalence
             </div>
             <p className="font-mono text-sm">
@@ -408,8 +408,8 @@ export function MultiTritArith({ system }: { system: System }) {
           </section>
 
           {result.steps && result.steps.length > 0 && (
-            <section className="space-y-2">
-              <div className="mono-label text-muted-foreground text-xs uppercase">
+            <section className="space-y-2 rounded-lg border border-line bg-void/40 p-4">
+              <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
                 {operation === "sub"
                   ? "Borrow propagation (adding −B)"
                   : "Carry propagation"}

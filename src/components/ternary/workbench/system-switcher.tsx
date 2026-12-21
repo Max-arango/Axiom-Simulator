@@ -34,7 +34,7 @@ export function SystemSwitcher({
             aria-label={systemTitle(option)}
             aria-pressed={active}
             onClick={() => onChange(option)}
-            className={`focusable flex items-center gap-2 rounded-md px-3 py-1.5 text-left transition ${
+            className={`focusable flex flex-col items-start gap-0 rounded-md px-3 py-1.5 text-left transition sm:flex-row sm:items-center sm:gap-2 ${
               active
                 ? "bg-vermilion-500/15 text-vermilion-100 ring-1 ring-inset ring-vermilion-400/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
                 : "text-graphite hover:bg-white/5 hover:text-ink"
@@ -44,7 +44,7 @@ export function SystemSwitcher({
               {systemTitle(option)}
             </span>
             <span
-              className={`font-mono text-[10px] tabular-nums ${
+              className={`whitespace-nowrap font-mono text-[10px] tabular-nums ${
                 active ? "text-vermilion-200" : "text-graphite/70"
               }`}
             >

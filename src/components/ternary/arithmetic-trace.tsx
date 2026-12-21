@@ -32,14 +32,19 @@ export function ArithmeticTrace() {
   const sum = trace ? decode({ system: "balanced", trits: trace.result }) : undefined;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <p className="text-muted-foreground text-sm">
         Balanced-ternary addition, digit by digit. Carry propagates low → high.
       </p>
 
-      <div className="flex flex-wrap gap-4">
+      <div className="flex flex-wrap gap-4 rounded-lg border border-line bg-void/40 p-4">
         <div className="space-y-2">
-          <Label htmlFor="add-a">A</Label>
+          <Label
+            htmlFor="add-a"
+            className="text-[10px] font-semibold uppercase tracking-widest text-graphite"
+          >
+            A
+          </Label>
           <Input
             id="add-a"
             type="number"
@@ -49,7 +54,12 @@ export function ArithmeticTrace() {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="add-b">B</Label>
+          <Label
+            htmlFor="add-b"
+            className="text-[10px] font-semibold uppercase tracking-widest text-graphite"
+          >
+            B
+          </Label>
           <Input
             id="add-b"
             type="number"
@@ -62,52 +72,67 @@ export function ArithmeticTrace() {
 
       {trace && (
         <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>place</TableHead>
-                <TableHead>a</TableHead>
-                <TableHead>b</TableHead>
-                <TableHead>carryIn</TableHead>
-                <TableHead>digit</TableHead>
-                <TableHead>carryOut</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {trace.steps.map((s) => (
-                <TableRow key={s.index}>
-                  <TableCell className="font-mono">3^{s.index}</TableCell>
-                  <TableCell>
-                    <TritCell value={s.a} system="balanced" />
-                  </TableCell>
-                  <TableCell>
-                    <TritCell value={s.b} system="balanced" />
-                  </TableCell>
-                  <TableCell className="font-mono tabular-nums">
-                    {s.carryIn}
-                  </TableCell>
-                  <TableCell>
-                    <TritCell value={s.digit} system="balanced" />
-                  </TableCell>
-                  <TableCell className="font-mono tabular-nums">
-                    {s.carryOut}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <section className="space-y-2 rounded-lg border border-line bg-void/40 p-4">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
+              Digit-by-digit trace
+            </div>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="font-mono">place</TableHead>
+                    <TableHead className="font-mono">a</TableHead>
+                    <TableHead className="font-mono">b</TableHead>
+                    <TableHead className="font-mono">carryIn</TableHead>
+                    <TableHead className="font-mono">digit</TableHead>
+                    <TableHead className="font-mono">carryOut</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {trace.steps.map((s) => (
+                    <TableRow key={s.index} className="hover:bg-white/[0.03]">
+                      <TableCell className="font-mono">3^{s.index}</TableCell>
+                      <TableCell>
+                        <TritCell value={s.a} system="balanced" />
+                      </TableCell>
+                      <TableCell>
+                        <TritCell value={s.b} system="balanced" />
+                      </TableCell>
+                      <TableCell className="font-mono tabular-nums">
+                        {s.carryIn}
+                      </TableCell>
+                      <TableCell>
+                        <TritCell value={s.digit} system="balanced" />
+                      </TableCell>
+                      <TableCell className="font-mono tabular-nums">
+                        {s.carryOut}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </section>
 
-          <div className="space-y-2">
-            <div className="mono-label text-muted-foreground text-xs uppercase">
+          <section className="space-y-2 rounded-lg border border-vermilion-400/30 bg-void-soft/60 p-4 shadow-sm ring-1 ring-vermilion-400/10">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
               result
             </div>
             <TritRow trits={trace.result} system="balanced" />
             <p className="font-mono text-sm">
               {a.n} + {b.n} ={" "}
-              <span className="text-primary">{sum}</span>{" "}
-              {sum === (a.n ?? 0) + (b.n ?? 0) ? "✓" : "✗"}
+              <span className="text-primary font-bold">{sum}</span>{" "}
+              <span
+                className={
+                  sum === (a.n ?? 0) + (b.n ?? 0)
+                    ? "text-teal-300 font-bold"
+                    : "text-destructive font-bold"
+                }
+              >
+                {sum === (a.n ?? 0) + (b.n ?? 0) ? "✓" : "✗"}
+              </span>
             </p>
-          </div>
+          </section>
         </>
       )}
     </div>
