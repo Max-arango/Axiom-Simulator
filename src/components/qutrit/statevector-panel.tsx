@@ -11,6 +11,12 @@ import {
 } from "./format";
 import { sampleSnapshot, type QutritMode } from "./qutrit-model";
 
+const ACCENTS = [
+  { from: "#818cf8", to: "#4f46e5", conic: "#818cf8" },
+  { from: "#2dd4bf", to: "#0d9488", conic: "#2dd4bf" },
+  { from: "#f08a5d", to: "#e0673d", conic: "#e0673d" },
+] as const;
+
 export function StatevectorPanel({
   mode,
   snapshot,
@@ -30,6 +36,7 @@ export function StatevectorPanel({
   const [seed, setSeed] = useState(42);
   const [applied, setApplied] = useState<{ shots: number; seed: number } | null>(null);
   const sample = applied ? sampleSnapshot(snapshot, applied.shots, applied.seed) : null;
+  const maxShotCount = sample ? Math.max(1, ...sample.counts) : 1;
 
   const handleMeasure = () => {
     const safeSeed = Number.isFinite(seed) ? Math.floor(seed) : 0;
@@ -43,174 +50,223 @@ export function StatevectorPanel({
   return (
     <div className="flex flex-col gap-5">
       {hasNoise && (
-        <div className="rounded border border-line bg-void/35 px-3 py-2 font-mono text-[10px] text-graphite">
+        <div className="rounded-xl border border-line bg-void/60 px-4 py-3 font-mono text-[10px] text-graphite ring-1 ring-white/[0.04]">
           Note: Statevector tab keeps ideal statevector (|ψ⟩); noise ({noise.channel}, p={noise.p}) is active and modeled via density operator ρ in the Density Matrix tab.
         </div>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse font-mono text-[11px]">
-          <thead>
-            <tr className="text-left text-[10px] uppercase tracking-[0.14em] text-graphite/70">
-              <th className="border-b border-line px-2 py-1.5 font-medium">Basis</th>
-              <th className="border-b border-line px-2 py-1.5 font-medium">Amplitude</th>
-              <th className="border-b border-line px-2 py-1.5 font-medium">|ψ|</th>
-              <th className="border-b border-line px-2 py-1.5 font-medium">Phase</th>
-              <th className="border-b border-line px-2 py-1.5 font-medium">Probability</th>
-            </tr>
-          </thead>
-          <tbody>
-            {snapshot.state.map((amplitude, index) => {
-              const probability = snapshot.probabilities[index] ?? 0;
-              const magnitude = cAbs(amplitude);
-              const isCollapsed = collapsedState && index === measurement;
-              const isZeroed = collapsedState && index !== measurement;
 
-              return (
-                <tr key={index} className={`align-middle ${isZeroed ? "opacity-30" : ""}`}>
-                  <td className={`border-b border-line/60 px-2 py-1.5 text-ink ${isCollapsed ? "text-vermilion-300 font-bold" : ""}`}>
+      <div className="rounded-xl border border-line bg-void/60 p-4 ring-1 ring-white/[0.04]">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-graphite">
+            Basis States
+          </h3>
+          <span className="font-mono text-[10px] text-graphite/60 tabular-nums">
+            {snapshot.state.length} states
+          </span>
+        </div>
+        <div className="flex flex-col gap-2">
+          {snapshot.state.map((amplitude, index) => {
+            const probability = snapshot.probabilities[index] ?? 0;
+            const magnitude = cAbs(amplitude);
+            const isCollapsed = collapsedState && index === measurement;
+            const isZeroed = collapsedState && index !== measurement;
+                  const accent = ACCENTS[index % ACCENTS.length] ?? ACCENTS[0];
+            const clamped = Math.max(0, Math.min(1, isZeroed ? 0 : isCollapsed ? 1 : probability));
+            const amplitudeLabel = isZeroed
+              ? "0.000 + 0.000i"
+              : isCollapsed
+                ? "1.000 + 0.000i"
+                : formatComplex(amplitude);
+            const magnitudeLabel = isZeroed ? "0.000" : isCollapsed ? "1.000" : formatProbability(magnitude);
+
+            return (
+              <div
+                key={index}
+                className={`rounded-lg border bg-void/40 px-3 py-2.5 transition-all duration-300 ${
+                  isCollapsed ? "border-vermilion-400/40" : "border-line/50"
+                } ${isZeroed ? "opacity-30" : ""}`}
+              >
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span
+                    className={`min-w-14 font-mono text-[13px] ${
+                      isCollapsed ? "font-bold text-vermilion-300" : "text-ink"
+                    }`}
+                  >
                     {basisLabel(index, mode)}
                     {isCollapsed ? " (Collapsed)" : ""}
-                  </td>
-                  <td className="border-b border-line/60 px-2 py-1.5 text-ink tabular-nums">
-                    {isZeroed ? "0.000 + 0.000i" : isCollapsed ? "1.000 + 0.000i" : formatComplex(amplitude)}
-                  </td>
-                  <td className="border-b border-line/60 px-2 py-1.5 text-graphite tabular-nums">
-                    {isZeroed ? "0.000" : isCollapsed ? "1.000" : formatProbability(magnitude)}
-                  </td>
-                  <td className="border-b border-line/60 px-2 py-1.5">
+                  </span>
+                  <span className="font-mono text-[11px] text-ink tabular-nums">{amplitudeLabel}</span>
+                  <span className="font-mono text-[10px] text-graphite/70 tabular-nums">
+                    |ψ| {magnitudeLabel}
+                  </span>
+                  <span className="ml-auto inline-flex items-center gap-1.5">
                     {!isZeroed && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-void/40 px-1.5 py-0.5 text-[10px] text-graphite tabular-nums">
+                      <>
                         <span
                           aria-hidden="true"
-                          className="size-2 rounded-full border border-vermilion-300/60"
-                          style={{
-                            background: `conic-gradient(#e0673d ${isCollapsed ? "0deg" : formatPhaseDegrees(amplitude)}, #2a2925 0)`,
-                          }}
-                        />
-                        {isCollapsed ? "0°" : formatPhaseDegrees(amplitude)}
-                      </span>
+                          className="relative inline-flex size-6 items-center justify-center rounded-full border border-line bg-void/60"
+                        >
+                          <span
+                            className="absolute inset-0 rounded-full"
+                            style={{
+                              background: `conic-gradient(${accent.conic} ${
+                                isCollapsed ? "0deg" : formatPhaseDegrees(amplitude)
+                              }, #2a2925 0)`,
+                            }}
+                          />
+                          <span className="relative size-2 rounded-full bg-void" />
+                        </span>
+                        <span className="w-12 font-mono text-[10px] text-graphite tabular-nums">
+                          {isCollapsed ? "0°" : formatPhaseDegrees(amplitude)}
+                        </span>
+                      </>
                     )}
-                  </td>
-                  <td className="border-b border-line/60 px-2 py-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="w-12 text-right text-ink tabular-nums">
-                        {isZeroed ? "0.000" : isCollapsed ? "1.000" : formatProbability(probability)}
-                      </span>
-                      <span className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-white/5">
-                        <span
-                          className="block h-full rounded-full bg-vermilion-400"
-                          style={{ width: `${(isZeroed ? 0 : isCollapsed ? 1 : Math.max(0, Math.min(1, probability))) * 100}%` }}
-                        />
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                  </span>
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/5">
+                    <span
+                      className="block h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${clamped * 100}%`,
+                        background: `linear-gradient(90deg, ${accent.from}, ${accent.to})`,
+                      }}
+                    />
+                  </span>
+                  <span className="w-14 text-right font-mono text-[11px] text-ink tabular-nums">
+                    {formatPercent(clamped)}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="flex flex-wrap gap-4">
-        <section className="flex-1 rounded border border-line bg-void/35 p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-graphite">
+      <section className="rounded-xl border border-line bg-void/60 p-4 ring-1 ring-white/[0.04]">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-graphite">
+            Projective Measurement &amp; Shot Sampler
+          </h3>
+          {collapsedState && (
+            <button
+              type="button"
+              onClick={onResetMeasurement}
+              className="text-[10px] text-vermilion-300 hover:underline"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <div className="rounded-lg border border-line/60 bg-void/40 p-3">
+            <h4 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-graphite">
               Projective Measurement
-            </h3>
-            {collapsedState && (
+            </h4>
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={onResetMeasurement}
-                className="text-[10px] text-vermilion-300 hover:underline"
+                data-testid="qutrit-measure-action"
+                onClick={handleMeasure}
+                className="focusable rounded-lg bg-vermilion-500 px-4 py-2 font-mono text-[12px] font-semibold text-white shadow-lg shadow-vermilion-500/25 transition hover:bg-vermilion-400 active:scale-[0.98]"
               >
-                Reset
+                Measure
               </button>
-            )}
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              data-testid="qutrit-measure-action"
-              onClick={handleMeasure}
-              className="focusable rounded border border-vermilion-400/40 bg-vermilion-500/15 px-3 py-1.5 font-mono text-[11px] text-vermilion-100 transition hover:bg-vermilion-500/25"
-            >
-              Measure
-            </button>
-            {collapsedState && (
-              <span className="font-mono text-[11px] text-ink">
-                Outcome: <span className="text-vermilion-300">{basisLabel(measurement, mode)}</span>
-              </span>
-            )}
-          </div>
-        </section>
-
-        <section className="flex-[2] rounded border border-line bg-void/35 p-3">
-          <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-graphite">
-            Seeded shot simulator
-          </h3>
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-graphite">
-              Shots
-              <input
-                type="number"
-                min={0}
-                max={100000}
-                step={1}
-                value={shots}
-                onChange={(event) => setShots(Number(event.target.value))}
-                className="focusable w-24 rounded border border-line bg-void px-2 py-1 font-mono text-[12px] text-ink tabular-nums"
-              />
-            </label>
-            <label className="flex flex-col gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-graphite">
-              Seed
-              <input
-                type="number"
-                step={1}
-                value={seed}
-                onChange={(event) => setSeed(Number(event.target.value))}
-                className="focusable w-24 rounded border border-line bg-void px-2 py-1 font-mono text-[12px] text-ink tabular-nums"
-              />
-            </label>
-            <button
-              type="button"
-              data-testid="qutrit-run-shots"
-              onClick={() => setApplied({ shots: Math.max(0, Math.floor(shots)), seed: Math.floor(seed) })}
-              className="focusable rounded border border-vermilion-400/40 bg-vermilion-500/15 px-3 py-1.5 font-mono text-[11px] text-vermilion-100 transition hover:bg-vermilion-500/25"
-            >
-              Sample
-            </button>
-          </div>
-
-          {sample ? (
-            <div
-              data-testid="qutrit-shot-results"
-              className="mt-3 grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-5"
-            >
-              {sample.counts.map((count, index) => (
-                <div
-                  key={index}
-                  className="rounded border border-line/70 bg-void/45 px-2 py-1.5 text-center font-mono"
-                >
-                  <div className="text-[10px] text-graphite">{basisLabel(index, mode)}</div>
-                  <div
-                    data-testid={`qutrit-shot-count-${index}`}
-                    className="text-[13px] text-ink tabular-nums"
-                  >
-                    {count}
-                  </div>
-                  <div className="text-[9px] text-graphite/70">
-                    {formatPercent(sample.counts[index] / Math.max(1, applied?.shots ?? 1))}
-                  </div>
-                </div>
-              ))}
+              {collapsedState && (
+                <span className="font-mono text-[11px] text-ink">
+                  Outcome: <span className="text-vermilion-300">{basisLabel(measurement, mode)}</span>
+                </span>
+              )}
             </div>
-          ) : (
-            <p className="mt-3 font-mono text-[10px] text-graphite/70">
-              Run the seeded sampler to see outcome counts.
-            </p>
-          )}
-        </section>
-      </div>
+          </div>
+
+          <div className="rounded-lg border border-line/60 bg-void/40 p-3">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h4 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-graphite">
+                Seeded Shot Simulator
+              </h4>
+              <span className="font-mono text-[10px] text-graphite/60 tabular-nums">
+                {applied ? `${applied.shots} shots · seed ${applied.seed}` : "idle"}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex flex-col gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-graphite">
+                Shots
+                <input
+                  type="number"
+                  min={0}
+                  max={100000}
+                  step={1}
+                  value={shots}
+                  onChange={(event) => setShots(Number(event.target.value))}
+                  className="focusable w-24 rounded border border-line bg-void px-2 py-1 font-mono text-[12px] text-ink tabular-nums"
+                />
+              </label>
+              <label className="flex flex-col gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-graphite">
+                Seed
+                <input
+                  type="number"
+                  step={1}
+                  value={seed}
+                  onChange={(event) => setSeed(Number(event.target.value))}
+                  className="focusable w-24 rounded border border-line bg-void px-2 py-1 font-mono text-[12px] text-ink tabular-nums"
+                />
+              </label>
+              <button
+                type="button"
+                data-testid="qutrit-run-shots"
+                onClick={() =>
+                  setApplied({ shots: Math.max(0, Math.floor(shots)), seed: Math.floor(seed) })
+                }
+                className="focusable rounded-lg border border-vermilion-400/40 bg-vermilion-500/15 px-3 py-2 font-mono text-[11px] text-vermilion-100 transition hover:bg-vermilion-500/25"
+              >
+                Run Shots
+              </button>
+            </div>
+
+            {sample ? (
+              <div
+                data-testid="qutrit-shot-results"
+                className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5"
+              >
+                {sample.counts.map((count, index) => {
+            const accent = ACCENTS[index % ACCENTS.length] ?? ACCENTS[0];
+                  const height = Math.max(2, (count / maxShotCount) * 100);
+                  return (
+                    <div key={index} className="flex flex-col items-center gap-1.5">
+                      <span
+                        data-testid={`qutrit-shot-count-${index}`}
+                        className="font-mono text-[11px] text-ink tabular-nums"
+                      >
+                        {count}
+                      </span>
+                      <div className="flex h-24 w-full items-end overflow-hidden rounded-md bg-white/5 ring-1 ring-white/[0.04]">
+                        <div
+                          aria-hidden="true"
+                          className="w-full rounded-t-[3px] transition-all duration-300"
+                          style={{
+                            height: `${height}%`,
+                            background: `linear-gradient(0deg, ${accent.from}, ${accent.to})`,
+                          }}
+                        />
+                      </div>
+                      <span className="font-mono text-[10px] text-graphite">{basisLabel(index, mode)}</span>
+                      <span className="font-mono text-[9px] text-graphite/70 tabular-nums">
+                        {formatPercent(count / Math.max(1, applied?.shots ?? 1))}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="mt-3 font-mono text-[10px] text-graphite/70">
+                Run the seeded sampler to see outcome counts.
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

@@ -11,20 +11,31 @@ function Metric({
   label,
   value,
   testId,
+  dotColor = "teal",
 }: {
   label: string;
   value: string;
   testId?: string;
+  dotColor?: "teal" | "vermilion" | "amber";
 }) {
+  const dotBg =
+    dotColor === "vermilion"
+      ? "bg-vermilion-400"
+      : dotColor === "amber"
+      ? "bg-amber-400"
+      : "bg-teal-400";
   return (
-    <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-      <span className="text-[10px] uppercase tracking-[0.16em] text-graphite/80">
-        {label}
+    <div className="inline-flex items-center gap-2 rounded-lg border border-line/80 bg-void/70 px-2.5 py-1.5 shadow-inner ring-1 ring-white/[0.03]">
+      <span className={`size-1.5 rounded-full ${dotBg} shrink-0`} aria-hidden="true" />
+      <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+        <span className="text-[10px] uppercase tracking-[0.16em] text-graphite/80">
+          {label}
+        </span>
+        <span data-testid={testId} className="text-ink font-mono tabular-nums">
+          {value}
+        </span>
       </span>
-      <span data-testid={testId} className="text-ink tabular-nums">
-        {value}
-      </span>
-    </span>
+    </div>
   );
 }
 
@@ -50,35 +61,38 @@ export function QutritMetricsBar({
   return (
     <div
       data-testid="qutrit-metrics"
-      className="flex flex-wrap items-center gap-x-5 gap-y-1.5 font-mono text-[11px]"
+      className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] rounded-xl border border-line/80 bg-gradient-to-br from-void-soft/90 to-void/95 p-3 shadow-sm ring-1 ring-white/[0.04]"
     >
       <Metric
         label="Dimension"
         value={mode === 1 ? "ℂ³" : "ℂ⁹"}
         testId="qutrit-dimension"
+        dotColor="teal"
       />
       {hasNoise ? (
         <>
-          <Metric label="Noisy Purity Tr(ρ²)" value={formatNumber(noisySnapshot.purity, 4)} testId="qutrit-noisy-purity" />
-          <Metric label="Fidelity vs Ideal" value={formatNumber(noisySnapshot.fidelity, 4)} testId="qutrit-noisy-fidelity" />
+          <Metric label="Noisy Purity Tr(ρ²)" value={formatNumber(noisySnapshot.purity, 4)} testId="qutrit-noisy-purity" dotColor="amber" />
+          <Metric label="Fidelity vs Ideal" value={formatNumber(noisySnapshot.fidelity, 4)} testId="qutrit-noisy-fidelity" dotColor="amber" />
         </>
       ) : (
-        <Metric label="Purity Tr(ρ²)" value={purity} testId="qutrit-purity" />
+        <Metric label="Purity Tr(ρ²)" value={purity} testId="qutrit-purity" dotColor="teal" />
       )}
       <Metric
         label="Entropy S"
         value={formatEntropyTrits(snapshot.entropy.trits)}
         testId="qutrit-entropy-trits"
+        dotColor="vermilion"
       />
       <Metric
         label="Bits"
         value={formatEntropyBits(snapshot.entropy.bits)}
         testId="qutrit-entropy-bits"
+        dotColor="vermilion"
       />
-      <Metric label="‖b‖ Gell-Mann" value={norm} testId="qutrit-gellmann-norm-metric" />
-      <Metric label="Circuit Depth" value={String(depth)} testId="qutrit-depth" />
-      <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-teal-400/35 bg-teal-500/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-teal-300">
-        <span className="size-1.5 rounded-full bg-teal-400" aria-hidden="true" />
+      <Metric label="‖b‖ Gell-Mann" value={norm} testId="qutrit-gellmann-norm-metric" dotColor="teal" />
+      <Metric label="Circuit Depth" value={String(depth)} testId="qutrit-depth" dotColor="vermilion" />
+      <span className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-teal-400/35 bg-void/70 px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-teal-300 shadow-inner ring-1 ring-teal-400/[0.05]">
+        <span className="size-1.5 rounded-full bg-teal-400 animate-pulse" aria-hidden="true" />
         Quantum · 3-level
       </span>
     </div>

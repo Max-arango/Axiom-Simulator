@@ -20,22 +20,40 @@ function GellMannVector({
   norm: number;
   testIdPrefix: string;
 }) {
+  const normFraction = Math.min(1, norm / GAUGE);
+
   return (
-    <section className="rounded border border-line bg-void/35 p-3">
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h3 className="font-display text-sm text-ink">{qutritLabel}</h3>
-        <span className="font-mono text-[10px] text-graphite">
-          ‖b‖ ={" "}
-          <span data-testid={`${testIdPrefix}-norm`} className="text-ink tabular-nums">
-            {formatNorm(norm)}
-          </span>{" "}
-          / {formatNorm(GAUGE)} max
-        </span>
+    <section className="rounded-xl border border-line/60 bg-void/40 p-4 shadow-lg shadow-black/20">
+      <div className="mb-3 rounded-lg border border-line/60 bg-white/5 p-3">
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <h3 className="font-display text-sm text-ink">{qutritLabel}</h3>
+          <span className="font-mono text-[10px] text-graphite">
+            ‖b‖ ={" "}
+            <span data-testid={`${testIdPrefix}-norm`} className="text-ink tabular-nums">
+              {formatNorm(norm)}
+            </span>{" "}
+            / {formatNorm(GAUGE)} max
+          </span>
+        </div>
+        <div
+          role="progressbar"
+          aria-label={`${qutritLabel} norm relative to maximum pure-state norm`}
+          aria-valuemin={0}
+          aria-valuemax={GAUGE}
+          aria-valuenow={Math.min(norm, GAUGE)}
+          className="h-1.5 overflow-hidden rounded-full bg-white/10"
+        >
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-teal-400 via-vermilion-400 to-vermilion-400"
+            style={{ width: `${(normFraction * 100).toFixed(2)}%` }}
+          />
+        </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
         {components.map((value, index) => {
           const fraction = Math.min(1, Math.abs(value) / GAUGE);
+          const positive = value >= 0;
           return (
             <div
               key={index}
@@ -46,15 +64,20 @@ function GellMannVector({
               <span className="font-mono text-[10px] text-graphite">
                 ⟨λ{SUBSCRIPTS[index]}⟩
               </span>
-              <span className="relative h-2 overflow-hidden rounded-full bg-white/5">
-                <span className="absolute inset-y-0 left-1/2 w-px bg-line" aria-hidden="true" />
+              <span className="relative h-2.5 overflow-hidden rounded-full bg-white/5">
+                <span
+                  className="absolute inset-y-0 left-1/2 z-10 w-px -translate-x-1/2 bg-ink/40"
+                  aria-hidden="true"
+                />
                 <span
                   className={`absolute inset-y-0 ${
-                    value >= 0 ? "rounded-r-full bg-vermilion-400" : "rounded-l-full bg-teal-400"
+                    positive
+                      ? "rounded-r-full bg-gradient-to-r from-vermilion-400 to-vermilion-400/55"
+                      : "rounded-l-full bg-gradient-to-l from-teal-400 to-teal-400/55"
                   }`}
                   style={{
                     width: `${(fraction * 50).toFixed(2)}%`,
-                    ...(value >= 0 ? { left: "50%" } : { right: "50%" }),
+                    ...(positive ? { left: "50%" } : { right: "50%" }),
                   }}
                 />
               </span>
