@@ -37,9 +37,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { TritCell } from "../trit-cell";
+import { TritCell, TritBadge } from "../trit-cell";
 import {
   GATE_CATEGORY_GROUPS,
+  GATE_DESCRIPTIONS,
   GateChip,
 } from "../workbench/gate-chip";
 
@@ -147,6 +148,12 @@ export function halfAdderSeed(system: System): Circuit {
       { from: "n4", to: "n6", port: 0 },
     ],
   };
+}
+
+function kindTagClass(kind: CircuitNode["kind"]): string {
+  if (kind === "input") return "bg-teal-500/15 text-teal-300 border-teal-500/30";
+  if (kind === "output") return "bg-amber-500/15 text-amber-300 border-amber-500/30";
+  return "bg-vermilion-500/15 text-vermilion-300 border-vermilion-500/30";
 }
 
 type StepState = {
@@ -415,286 +422,47 @@ export function CircuitEditor({
         Seeded with a half-adder (A + B → SUM, CARRY).
       </p>
 
-      <section className="space-y-2 rounded-lg border border-line bg-void-soft/40 p-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="mono-label text-[10px] text-graphite/70">
-            Gate palette
-          </span>
-          <span className="font-mono text-[10px] text-graphite/70">
-            {`selected ${gateToAdd}`}
-          </span>
-        </div>
-        <div className="flex flex-col gap-2">
-          {GATE_CATEGORY_GROUPS.map((group) => (
-            <div key={group.category} className="flex flex-wrap items-center gap-1.5">
-              <span className="w-16 shrink-0 text-[10px] uppercase tracking-[0.14em] text-graphite/70">
-                {group.title}
-              </span>
-              {group.gates.map((gate) => (
-                <GateChip
-                  key={gate}
-                  gate={gate}
-                  category={group.category}
-                  active={gateToAdd === gate}
-                  onClick={() => setGateToAdd(gate)}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Blocked system switch: keep the circuit in its own alphabet, never throw. */}
-      {systemSwitchBlocked && (
-        <p
-          role="status"
-          className="rounded-md border border-destructive/30 p-3 text-sm text-destructive"
-        >
-          {SYSTEM_SWITCH_NOTICE} It stays in the {circuit.system} system.
-        </p>
-      )}
-
-      {/* Add nodes */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="mono-label text-muted-foreground text-xs uppercase">
-          Add
-        </span>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={atNodeCap}
-          onClick={() =>
-            addNode({ kind: "input", label: `in${nextId}` })
-          }
-        >
-          + Input
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={atNodeCap}
-          onClick={() => addNode({ kind: "output", label: `out${nextId}` })}
-        >
-          + Output
-        </Button>
-        <div className="flex items-center gap-1">
-          <Select
-            value={gateToAdd}
-            onValueChange={(x) => setGateToAdd(x as GateName)}
-          >
-            <SelectTrigger className="h-8 w-32 font-mono">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {GATE_NAMES.map((g) => (
-                <SelectItem key={g} value={g} className="font-mono">
-                  {g}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={atNodeCap}
-            onClick={() => addNode({ kind: "gate", gate: gateToAdd })}
-          >
-            + Gate
-          </Button>
-        </div>
-        <span className="text-muted-foreground font-mono text-xs">
-          {aligned.nodes.length}/{MAX_CIRCUIT_NODES} nodes ·{" "}
-          {aligned.edges.length}/{MAX_CIRCUIT_EDGES} edges
-        </span>
-      </div>
-      {(atNodeCap || atEdgeCap) && (
-        <p className="text-destructive text-xs">
-          {atNodeCap && `Node cap (${MAX_CIRCUIT_NODES}) reached. `}
-          {atEdgeCap && `Edge cap (${MAX_CIRCUIT_EDGES}) reached.`}
-        </p>
-      )}
-
-      {/* Run controls */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" className="font-mono tracking-wide" onClick={run} disabled={!v.ok}>
-          Run
-        </Button>
-        <Button size="sm" variant="secondary" className="font-mono tracking-wide" onClick={stepOnce} disabled={!v.ok}>
-          {stepLabel}
-        </Button>
-        <Button size="sm" variant="outline" className="font-mono tracking-wide" onClick={clearRun}>
-          Reset
-        </Button>
-      </div>
-
-      {/* Live validation */}
-      {!v.ok && (
-        <div className="space-y-1 rounded-md border border-destructive/30 p-3">
-          <div className="mono-label text-destructive text-xs uppercase">
-            {v.errors.length} error(s)
+      {/* Toolbar clusters */}
+      <div className="grid gap-4 md:grid-cols-3">
+        {/* Cluster 1: Add nodes */}
+        <div className="rounded-xl border border-line bg-void-soft/50 p-3 space-y-3 shadow-sm">
+          <div className="mono-label text-[10px] uppercase tracking-widest text-graphite">
+            Add Nodes
           </div>
-          <ul className="text-destructive list-disc space-y-0.5 pl-5 text-sm">
-            {v.errors.map((e, i) => (
-              <li key={i} className="font-mono">
-                {e}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Layered layout */}
-      <div className="flex gap-4 overflow-x-auto pb-2">
-        {columns.map((col, d) => (
-          <div key={d} className="flex min-w-52 flex-col gap-3">
-            <div className="mono-label text-muted-foreground text-xs uppercase">
-              depth {d}
-            </div>
-            {col.map((n) => {
-              const val = shownValues?.[n.id];
-              const ports = portsOf(n);
-              return (
-                <Card
-                  key={n.id}
-                  className={
-                    shownHighlight === n.id
-                      ? "gap-3 border-line bg-void-soft/60 py-3 ring-2 ring-primary"
-                      : "gap-3 border-line bg-void-soft/60 py-3"
-                  }
-                >
-                  <CardHeader className="px-3">
-                    <CardTitle className="flex items-center justify-between gap-2 text-sm">
-                      <span className="font-mono">
-                        {nodeName(n)}
-                        <span className="text-muted-foreground ml-1 text-xs">
-                          {n.id} · {n.kind}
-                        </span>
-                      </span>
-                      {val !== undefined ? (
-                        <TritCell value={val} system={outSystemFor(aligned.system)} />
-                      ) : null}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2 px-3">
-                    {n.kind === "input" && (
-                      <>
-                        <Input
-                          value={n.label ?? ""}
-                          onChange={(e) => setLabel(n.id, e.target.value)}
-                          className="h-8 font-mono text-xs"
-                          aria-label={`label for ${n.id}`}
-                        />
-                        <ToggleGroup
-                          type="single"
-                          variant="outline"
-                          size="sm"
-                          value={String(aligned.inputs[n.id] ?? 0)}
-                          onValueChange={(x) =>
-                            x && setInputValue(n.id, Number(x) as Trit)
-                          }
-                        >
-                          {tritValues(aligned.system).map((t) => (
-                            <ToggleGroupItem
-                              key={t}
-                              value={String(t)}
-                              className="px-2 font-mono"
-                            >
-                              {aligned.system === "balanced" && t === 1 ? "+1" : t}
-                            </ToggleGroupItem>
-                          ))}
-                        </ToggleGroup>
-                      </>
-                    )}
-
-                    {ports > 0 &&
-                      Array.from({ length: ports }, (_, port) => {
-                        const wired = aligned.edges.find(
-                          (e) => e.to === n.id && e.port === port,
-                        );
-                        return (
-                          <div key={port} className="space-y-1">
-                            <Label className="text-muted-foreground text-[10px] uppercase">
-                              in {port}
-                            </Label>
-                            <Select
-                              value={wired?.from ?? NONE}
-                              onValueChange={(x) =>
-                                setWire(n.id, port, x === NONE ? null : x)
-                              }
-                            >
-                              <SelectTrigger className="h-8 w-full font-mono text-xs">
-                                <SelectValue placeholder="—" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value={NONE}>—</SelectItem>
-                                {aligned.nodes
-                                  .filter((s) => s.id !== n.id)
-                                  .map((s) => (
-                                    <SelectItem
-                                      key={s.id}
-                                      value={s.id}
-                                      className="font-mono"
-                                    >
-                                      {nodeName(s)} · {s.id}
-                                    </SelectItem>
-                                  ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        );
-                      })}
-
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-destructive h-7 w-full text-xs"
-                      onClick={() => deleteNode(n.id)}
-                    >
-                      Delete
-                    </Button>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-
-      <Separator />
-
-      {/* Save / Load (versioned localStorage document) */}
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
-          <Label htmlFor="circuit-name" className="text-xs">
-            Save as
-          </Label>
-          <div className="flex gap-1">
-            <Input
-              id="circuit-name"
-              value={saveName}
-              onChange={(e) => setSaveName(e.target.value)}
-              className="h-8 w-40 font-mono text-xs"
-            />
-            <Button size="sm" variant="outline" onClick={save}>
-              Save
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={atNodeCap}
+              onClick={() =>
+                addNode({ kind: "input", label: `in${nextId}` })
+              }
+              className="h-8 text-xs font-mono"
+            >
+              + Input
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={atNodeCap}
+              onClick={() => addNode({ kind: "output", label: `out${nextId}` })}
+              className="h-8 text-xs font-mono"
+            >
+              + Output
             </Button>
           </div>
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Load</Label>
-          <div className="flex gap-1">
+          <div className="flex items-center gap-1.5">
             <Select
-              value={loadName}
-              onValueChange={(x) => setLoadName(x)}
-              disabled={saved.length === 0}
+              value={gateToAdd}
+              onValueChange={(x) => setGateToAdd(x as GateName)}
             >
-              <SelectTrigger className="h-8 w-40 font-mono text-xs">
-                <SelectValue placeholder="saved…" />
+              <SelectTrigger className="h-8 font-mono text-xs">
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {saved.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono">
-                    {name}
+                {GATE_NAMES.map((g) => (
+                  <SelectItem key={g} value={g} className="font-mono">
+                    {g}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -702,27 +470,113 @@ export function CircuitEditor({
             <Button
               size="sm"
               variant="outline"
-              disabled={!loadName}
-              onClick={() => load(loadName)}
+              disabled={atNodeCap}
+              onClick={() => addNode({ kind: "gate", gate: gateToAdd })}
+              className="h-8 text-xs font-mono whitespace-nowrap"
             >
-              Load
+              + Gate
             </Button>
           </div>
+          <div className="text-muted-foreground font-mono text-[10px]">
+            {aligned.nodes.length}/{MAX_CIRCUIT_NODES} nodes · {aligned.edges.length}/{MAX_CIRCUIT_EDGES} edges
+          </div>
         </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Share</Label>
-          <div className="flex gap-1">
+
+        {/* Cluster 2: Simulate */}
+        <div className="rounded-xl border border-line bg-void-soft/50 p-3 space-y-3 shadow-sm">
+          <div className="mono-label text-[10px] uppercase tracking-widest text-graphite">
+            Simulate
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              onClick={run}
+              disabled={!v.ok}
+              className="h-8 font-mono text-xs bg-vermilion-500/20 text-vermilion-100 hover:bg-vermilion-500/30 border border-vermilion-400/40"
+            >
+              Run
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={stepOnce}
+              disabled={!v.ok}
+              className="h-8 font-mono text-xs"
+            >
+              {stepLabel}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={clearRun}
+              className="h-8 font-mono text-xs"
+            >
+              Reset
+            </Button>
+          </div>
+          <div className="text-muted-foreground text-[11px]">
+            {v.ok ? "Circuit valid and ready" : `${v.errors.length} validation error(s)`}
+          </div>
+        </div>
+
+        {/* Cluster 3: Save · Load · Share */}
+        <div className="rounded-xl border border-line bg-void-soft/50 p-3 space-y-3 shadow-sm">
+          <div className="mono-label text-[10px] uppercase tracking-widest text-graphite">
+            Save · Load · Share
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1">
+              <Input
+                id="circuit-name"
+                value={saveName}
+                onChange={(e) => setSaveName(e.target.value)}
+                className="h-8 w-28 font-mono text-xs"
+                placeholder="name"
+              />
+              <Button size="sm" variant="outline" onClick={save} className="h-8 text-xs font-mono">
+                Save
+              </Button>
+            </div>
+            <div className="flex items-center gap-1">
+              <Select
+                value={loadName}
+                onValueChange={(x) => setLoadName(x)}
+                disabled={saved.length === 0}
+              >
+                <SelectTrigger className="h-8 w-28 font-mono text-xs">
+                  <SelectValue placeholder="saved…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {saved.map((name) => (
+                    <SelectItem key={name} value={name} className="font-mono">
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!loadName}
+                onClick={() => load(loadName)}
+                className="h-8 text-xs font-mono"
+              >
+                Load
+              </Button>
+            </div>
             <Button
               size="sm"
               variant="outline"
               data-testid="ternary-share"
               onClick={handleShare}
+              className="h-8 text-xs font-mono"
             >
               Share URL
             </Button>
           </div>
         </div>
       </div>
+
       {shareStatus ? (
         <p data-testid="ternary-share-status" role="status" className="text-muted-foreground text-xs">
           {shareStatus}
@@ -744,6 +598,239 @@ export function CircuitEditor({
           {persistError}
         </p>
       ) : null}
+
+      {/* Gate palette */}
+      <section className="space-y-2 rounded-xl border border-line bg-void-soft/40 p-3.5 shadow-sm">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="mono-label text-[10px] font-semibold uppercase tracking-widest text-graphite">
+            Gate Palette
+          </span>
+          <span className="font-mono text-[10px] text-graphite">
+            Click a chip to select for "+ Gate"
+          </span>
+        </div>
+        <div className="flex flex-col gap-2">
+          {GATE_CATEGORY_GROUPS.map((group) => (
+            <div key={group.category} className="flex flex-wrap items-center gap-1.5">
+              <span className="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.14em] text-graphite/70">
+                {group.title}
+              </span>
+              {group.gates.map((gate) => (
+                <GateChip
+                  key={gate}
+                  gate={gate}
+                  category={group.category}
+                  active={gateToAdd === gate}
+                  onClick={() => setGateToAdd(gate)}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="mt-2 flex items-center gap-2 rounded border border-line/60 bg-void-soft/70 px-3 py-1.5 font-mono text-xs">
+          <span className="font-semibold text-vermilion-300">{gateToAdd}</span>
+          <span className="text-muted-foreground">—</span>
+          <span className="text-muted-foreground">{GATE_DESCRIPTIONS[gateToAdd] || "Gate operator"}</span>
+        </div>
+      </section>
+
+      {/* Blocked system switch: keep the circuit in its own alphabet, never throw. */}
+      {systemSwitchBlocked && (
+        <p
+          role="status"
+          className="rounded-md border border-destructive/30 p-3 text-sm text-destructive"
+        >
+          {SYSTEM_SWITCH_NOTICE} It stays in the {circuit.system} system.
+        </p>
+      )}
+
+      {(atNodeCap || atEdgeCap) && (
+        <p className="text-destructive text-xs">
+          {atNodeCap && `Node cap (${MAX_CIRCUIT_NODES}) reached. `}
+          {atEdgeCap && `Edge cap (${MAX_CIRCUIT_EDGES}) reached.`}
+        </p>
+      )}
+
+      {/* Live validation */}
+      {!v.ok && (
+        <div className="space-y-1 rounded-md border border-destructive/30 p-3">
+          <div className="mono-label text-destructive text-xs uppercase">
+            {v.errors.length} error(s)
+          </div>
+          <ul className="text-destructive list-disc space-y-0.5 pl-5 text-sm">
+            {v.errors.map((e, i) => (
+              <li key={i} className="font-mono">
+                {e}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Canvas wrapper */}
+      <div className="rounded-xl border border-line bg-[radial-gradient(rgba(240,238,229,0.08)_1px,transparent_1px)] [background-size:16px_16px] bg-void/30 p-4 overflow-x-auto shadow-sm">
+        <div className="flex gap-4 min-w-max pb-2">
+          {columns.map((col, d) => (
+            <div key={d} className="flex w-64 flex-col gap-3">
+              <div className="mono-label rounded-md border border-line bg-void-soft/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest text-graphite shadow-xs inline-flex items-center justify-between">
+                <span>Depth {d}</span>
+                <span className="text-muted-foreground">{col.length} node{col.length === 1 ? "" : "s"}</span>
+              </div>
+              {col.map((n) => {
+                const val = shownValues?.[n.id];
+                const ports = portsOf(n);
+                const accentBorder =
+                  n.kind === "input"
+                    ? "border-l-4 border-l-teal-500/80"
+                    : n.kind === "output"
+                    ? "border-l-4 border-l-amber-500/80"
+                    : "border-l-4 border-l-vermilion-500/80";
+                return (
+                  <Card
+                    key={n.id}
+                    className={
+                      shownHighlight === n.id
+                        ? `gap-2 border-line bg-void-soft/70 py-3 shadow-md ring-2 ring-primary ${accentBorder}`
+                        : `gap-2 border-line bg-void-soft/60 py-3 shadow-sm ${accentBorder}`
+                    }
+                  >
+                    <CardHeader className="px-3 py-2">
+                      <CardTitle className="flex items-center justify-between gap-2 text-sm">
+                        <div className="flex items-center gap-2">
+                          <span className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider border ${kindTagClass(n.kind)}`}>
+                            {n.kind}
+                          </span>
+                          <span className="font-mono text-xs font-semibold">
+                            {nodeName(n)}
+                            <span className="text-muted-foreground ml-1 text-[10px] font-normal">
+                              ({n.id})
+                            </span>
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {val !== undefined ? (
+                            <TritCell value={val} system={outSystemFor(aligned.system)} className="h-7 min-w-7 text-xs" />
+                          ) : null}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-muted-foreground hover:text-destructive h-6 w-6 p-0 text-xs"
+                            onClick={() => deleteNode(n.id)}
+                            title="Delete node"
+                            aria-label="Delete"
+                          >
+                            ×
+                          </Button>
+                        </div>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2 px-3 py-1">
+                      {n.kind === "input" && (
+                        <>
+                          <Input
+                            value={n.label ?? ""}
+                            onChange={(e) => setLabel(n.id, e.target.value)}
+                            className="h-7 font-mono text-xs"
+                            aria-label={`label for ${n.id}`}
+                          />
+                          <ToggleGroup
+                            type="single"
+                            variant="outline"
+                            size="sm"
+                            value={String(aligned.inputs[n.id] ?? 0)}
+                            onValueChange={(x) =>
+                              x && setInputValue(n.id, Number(x) as Trit)
+                            }
+                            className="justify-start gap-1"
+                          >
+                            {tritValues(aligned.system).map((t) => (
+                              <ToggleGroupItem
+                                key={t}
+                                value={String(t)}
+                                className="h-7 px-2 font-mono text-xs"
+                              >
+                                {aligned.system === "balanced" && t === 1 ? "+1" : t}
+                              </ToggleGroupItem>
+                            ))}
+                          </ToggleGroup>
+                        </>
+                      )}
+
+                      {ports > 0 &&
+                        Array.from({ length: ports }, (_, port) => {
+                          const wired = aligned.edges.find(
+                            (e) => e.to === n.id && e.port === port,
+                          );
+                          const sourceVal = wired && shownValues ? shownValues[wired.from] : undefined;
+                          const sourceNode = wired ? aligned.nodes.find((s) => s.id === wired.from) : undefined;
+                          const lineClass = wired
+                            ? sourceVal === undefined
+                              ? "bg-graphite/40"
+                              : sourceVal < 0
+                              ? "bg-destructive"
+                              : aligned.system === "unbalanced" && sourceVal === 1
+                              ? "bg-amber-500"
+                              : sourceVal === 0
+                              ? "bg-graphite/40"
+                              : "bg-teal-500"
+                            : "bg-transparent";
+
+                          return (
+                            <div key={port} className="space-y-1.5 rounded border border-line/50 bg-void-soft/40 p-2">
+                              <div className="flex items-center justify-between text-[10px] font-mono text-graphite">
+                                <span className="flex items-center gap-1.5">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-graphite/70" aria-hidden="true" />
+                                  Port {port}
+                                </span>
+                                {wired ? (
+                                  <span className="flex items-center gap-1">
+                                    <span className="text-foreground">{sourceNode ? nodeName(sourceNode) : wired.from}</span>
+                                    {sourceVal !== undefined ? (
+                                      <TritBadge value={sourceVal} system={aligned.system} className="h-4 min-w-4 px-1 text-[9px]" />
+                                    ) : null}
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground">— unwired</span>
+                                )}
+                              </div>
+                              <div className="flex items-center">
+                                <div className={`h-0.5 flex-1 rounded ${lineClass}`} />
+                              </div>
+                              <Select
+                                value={wired?.from ?? NONE}
+                                onValueChange={(x) =>
+                                  setWire(n.id, port, x === NONE ? null : x)
+                                }
+                              >
+                                <SelectTrigger className="h-7 w-full font-mono text-[11px]">
+                                  <SelectValue placeholder="— select source —" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value={NONE}>—</SelectItem>
+                                  {aligned.nodes
+                                    .filter((s) => s.id !== n.id)
+                                    .map((s) => (
+                                      <SelectItem
+                                        key={s.id}
+                                        value={s.id}
+                                        className="font-mono"
+                                      >
+                                        {nodeName(s)} · {s.id}
+                                      </SelectItem>
+                                    ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          );
+                        })}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
