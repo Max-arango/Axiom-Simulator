@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 export default function CpuPage() {
   return (
-    <main className="min-h-screen bg-void">
+    <main className="min-h-screen bg-paper text-ink">
       <CpuLab />
     </main>
   );

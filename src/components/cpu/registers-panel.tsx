@@ -1,99 +1,134 @@
 "use client";
 
+"use client";
+
 import { CpuState, formatTrits9 } from "@/lib/cpu";
+import { Cpu } from "lucide-react";
 
 interface RegistersPanelProps {
   state: CpuState;
   lastRegisters?: number[];
+  lastPc?: number;
+  lastSp?: number;
 }
 
-export function RegistersPanel({ state, lastRegisters }: RegistersPanelProps) {
-  const isModified = (idx: number) => {
-    if (!lastRegisters) return false;
-    return state.registers[idx] !== lastRegisters[idx];
-  };
+function TernaryDisplay({ val }: { val: number }) {
+  const s = formatTrits9(val, "-0+");
+  return (
+    <div className="flex justify-end gap-[1px] font-mono text-[10px]">
+      {s.split("").map((char, i) => (
+        <span
+          key={i}
+          className={`${
+            char === "-"
+              ? "text-vermilion bg-vermilion-soft/80"
+              : char === "+"
+              ? "text-teal bg-teal-soft/80"
+              : "text-graphite/60"
+          } rounded-[3px] px-[2px] font-semibold`}
+        >
+          {char}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function RegistersPanel({
+  state,
+  lastRegisters,
+  lastPc,
+  lastSp,
+}: RegistersPanelProps) {
+  const isRegModified = (idx: number) =>
+    lastRegisters && state.registers[idx] !== lastRegisters[idx];
+  const isPcModified = lastPc !== undefined && state.pc !== lastPc;
+  const isSpModified = lastSp !== undefined && state.sp !== lastSp;
+
+  const regStyle = (modified: boolean) =>
+    modified
+      ? "border-vermilion/60 bg-vermilion-soft/35 ring-1 ring-vermilion/20"
+      : "border-line bg-card";
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-line bg-void-soft/35 p-4 font-mono text-[11px]">
+    <div className="flex flex-col gap-3 rounded-xl border border-line bg-card p-4 shadow-xs">
       <div className="flex items-center justify-between border-b border-line pb-2">
-        <span className="mono-label text-[10px] text-graphite/70 uppercase tracking-wider">Registers &amp; Flags</span>
+        <div className="flex items-center gap-2">
+          <Cpu className="size-4 text-graphite" />
+          <span className="font-display text-sm font-semibold text-ink">Register Bank</span>
+        </div>
+        <div className="flex items-center gap-2 text-[10px] text-graphite">
+          <span className="flex items-center gap-1"><span className="text-vermilion">-</span></span>
+          <span className="flex items-center gap-1"><span className="text-graphite">0</span></span>
+          <span className="flex items-center gap-1"><span className="text-teal">+</span></span>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {state.registers.map((val, i) => (
           <div
             key={i}
             data-testid={`cpu-reg-R${i}`}
-            className={`flex flex-col rounded border p-2 transition-colors ${
-              isModified(i)
-                ? "border-vermilion-400/50 bg-vermilion-500/10 shadow-[0_0_8px_rgba(235,94,40,0.1)]"
-                : "border-line bg-void-soft/20"
-            }`}
+            className={`flex flex-col rounded-lg border p-2 transition-colors ${regStyle(
+              Boolean(isRegModified(i))
+            )}`}
           >
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] text-graphite">R{i}</span>
-              <span className="text-ink font-bold">{val}</span>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-graphite">R{i}</span>
+              <span className="font-mono text-xs font-bold text-ink">{val}</span>
             </div>
-            <div className="text-[9px] text-graphite/60 text-right font-light">
-              {formatTrits9(val, "T01")}
-            </div>
+            <TernaryDisplay val={val} />
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 pt-1">
-        <div
-          data-testid="cpu-reg-PC"
-          className="flex flex-col rounded border border-line bg-void-soft/20 p-2"
-        >
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] text-graphite">PC</span>
-            <span className="text-ink font-bold">{state.pc}</span>
+      <div className="grid grid-cols-2 gap-2.5">
+        {[
+          { id: "PC", val: state.pc, modified: isPcModified, testId: "cpu-reg-PC" },
+          { id: "SP", val: state.sp, modified: isSpModified, testId: "cpu-reg-SP" },
+        ].map((item) => (
+          <div
+            key={item.id}
+            data-testid={item.testId}
+            className={`flex flex-col rounded-lg border p-2 transition-colors ${regStyle(
+              item.modified
+            )}`}
+          >
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-graphite">{item.id}</span>
+              <span className="font-mono text-xs font-bold text-ink">{item.val}</span>
+            </div>
+            <TernaryDisplay val={item.val} />
           </div>
-          <div className="text-[9px] text-graphite/60 text-right font-light">
-            {formatTrits9(state.pc, "T01")}
-          </div>
-        </div>
-
-        <div
-          data-testid="cpu-reg-SP"
-          className="flex flex-col rounded border border-line bg-void-soft/20 p-2"
-        >
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] text-graphite">SP</span>
-            <span className="text-ink font-bold">{state.sp}</span>
-          </div>
-          <div className="text-[9px] text-graphite/60 text-right font-light">
-            {formatTrits9(state.sp, "T01")}
-          </div>
-        </div>
+        ))}
       </div>
 
-      <div className="flex items-center gap-4 pt-2 border-t border-line/50">
+      <div className="flex items-center gap-4 border-t border-line/50 pt-2">
         <div className="flex items-center gap-2">
-          <span className="text-[10px] text-graphite">SF:</span>
+          <span className="text-[10px] font-semibold text-graphite">SF:</span>
           <span
             data-testid="cpu-flag-SF"
-            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
               state.sf === 1
-                ? "bg-emerald-500/20 text-emerald-300"
+                ? "bg-teal-soft/50 text-teal"
                 : state.sf === -1
-                ? "bg-vermilion-500/20 text-vermilion-300"
-                : "bg-void-soft text-graphite"
+                ? "bg-vermilion-soft/50 text-vermilion"
+                : "bg-graphite/10 text-graphite"
             }`}
           >
             {state.sf === 1 ? "+1" : state.sf === -1 ? "-1" : "0"}
+            <span className="ml-1 opacity-70">BR3</span>
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-[10px] text-graphite">OF:</span>
+          <span className="text-[10px] font-semibold text-graphite">OF:</span>
           <span
             data-testid="cpu-flag-OF"
-            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
               state.of
-                ? "bg-vermilion-500/20 text-vermilion-300 animate-pulse"
-                : "bg-void-soft text-graphite"
+                ? "bg-vermilion-soft/50 text-vermilion"
+                : "bg-graphite/10 text-graphite"
             }`}
           >
             {state.of ? "YES" : "NO"}
@@ -103,3 +138,4 @@ export function RegistersPanel({ state, lastRegisters }: RegistersPanelProps) {
     </div>
   );
 }
+
