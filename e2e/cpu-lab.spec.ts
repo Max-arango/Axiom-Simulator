@@ -124,3 +124,128 @@ test("virtual cpu lab P1: theme toggle, shortcuts help, language toggle and mobi
 
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+test("virtual cpu lab P0: virtualized RAM keeps the DOM small and supports jumps, scrolling and the Non-zero filter", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push("pageerror: " + error.message));
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    if (message.text().startsWith("Failed to load resource")) return;
+    errors.push("console: " + message.text());
+  });
+
+  await page.goto("/cpu");
+  await expect(page.getByTestId("ram-scroll")).toBeVisible();
+
+  const domNodes = () => page.evaluate(() => document.getElementsByTagName("*").length);
+  const renderedRows = () => page.locator('[data-testid^="ram-row-"]');
+  const renderedAddrs = () =>
+    page.$$eval('[data-testid^="ram-row-"]', (rows) => rows.map((row) => Number(row.getAttribute("data-ram-addr"))));
+  const isInsideViewport = (addr: number) =>
+    page.evaluate((a) => {
+      const scroller = document.querySelector('[data-testid="ram-scroll"]');
+      const row = document.querySelector('[data-testid="ram-row-' + a + '"]');
+      if (!scroller || !row) return false;
+      const s = scroller.getBoundingClientRect();
+      const r = row.getBoundingClientRect();
+      return r.top >= s.top - 1 && r.bottom <= s.bottom + 1;
+    }, addr);
+  const settle = () => page.waitForTimeout(1500);
+  const spacerHeight = () => page.getByTestId("ram-spacer").evaluate((el) => (el as HTMLElement).offsetHeight);
+
+  // Only a window of rows is mounted; the spacer keeps the full 729-row scroll height.
+  expect(await domNodes()).toBeLessThan(1500);
+  const initialCount = await renderedRows().count();
+  expect(initialCount).toBeGreaterThan(0);
+  expect(initialCount).toBeLessThan(80);
+  await expect(page.getByTestId("ram-row-0")).toBeVisible();
+  await expect(page.getByTestId("ram-row-400")).toHaveCount(0);
+  expect(await spacerHeight()).toBe(729 * 30);
+
+  // PC row keeps its badge at the start.
+  await expect(page.getByTestId("ram-row-0")).toContainText("PC");
+
+  // Scrolling mounts new addresses and unmounts the old ones.
+  await page.getByTestId("ram-scroll").evaluate((el) => {
+    el.scrollTop = 12000;
+  });
+  await expect(page.getByTestId("ram-row-0")).toHaveCount(0);
+  await expect.poll(async () => Math.min(...(await renderedAddrs()))).toBeGreaterThan(300);
+  expect(await renderedRows().count()).toBeLessThan(80);
+  expect(await domNodes()).toBeLessThan(1500);
+
+  // Quick jump to SP (728) scrolls to the end and highlights + focuses the row.
+  await page.getByRole("button", { name: "SP", exact: true }).click();
+  await expect(page.getByTestId("ram-row-728")).toBeVisible();
+  await settle();
+  await expect(page.getByTestId("ram-row-728")).toHaveAttribute("data-jump-target", "true");
+  await expect(page.getByTestId("ram-row-728")).toContainText("SP");
+  expect(await isInsideViewport(728)).toBe(true);
+  await expect(page.getByTestId("ram-row-728")).toBeFocused();
+
+  // Quick jump to 100 centers the row.
+  await page.getByRole("button", { name: "100", exact: true }).click();
+  await expect(page.getByTestId("ram-row-100")).toBeVisible();
+  await settle();
+  expect(await isInsideViewport(100)).toBe(true);
+  await expect(page.getByTestId("ram-row-728")).toHaveCount(0);
+
+  // Quick jump to 200.
+  await page.getByRole("button", { name: "200", exact: true }).click();
+  await expect(page.getByTestId("ram-row-200")).toBeVisible();
+  await settle();
+  expect(await isInsideViewport(200)).toBe(true);
+
+  // Addr input + Go jumps to 728.
+  await page.getByLabel("Jump to RAM address").fill("728");
+  await page.getByRole("button", { name: "Go", exact: true }).click();
+  await expect(page.getByTestId("ram-row-728")).toBeVisible();
+  await settle();
+  expect(await isInsideViewport(728)).toBe(true);
+
+  // PC jump returns to the program counter (0 before execution).
+  await page.getByRole("button", { name: "PC", exact: true }).click();
+  await expect(page.getByTestId("ram-row-0")).toBeVisible();
+  await settle();
+  expect(await isInsideViewport(0)).toBe(true);
+
+  // Start jump.
+  await page.getByRole("button", { name: "200", exact: true }).click();
+  await settle();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await settle();
+  expect(await isInsideViewport(0)).toBe(true);
+
+  // Non-zero filter shrinks the list (spacer) but keeps PC and SP rows.
+  await page.getByLabel("Non-zero").check();
+  await expect.poll(spacerHeight).toBeLessThan(729 * 30);
+  const filteredHeight = await spacerHeight();
+  expect(filteredHeight % 30).toBe(0);
+  await page.getByRole("button", { name: "SP", exact: true }).click();
+  await expect(page.getByTestId("ram-row-728")).toBeVisible();
+  await settle();
+  expect(await isInsideViewport(728)).toBe(true);
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await settle();
+  await expect(page.getByTestId("ram-row-0")).toBeVisible();
+  expect(await isInsideViewport(0)).toBe(true);
+  // Every rendered row under the filter is non-zero, PC or SP.
+  const filteredOk = await page.$$eval('[data-testid^="ram-row-"]', (rows) =>
+    rows.every((row) => {
+      const cells = row.querySelectorAll('[role="cell"]');
+      const value = Number(cells[1]?.textContent ?? "0");
+      const addr = Number(row.getAttribute("data-ram-addr"));
+      return value !== 0 || addr === 0 || addr === 728;
+    }),
+  );
+  expect(filteredOk).toBe(true);
+
+  await page.getByLabel("Non-zero").uncheck();
+  await expect.poll(spacerHeight).toBe(729 * 30);
+
+  // Spanish labels still render in the RAM inspector.
+  await page.getByTestId("cpu-lang-toggle").click();
+  await expect(page.getByTestId("ram-table")).toBeVisible();
+
+  expect(errors, errors.join("\n")).toEqual([]);
+});
