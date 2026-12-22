@@ -1,6 +1,17 @@
-import { z } from "zod";
-
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+export type SafeParseResult<T> =
+  | { success: true; data: T }
+  | { success: false; error: { message: string } };
+
+/**
+ * Structural validator interface satisfied by both Zod schemas and lightweight
+ * zero-dependency validators, avoiding an eager Zod runtime import in client
+ * bundles.
+ */
+export interface SafeParseSchema<T> {
+  safeParse(input: unknown): SafeParseResult<T>;
+}
 
 function hasForbiddenKeys(obj: unknown): boolean {
   if (obj === null || typeof obj !== "object") return false;
@@ -17,13 +28,30 @@ function hasForbiddenKeys(obj: unknown): boolean {
   return false;
 }
 
-export const ShareEnvelopeSchema = z.object({
-  v: z.literal(1),
-  lab: z.string(),
-  data: z.unknown(),
-});
+export interface ShareEnvelope {
+  v: 1;
+  lab: string;
+  data: unknown;
+}
 
-export type ShareEnvelope = z.infer<typeof ShareEnvelopeSchema>;
+export const ShareEnvelopeSchema: SafeParseSchema<ShareEnvelope> = {
+  safeParse(input: unknown): SafeParseResult<ShareEnvelope> {
+    if (typeof input !== "object" || input === null || Array.isArray(input)) {
+      return { success: false, error: { message: "Share envelope must be an object" } };
+    }
+    const rec = input as Record<string, unknown>;
+    if (rec.v !== 1) {
+      return { success: false, error: { message: "Invalid envelope version: expected 1" } };
+    }
+    if (typeof rec.lab !== "string") {
+      return { success: false, error: { message: "Invalid envelope lab: expected string" } };
+    }
+    return {
+      success: true,
+      data: { v: 1, lab: rec.lab, data: rec.data },
+    };
+  },
+};
 
 function stringToUtf8Bytes(str: string): Uint8Array {
   return new TextEncoder().encode(str);
@@ -64,7 +92,7 @@ export interface BuildShareUrlOptions<T> {
   baseUrl: string;
   lab: string;
   data: T;
-  schema?: z.ZodType<unknown>;
+  schema?: SafeParseSchema<unknown>;
   maxLength?: number;
 }
 
@@ -147,7 +175,7 @@ export type DecodeResult<T> =
 
 export function decodeSharePayload<T>(
   encoded: string,
-  options: { lab: string; schema: z.ZodType<T>; maxLength?: number },
+  options: { lab: string; schema: SafeParseSchema<T>; maxLength?: number },
 ): DecodeResult<T> {
   const { lab, schema, maxLength = 10000 } = options;
   if (typeof encoded !== "string") {

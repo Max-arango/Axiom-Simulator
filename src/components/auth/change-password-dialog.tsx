@@ -14,7 +14,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createClient } from "@/lib/supabase/client";
 
 interface ChangePasswordDialogProps {
   open: boolean;
@@ -53,6 +52,7 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
     }
     setPending(true);
     try {
+      const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
       const {
         data: { user },
