@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore, useEffect } from "react";
+import dynamic from "next/dynamic";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useEffect,
+  type ComponentProps,
+} from "react";
 import {
   buildShareUrl,
   decodeSharePayload,
@@ -22,9 +31,6 @@ import { QutritMetricsBar } from "./metrics-bar";
 import { QutritCircuitBuilder } from "./circuit-builder";
 import { QutritCircuitWireCanvas } from "./circuit-wire-canvas";
 import { StatevectorPanel } from "./statevector-panel";
-import { DensityPanel } from "./density-panel";
-import { GellMannPanel } from "./gellmann-panel";
-import { ResearchPanel } from "./research-panel";
 import {
   addSingleGate,
   addTwoQutritGate,
@@ -46,8 +52,56 @@ import {
 } from "./qutrit-model";
 import { useQutritShortcuts, type QutritTab } from "./use-qutrit-shortcuts";
 import { useQutritLang, useQutritTheme, useQutritText, type QutritTextKey } from "./qutrit-prefs";
-import { QutritShortcutsDialog } from "./shortcuts-dialog";
+import type { QutritShortcutsDialogProps } from "./shortcuts-dialog";
 import "./qutrit-theme.css";
+
+/**
+ * Lightweight placeholder shown while a lazily loaded panel chunk downloads.
+ * Uses the lab's theme tokens (bg-void-soft / border-line are repainted by the
+ * light-theme overrides) and reserves height so the panel does not jump.
+ */
+function QutritPanelSkeleton() {
+  const { lang } = useQutritText();
+  return (
+    <div
+      data-testid="qutrit-panel-loading"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className="flex min-h-[52vh] flex-col gap-3"
+    >
+      <span className="sr-only">{lang === "es" ? "Cargando panel…" : "Loading panel…"}</span>
+      <div className="h-5 w-40 animate-pulse rounded-md bg-void-soft/80" aria-hidden="true" />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="h-36 animate-pulse rounded-lg border border-line bg-void-soft/50" aria-hidden="true" />
+        <div className="h-36 animate-pulse rounded-lg border border-line bg-void-soft/50" aria-hidden="true" />
+      </div>
+      <div className="h-24 animate-pulse rounded-lg border border-line bg-void-soft/40" aria-hidden="true" />
+    </div>
+  );
+}
+
+const loadingPanel = () => <QutritPanelSkeleton />;
+
+// P0: Statevector is the tab active on first paint, so it stays statically
+// imported. The secondary tabs and the shortcuts dialog (only needed once
+// opened) live in their own async chunks.
+const DensityPanel = dynamic<ComponentProps<typeof import("./density-panel").DensityPanel>>(
+  () => import("./density-panel").then((m) => m.DensityPanel),
+  { loading: loadingPanel },
+);
+const GellMannPanel = dynamic<ComponentProps<typeof import("./gellmann-panel").GellMannPanel>>(
+  () => import("./gellmann-panel").then((m) => m.GellMannPanel),
+  { loading: loadingPanel },
+);
+const ResearchPanel = dynamic<ComponentProps<typeof import("./research-panel").ResearchPanel>>(
+  () => import("./research-panel").then((m) => m.ResearchPanel),
+  { loading: loadingPanel },
+);
+const QutritShortcutsDialog = dynamic<QutritShortcutsDialogProps>(
+  () => import("./shortcuts-dialog").then((m) => m.QutritShortcutsDialog),
+  { ssr: false },
+);
 
 const TABS: readonly { id: QutritTab; key: QutritTextKey; label: string }[] = [
   { id: "statevector", key: "tabStatevector", label: "Statevector" },
@@ -913,7 +967,7 @@ export function QutritLab() {
           </div>
         </main>
       </div>
-      <QutritShortcutsDialog open={helpOpen} onClose={closeHelp} />
+      {helpOpen ? <QutritShortcutsDialog open={helpOpen} onClose={closeHelp} /> : null}
     </div>
   );
 }
