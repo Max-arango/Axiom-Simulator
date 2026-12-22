@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createManagedRafLoop } from "../../lib/raf-guard.ts";
 import { useGraph } from "../../graph/graphStore.ts";
 import { buildScene, type Scene } from "../../mathlab/graph/scene.ts";
 import { compile1 } from "../../mathlab/core/eval.ts";
@@ -18,42 +19,42 @@ export function GraphView() {
 
   const scene = useMemo(() => buildScene(lines, mode, sliderValues), [lines, mode, sliderValues]);
 
-  // Slider animation driver (needs the live scene env to resolve bounds).
+  // Slider animation driver — runs only while playing and tab is visible.
+  const animPlaying = useGraph((s) => s.anim.playing);
   const sceneRef = useRef<Scene>(scene);
   useEffect(() => { sceneRef.current = scene; }, [scene]);
   const rawRef = useRef<{ name: string | null; value: number }>({ name: null, value: 0 });
   useEffect(() => {
-    let raf = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.05);
-      last = now;
-      const st = useGraph.getState();
-      const a = st.anim;
-      const sc = sceneRef.current;
-      const slider = a.name ? sc.sliders.find((s) => s.name === a.name) : undefined;
-      if (a.playing && a.name && slider) {
-        const { min, max, step } = resolveSlider(slider, st.sliderConfig[a.name], sc.env);
-        const range = max - min;
-        if (range > 0) {
-          if (rawRef.current.name !== a.name) rawRef.current = { name: a.name, value: st.sliderValues[a.name] ?? slider.value };
-          let v = rawRef.current.value + a.dir * a.speed * range * dt;
-          if (a.mode === "loop") {
-            if (v > max) v = min;
-            else if (v < min) v = max;
-          } else {
-            if (v > max) { v = max; st.setAnim({ dir: -1 }); }
-            else if (v < min) { v = min; st.setAnim({ dir: 1 }); }
+    if (!animPlaying) return;
+    const loop = createManagedRafLoop({
+      isActive: () => useGraph.getState().anim.playing,
+      onFrame: (_now, dt) => {
+        const st = useGraph.getState();
+        const a = st.anim;
+        const sc = sceneRef.current;
+        const slider = a.name ? sc.sliders.find((s) => s.name === a.name) : undefined;
+        if (a.playing && a.name && slider) {
+          const { min, max, step } = resolveSlider(slider, st.sliderConfig[a.name], sc.env);
+          const range = max - min;
+          if (range > 0) {
+            if (rawRef.current.name !== a.name) rawRef.current = { name: a.name, value: st.sliderValues[a.name] ?? slider.value };
+            let v = rawRef.current.value + a.dir * a.speed * range * dt;
+            if (a.mode === "loop") {
+              if (v > max) v = min;
+              else if (v < min) v = max;
+            } else {
+              if (v > max) { v = max; st.setAnim({ dir: -1 }); }
+              else if (v < min) { v = min; st.setAnim({ dir: 1 }); }
+            }
+            rawRef.current.value = v;
+            st.setSlider(a.name, snap(v, min, step));
           }
-          rawRef.current.value = v;
-          st.setSlider(a.name, snap(v, min, step));
         }
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, []);
+      },
+    });
+    loop.start();
+    return () => loop.dispose();
+  }, [animPlaying]);
 
   // Trace readout: value + slope of the first curve at the cursor x.
   const readout = useMemo(() => {

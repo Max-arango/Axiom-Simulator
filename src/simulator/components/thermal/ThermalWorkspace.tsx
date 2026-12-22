@@ -18,6 +18,7 @@ import { fluxStride, sampleHeatFlux } from "@/thermal/fluxOverlay.ts";
 import { defaultIsothermLevels, extractIsotherms, type Isotherm } from "@/thermal/isotherms.ts";
 import { MATERIAL_PRESETS, materialById } from "@/thermal/materials.ts";
 import { PLAYBACK_FRAME_MS, createPlayback, nextPlaybackIndex, type PlaybackClock } from "@/thermal/playback.ts";
+import { isDocumentVisible, subscribeVisibility } from "../../lib/raf-guard.ts";
 import {
   HOT_CENTER_INITIAL,
   HOT_EDGE_INITIAL,
@@ -478,23 +479,39 @@ export function ThermalWorkspace() {
     if (!playing || !result) return;
     playingRef.current = true;
     resultRef.current = result;
-    const playback = createPlayback({
-      clock: browserClock,
-      frameMs: PLAYBACK_FRAME_MS / speed,
-      frameCount: () => resultRef.current?.t.length ?? 0,
-      getIndex: () => timeRef.current,
-      setIndex: (index) => {
-        timeRef.current = index;
-        setCurrentTimeIndex(index);
-      },
-      onFinish: () => {
-        playingRef.current = false;
-        setPlaying(false);
-      },
+    let playback: ReturnType<typeof createPlayback> | null = null;
+    const startPlayback = () => {
+      if (playback || !playingRef.current || !isDocumentVisible()) return;
+      playback = createPlayback({
+        clock: browserClock,
+        frameMs: PLAYBACK_FRAME_MS / speed,
+        frameCount: () => resultRef.current?.t.length ?? 0,
+        getIndex: () => timeRef.current,
+        setIndex: (index) => {
+          timeRef.current = index;
+          setCurrentTimeIndex(index);
+        },
+        onFinish: () => {
+          playingRef.current = false;
+          setPlaying(false);
+        },
+      });
+    };
+    const stopPlayback = () => {
+      if (playback) {
+        playback.cancel();
+        playback = null;
+      }
+    };
+    startPlayback();
+    const unsubVis = subscribeVisibility((visible) => {
+      if (visible) startPlayback();
+      else stopPlayback();
     });
-    cancelPlaybackRef.current = () => playback.cancel();
+    cancelPlaybackRef.current = stopPlayback;
     return () => {
-      playback.cancel();
+      unsubVis();
+      stopPlayback();
       if (cancelPlaybackRef.current) cancelPlaybackRef.current = null;
     };
   }, [playing, result, speed]);
