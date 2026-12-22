@@ -6,15 +6,24 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { createClient } from "@/lib/supabase/client";
+import type { createClient as CreateSupabaseClient } from "@/lib/supabase/client";
+
+type SupabaseBrowserClient = ReturnType<typeof CreateSupabaseClient>;
 
 /**
  * Client-side auth state, backed by Supabase Auth. The Supabase browser
  * client holds the session in cookies; `buildUser()` composes a ClientUser
  * from the auth user plus the `profiles` / `permissions` rows.
+ *
+ * The Supabase SDK (~77 KB gz / ~292 KB raw) is dynamically imported on demand:
+ * - On initial mount, it is only loaded when a Supabase session cookie or
+ *   OAuth/email callback parameter is present.
+ * - Unauthenticated visitors on public routes pay zero Supabase JS cost on first
+ *   paint; clicking login/register/logout/refresh loads the SDK lazily.
  */
 
 export interface ClientUser {
@@ -59,105 +68,187 @@ function translateAuthError(msg: string): string {
   return msg;
 }
 
-function getSupabaseClient() {
-  try {
-    return createClient();
-  } catch {
-    return null;
+function isSupabaseConfigured(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  );
+}
+
+/**
+ * Cheap synchronous check for whether the browser might hold a Supabase
+ * session cookie (`sb-<ref>-auth-token*`) or be returning from an auth
+ * callback (`?code=` or `#access_token=`).
+ */
+function hasSupabaseSessionHint(): boolean {
+  if (typeof document !== "undefined" && /(?:^|;\s*)sb-[^=]*-auth-token/.test(document.cookie)) {
+    return true;
   }
+  if (typeof window !== "undefined") {
+    const { hash, search } = window.location;
+    if (hash.includes("access_token=") || search.includes("code=")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function fetchClientUser(supabase: SupabaseBrowserClient): Promise<ClientUser | null> {
+  const {
+    data: { user: authUser },
+  } = await supabase.auth.getUser();
+  if (!authUser) return null;
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role, display_name")
+    .eq("id", authUser.id)
+    .maybeSingle();
+
+  const { data: perms } = await supabase
+    .from("permissions")
+    .select("key")
+    .eq("user_id", authUser.id);
+
+  return {
+    id: authUser.id,
+    email: authUser.email ?? "",
+    name:
+      profile?.display_name ??
+      ((authUser.user_metadata?.display_name as string | undefined) ?? null),
+    role: profile?.role === "admin" ? "ADMIN" : "USER",
+    isActive: true,
+    permissions: (perms ?? []).map((p) => p.key),
+    createdAt: authUser.created_at,
+    lastLoginAt: authUser.last_sign_in_at ?? null,
+  };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [supabase] = useState<ReturnType<typeof createClient> | null>(() => getSupabaseClient());
+  const supabaseRef = useRef<SupabaseBrowserClient | null>(null);
+  const supabasePromiseRef = useRef<Promise<SupabaseBrowserClient | null> | null>(null);
+  const unsubscribeRef = useRef<(() => void) | null>(null);
+  const mountedRef = useRef(true);
+
   const [user, setUser] = useState<ClientUser | null>(null);
-  // No client means there is nothing to load; skip the loading flash.
-  const [loading, setLoading] = useState(() => supabase !== null);
+  const [loading, setLoading] = useState(false);
 
-  const buildUser = useCallback(async (): Promise<ClientUser | null> => {
-    if (!supabase) return null;
-    const {
-      data: { user: authUser },
-    } = await supabase.auth.getUser();
-    if (!authUser) return null;
+  const ensureSupabaseClient = useCallback(async (): Promise<SupabaseBrowserClient | null> => {
+    if (!isSupabaseConfigured()) return null;
+    if (supabaseRef.current) return supabaseRef.current;
+    if (!supabasePromiseRef.current) {
+      supabasePromiseRef.current = import("@/lib/supabase/client")
+        .then(({ createClient }) => {
+          try {
+            const client = createClient();
+            supabaseRef.current = client;
+            return client;
+          } catch {
+            return null;
+          }
+        })
+        .catch(() => null);
+    }
+    return supabasePromiseRef.current;
+  }, []);
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role, display_name")
-      .eq("id", authUser.id)
-      .maybeSingle();
+  const refreshWithClient = useCallback(async (client: SupabaseBrowserClient) => {
+    const nextUser = await fetchClientUser(client);
+    if (!mountedRef.current) return;
+    setUser(nextUser);
+    setLoading(false);
+  }, []);
 
-    const { data: perms } = await supabase
-      .from("permissions")
-      .select("key")
-      .eq("user_id", authUser.id);
-
-    return {
-      id: authUser.id,
-      email: authUser.email ?? "",
-      name:
-        profile?.display_name ??
-        ((authUser.user_metadata?.display_name as string | undefined) ?? null),
-      role: profile?.role === "admin" ? "ADMIN" : "USER",
-      isActive: true,
-      permissions: (perms ?? []).map((p) => p.key),
-      createdAt: authUser.created_at,
-      lastLoginAt: authUser.last_sign_in_at ?? null,
-    };
-  }, [supabase]);
+  const ensureAuthSubscription = useCallback(
+    (client: SupabaseBrowserClient) => {
+      if (unsubscribeRef.current) return;
+      const { data: sub } = client.auth.onAuthStateChange(() => {
+        if (!mountedRef.current) return;
+        // Supabase emits INITIAL_SESSION while holding its auth lock, so defer
+        // the getUser() lookup to a later turn.
+        window.setTimeout(() => {
+          if (mountedRef.current) {
+            void refreshWithClient(client);
+          }
+        }, 0);
+      });
+      unsubscribeRef.current = () => sub.subscription.unsubscribe();
+    },
+    [refreshWithClient],
+  );
 
   const refresh = useCallback(async () => {
-    if (!supabase) {
+    if (!isSupabaseConfigured()) {
       setLoading(false);
       return;
     }
-    setUser(await buildUser());
-    setLoading(false);
-  }, [buildUser, supabase]);
+    if (!supabaseRef.current && !hasSupabaseSessionHint()) {
+      setUser(null);
+      setLoading(false);
+      return;
+    }
+    const client = await ensureSupabaseClient();
+    if (!client) {
+      if (mountedRef.current) setLoading(false);
+      return;
+    }
+    ensureAuthSubscription(client);
+    await refreshWithClient(client);
+  }, [ensureSupabaseClient, ensureAuthSubscription, refreshWithClient]);
 
   useEffect(() => {
-    if (!supabase) return;
-    let cancelled = false;
-    // Supabase emits INITIAL_SESSION inside onAuthStateChange while it holds its
-    // auth lock, so the first getUser() runs on a later turn instead of inside
-    // that callback. Later auth events still refresh from the subscription.
-    const kick = () => {
-      if (!cancelled) void refresh();
-    };
-    const timer = window.setTimeout(kick, 0);
-    const { data: sub } = supabase.auth.onAuthStateChange(() => {
-      kick();
-    });
+    mountedRef.current = true;
+    let timer: number | undefined;
+
+    if (isSupabaseConfigured() && hasSupabaseSessionHint()) {
+      timer = window.setTimeout(() => {
+        if (!mountedRef.current) return;
+        setLoading(true);
+        void ensureSupabaseClient().then((client) => {
+          if (!mountedRef.current) return;
+          if (!client) {
+            setLoading(false);
+            return;
+          }
+          ensureAuthSubscription(client);
+          void refreshWithClient(client);
+        });
+      }, 0);
+    }
+
     return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      sub.subscription.unsubscribe();
+      mountedRef.current = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      if (unsubscribeRef.current) {
+        unsubscribeRef.current();
+        unsubscribeRef.current = null;
+      }
     };
-  }, [supabase, refresh]);
+  }, [ensureSupabaseClient, ensureAuthSubscription, refreshWithClient]);
 
   const login = useCallback(
     async (email: string, password: string) => {
-      if (!supabase) throw new AuthRequestError(500, "Supabase no configurado");
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) throw new AuthRequestError(400, translateAuthError(error.message));
-      const u = await buildUser();
-      setUser(u);
-      if (!u) throw new AuthRequestError(400, "No se pudo cargar la sesión.");
+      const client = await ensureSupabaseClient();
+      if (!client) throw new AuthRequestError(500, "Supabase no configurado");
+      ensureAuthSubscription(client);
+      const { error } = await client.auth.signInWithPassword({ email, password });
+      if (error) throw new AuthRequestError(401, translateAuthError(error.message));
+      const u = await fetchClientUser(client);
+      if (mountedRef.current) setUser(u);
+      if (!u) throw new AuthRequestError(401, "No se pudo cargar la sesión.");
       return u;
     },
-    [supabase, buildUser],
+    [ensureSupabaseClient, ensureAuthSubscription],
   );
 
   const register = useCallback(
     async (email: string, name: string | undefined, password: string) => {
-      if (!supabase) throw new AuthRequestError(500, "Supabase no configurado");
-      const username = (name || email.split("@")[0] || "user")
-        .toLowerCase()
-        .replace(/[^a-z0-9_]/g, "_")
-        .slice(0, 32);
-      const { data, error } = await supabase.auth.signUp({
+      const client = await ensureSupabaseClient();
+      if (!client) throw new AuthRequestError(500, "Supabase no configurado");
+      ensureAuthSubscription(client);
+      const { data, error } = await client.auth.signUp({
         email,
         password,
-        options: { data: { display_name: name ?? null, username } },
+        options: { data: { display_name: name?.trim() || null } },
       });
       if (error) throw new AuthRequestError(400, translateAuthError(error.message));
       if (!data.session)
@@ -165,19 +256,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           200,
           "Cuenta creada. Revisa tu correo para confirmarla antes de entrar.",
         );
-      const u = await buildUser();
-      setUser(u);
+      const u = await fetchClientUser(client);
+      if (mountedRef.current) setUser(u);
       if (!u) throw new AuthRequestError(400, "No se pudo cargar la sesión.");
       return u;
     },
-    [supabase, buildUser],
+    [ensureSupabaseClient, ensureAuthSubscription],
   );
 
   const logout = useCallback(async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
-    setUser(null);
-  }, [supabase]);
+    const client = await ensureSupabaseClient();
+    if (!client) return;
+    await client.auth.signOut();
+    if (mountedRef.current) setUser(null);
+  }, [ensureSupabaseClient]);
 
   const value = useMemo(
     () => ({ user, loading, refresh, login, register, logout }),
