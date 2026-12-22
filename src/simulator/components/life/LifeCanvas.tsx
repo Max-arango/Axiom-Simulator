@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createDemandRaf } from "../../lib/raf-guard.ts";
 import { useLifeStore, getEngine } from "../../life/store.ts";
 import { PATTERN_BY_ID } from "../../life/patterns.ts";
 
@@ -36,6 +37,7 @@ function fillRounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
 export function LifeCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dirty = useRef(true);
+  const requestRenderRef = useRef<() => void>(() => {});
   const isPainting = useRef(false);
   const paintValue = useRef(true);
   const hoverCell = useRef<{ row: number; col: number } | null>(null);
@@ -59,6 +61,7 @@ export function LifeCanvas() {
       useLifeStore.getState().setPan(px, py);
     };
 
+    let requestDraw = () => { dirty.current = true; };
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
       const w = Math.round(canvas.clientWidth * dpr);
@@ -66,7 +69,7 @@ export function LifeCanvas() {
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
-        dirty.current = true;
+        requestDraw();
         center();
       }
     };
@@ -75,7 +78,7 @@ export function LifeCanvas() {
     ro.observe(canvas);
     resize();
 
-    const unsub = useLifeStore.subscribe(() => { dirty.current = true; });
+    const unsub = useLifeStore.subscribe(() => { requestDraw(); });
 
     // Space key = pan mode
     const onKeyDown = (e: KeyboardEvent) => {
@@ -95,7 +98,6 @@ export function LifeCanvas() {
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
 
-    let raf = 0;
     let prevTick = -1;
 
     const render = () => {
@@ -212,19 +214,24 @@ export function LifeCanvas() {
       }
     };
 
-    const loop = () => {
+    const demand = createDemandRaf(() => {
       const tick = useLifeStore.getState().renderTick;
       if (tick !== prevTick || dirty.current) {
         prevTick = tick;
         dirty.current = false;
         render();
       }
-      raf = requestAnimationFrame(loop);
+    });
+    requestDraw = () => {
+      dirty.current = true;
+      demand.request();
     };
-    raf = requestAnimationFrame(loop);
+    requestRenderRef.current = requestDraw;
+    requestDraw();
 
     return () => {
-      cancelAnimationFrame(raf);
+      demand.dispose();
+      requestRenderRef.current = () => {};
       ro.disconnect();
       unsub();
       window.removeEventListener("keydown", onKeyDown);
@@ -314,7 +321,7 @@ export function LifeCanvas() {
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={stopInteract}
-      onMouseLeave={() => { stopInteract(); hoverCell.current = null; dirty.current = true; }}
+      onMouseLeave={() => { stopInteract(); hoverCell.current = null; dirty.current = true; requestRenderRef.current(); }}
       onContextMenu={(e) => e.preventDefault()}
       onWheel={handleWheel}
       onKeyDown={handleKeyDown}

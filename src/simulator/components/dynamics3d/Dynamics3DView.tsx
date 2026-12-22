@@ -1,3 +1,4 @@
+import { createManagedRafLoop } from "../../lib/raf-guard.ts";
 // Dynamics 3D — Space-Time Dynamics Laboratory (Layer 3: renderer + controls).
 //
 // Pure React + 2D-canvas over the mathlab/dynamics3d engine. The PHYSICS lives in a
@@ -594,69 +595,95 @@ export function Dynamics3DView() {
     if (sim.history.length > historyCap) sim.history.splice(0, sim.history.length - historyCap);
   }, [historyCap]);
 
-  // ── animation + physics loop ───────────────────────────────────────────────
+  const wakeLoopRef = useRef<() => void>(() => {});
+
+  // ── animation + physics loop (stops when paused & settled or tab hidden) ───
   useEffect(() => {
-    let raf = 0, acc = 0, lastUI = 0;
-    const loop = (now: number) => {
-      const sim = simRef.current;
-      if (playRef.current) {
-        acc += speedRef.current * SUBSTEPS_PER_UNIT;
-        const n = Math.floor(acc);
-        acc -= n;
-        if (n > 0) {
-          if (playDirRef.current === -1) {
-            // Reverse: rewind through recorded history.
-            let ph = playheadRef.current === -1 ? sim.history.length - 1 : playheadRef.current;
-            ph = Math.max(0, ph - n);
-            playheadRef.current = ph;
-            if (ph === 0) setPlaying(false); // hit the start of the recording
-          } else {
-            const end = sim.history.length - 1;
-            if (playheadRef.current !== -1 && playheadRef.current < end) {
-              // Replay recorded frames forward until we catch the live edge.
-              const ph = Math.min(end, playheadRef.current + n);
-              playheadRef.current = ph >= end ? -1 : ph;
-            } else if (modelModeRef.current === "gravity" && sim.status !== "numericalFailure" && sim.status !== "completed") {
-              stepSimulation(sim, n, true); // live edge → simulate new frames
-              playheadRef.current = -1;
+    let acc = 0, lastUI = 0;
+    const managed = createManagedRafLoop({
+      onFrame: (now) => {
+        const sim = simRef.current;
+        if (playRef.current) {
+          acc += speedRef.current * SUBSTEPS_PER_UNIT;
+          const n = Math.floor(acc);
+          acc -= n;
+          if (n > 0) {
+            if (playDirRef.current === -1) {
+              // Reverse: rewind through recorded history.
+              let ph = playheadRef.current === -1 ? sim.history.length - 1 : playheadRef.current;
+              ph = Math.max(0, ph - n);
+              playheadRef.current = ph;
+              if (ph === 0) setPlaying(false); // hit the start of the recording
             } else {
-              setPlaying(false); // at the live edge but can't advance further (or not in gravity mode)
+              const end = sim.history.length - 1;
+              if (playheadRef.current !== -1 && playheadRef.current < end) {
+                // Replay recorded frames forward until we catch the live edge.
+                const ph = Math.min(end, playheadRef.current + n);
+                playheadRef.current = ph >= end ? -1 : ph;
+              } else if (modelModeRef.current === "gravity" && sim.status !== "numericalFailure" && sim.status !== "completed") {
+                stepSimulation(sim, n, true); // live edge → simulate new frames
+                playheadRef.current = -1;
+              } else {
+                setPlaying(false); // at the live edge but can't advance further (or not in gravity mode)
+              }
             }
           }
         }
-      }
-      // Fly: move the camera target with held keys (WASD/QE/space + arrows).
-      const k = keys.current;
-      if (k.size) {
-        const speed = Math.max(0.05, dist.current * 0.02);
-        const cy = Math.cos(yaw.current), sy = Math.sin(yaw.current);
-        const fwd: Vec3 = [-cy, -sy, 0];          // into the screen (horizontal)
-        const right: Vec3 = [-sy, cy, 0];          // screen right (horizontal)
-        const tg = targetD.current;
-        const mv = (v: Vec3, s: number) => { tg[0] += v[0] * s; tg[1] += v[1] * s; tg[2] += v[2] * s; };
-        if (k.has("w") || k.has("arrowup")) mv(fwd, speed);
-        if (k.has("s") || k.has("arrowdown")) mv(fwd, -speed);
-        if (k.has("d") || k.has("arrowright")) mv(right, speed);
-        if (k.has("a") || k.has("arrowleft")) mv(right, -speed);
-        if (k.has("e") || k.has(" ")) tg[2] += speed;
-        if (k.has("q")) tg[2] -= speed;
-      }
-      // Ease the actual camera toward the desired camera (smooth damping).
-      const D = 0.25;
-      yaw.current += (yawD.current - yaw.current) * D;
-      pitch.current += (pitchD.current - pitch.current) * D;
-      dist.current += (distD.current - dist.current) * D;
-      for (let c = 0; c < 3; c++) target.current[c] += (targetD.current[c] - target.current[c]) * D;
-      drawRef.current();
-      const dtf = now - perf.current.last; perf.current.last = now;
-      if (dtf > 0 && dtf < 1000) perf.current.fps = perf.current.fps ? perf.current.fps * 0.9 + (1000 / dtf) * 0.1 : 1000 / dtf;
-      if (now - lastUI > 120) { publish(); lastUI = now; }
-      raf = requestAnimationFrame(loop);
+        // Fly: move the camera target with held keys (WASD/QE/space + arrows).
+        const k = keys.current;
+        if (k.size) {
+          const speed = Math.max(0.05, dist.current * 0.02);
+          const cy = Math.cos(yaw.current), sy = Math.sin(yaw.current);
+          const fwd: Vec3 = [-cy, -sy, 0];          // into the screen (horizontal)
+          const right: Vec3 = [-sy, cy, 0];          // screen right (horizontal)
+          const tg = targetD.current;
+          const mv = (v: Vec3, s: number) => { tg[0] += v[0] * s; tg[1] += v[1] * s; tg[2] += v[2] * s; };
+          if (k.has("w") || k.has("arrowup")) mv(fwd, speed);
+          if (k.has("s") || k.has("arrowdown")) mv(fwd, -speed);
+          if (k.has("d") || k.has("arrowright")) mv(right, speed);
+          if (k.has("a") || k.has("arrowleft")) mv(right, -speed);
+          if (k.has("e") || k.has(" ")) tg[2] += speed;
+          if (k.has("q")) tg[2] -= speed;
+        }
+        // Ease the actual camera toward the desired camera (smooth damping).
+        const D = 0.25;
+        yaw.current += (yawD.current - yaw.current) * D;
+        pitch.current += (pitchD.current - pitch.current) * D;
+        dist.current += (distD.current - dist.current) * D;
+        for (let c = 0; c < 3; c++) target.current[c] += (targetD.current[c] - target.current[c]) * D;
+        drawRef.current();
+        const dtf = now - perf.current.last; perf.current.last = now;
+        if (dtf > 0 && dtf < 1000) perf.current.fps = perf.current.fps ? perf.current.fps * 0.9 + (1000 / dtf) * 0.1 : 1000 / dtf;
+        if (now - lastUI > 120) { publish(); lastUI = now; }
+
+        const cameraMoving =
+          Math.abs(yawD.current - yaw.current) > 1e-4 ||
+          Math.abs(pitchD.current - pitch.current) > 1e-4 ||
+          Math.abs(distD.current - dist.current) > 1e-4 ||
+          Math.abs(targetD.current[0] - target.current[0]) > 1e-4 ||
+          Math.abs(targetD.current[1] - target.current[1]) > 1e-4 ||
+          Math.abs(targetD.current[2] - target.current[2]) > 1e-4;
+        return playRef.current || k.size > 0 || cameraMoving;
+      },
+    });
+    wakeLoopRef.current = () => managed.wake();
+    managed.start();
+
+    const ro = new ResizeObserver(() => managed.wake());
+    if (canvasRef.current) ro.observe(canvasRef.current);
+
+    return () => {
+      ro.disconnect();
+      wakeLoopRef.current = () => {};
+      managed.dispose();
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Wake canvas redraw on any React state update (play toggle, preset, parameters, etc.).
+  useEffect(() => {
+    wakeLoopRef.current();
+  });
 
   // Keyboard fly controls (WASD / QE / space / arrows). Ignored while typing in a field.
   useEffect(() => {
@@ -668,7 +695,7 @@ export function Dynamics3DView() {
     const down = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       if (!FLY.has(key) || isField(e.target)) return;
-      keys.current.add(key);
+      keys.current.add(key); wakeLoopRef.current();
       e.preventDefault();
     };
     const up = (e: KeyboardEvent) => { keys.current.delete(e.key.toLowerCase()); };
@@ -1132,13 +1159,13 @@ export function Dynamics3DView() {
     if (drag.current.pan) {
       // Pan the target across the camera's screen plane → travel through the space.
       const { right, up } = orbitBasis(yaw.current, pitch.current);
-      const s = dist.current * 0.0016, tg = targetD.current;
+      const s = dist.current * 0.0016, tg = targetD.current; wakeLoopRef.current();
       for (let c = 0; c < 3; c++) tg[c] += (-dx * right[c] + dy * up[c]) * s;
     } else {
       // Orbit: grab-turntable feel — drag right spins the scene right, drag down
       // tilts the view down. Finer sensitivity + damping keep it controllable.
       yawD.current -= dx * 0.006;
-      pitchD.current = Math.max(-1.45, Math.min(1.45, pitchD.current - dy * 0.006));
+      pitchD.current = Math.max(-1.45, Math.min(1.45, pitchD.current - dy * 0.006)); wakeLoopRef.current();
     }
     drag.current.x = e.clientX; drag.current.y = e.clientY;
   };
@@ -1185,11 +1212,11 @@ export function Dynamics3DView() {
   };
   const onWheel = (e: React.WheelEvent) => {
     const step = e.deltaY > 0 ? 1.08 : 1 / 1.08;
-    distD.current = Math.max(3, Math.min(500, distD.current * step));
+    distD.current = Math.max(3, Math.min(500, distD.current * step)); wakeLoopRef.current();
   };
 
-  const camPreset = (y: number, p: number) => { yawD.current = y; pitchD.current = p; };
-  const resetView = () => { yawD.current = 0.9; pitchD.current = 0.5; distD.current = 45; targetD.current = [0, 0, 0]; };
+  const camPreset = (y: number, p: number) => { yawD.current = y; pitchD.current = p; wakeLoopRef.current(); };
+  const resetView = () => { yawD.current = 0.9; pitchD.current = 0.5; distD.current = 45; targetD.current = [0, 0, 0]; wakeLoopRef.current(); };
 
   // Unproject a screen pixel onto the world plane z = zPlane (for click-to-place).
   const screenToPlane = (px: number, py: number, w: number, h: number, zPlane: number): Vec3 | null => {
@@ -1534,8 +1561,8 @@ export function Dynamics3DView() {
             <button onClick={() => camPreset(0, 1.55)} className={`${btn} bg-white/5 hover:bg-white/10`}>Top</button>
             <button onClick={() => camPreset(0, 0)} className={`${btn} bg-white/5 hover:bg-white/10`}>Front</button>
             <button onClick={() => camPreset(Math.PI / 2, 0)} className={`${btn} bg-white/5 hover:bg-white/10`}>Side</button>
-            <button onClick={() => { if (selected) targetD.current = [...selected.position] as Vec3; }} className={`${btn} bg-white/5 hover:bg-white/10`} title="Center camera on the selected body">Focus</button>
-            <button onClick={() => { targetD.current = [0, 0, 0]; }} className={`${btn} bg-white/5 hover:bg-white/10`}>Recenter</button>
+            <button onClick={() => { if (selected) { targetD.current = [...selected.position] as Vec3; wakeLoopRef.current(); } }} className={`${btn} bg-white/5 hover:bg-white/10`} title="Center camera on the selected body">Focus</button>
+            <button onClick={() => { targetD.current = [0, 0, 0]; wakeLoopRef.current(); }} className={`${btn} bg-white/5 hover:bg-white/10`}>Recenter</button>
           </div>
           <p className="mt-1 text-[10px] leading-tight text-stone-500"><b className="text-stone-400">Drag</b> to orbit · <b className="text-stone-400">wheel</b> to zoom · <b className="text-stone-400">Shift/right-drag</b> to pan · <b className="text-stone-400">WASD·QE</b> to fly. Motion is smoothed.</p>
         </div>
