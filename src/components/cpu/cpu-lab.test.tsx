@@ -34,6 +34,9 @@ describe("CpuLab interactive workbench", () => {
     fireEvent.click(screen.getByTestId("cpu-run-btn"));
     expect(screen.getByTestId("cpu-status-badge").textContent).toContain("HALTED");
     expect(screen.getByTestId("cpu-reg-R0").textContent).toContain("2");
+    // The RAM table is virtualized, so rows 200..202 are mounted only after jumping there.
+    expect(screen.queryByTestId("ram-row-200")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "200" }));
     expect(screen.getByTestId("ram-row-200").textContent).toContain("2");
     expect(screen.getByTestId("ram-row-201").textContent).toContain("3");
     expect(screen.getByTestId("ram-row-202").textContent).toContain("2");
