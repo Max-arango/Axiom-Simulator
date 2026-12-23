@@ -1,3 +1,4 @@
+import { createManagedRafLoop } from "../../lib/raf-guard.ts";
 // Dynamics workspace: a small interactive phase-plane lab for 2-D autonomous
 // systems ẋ=f(x,y), ẏ=g(x,y). The view is a pure React + canvas layer over
 // mathlab/dynamics/*; no parsing, evaluation, integration or eigensolving
@@ -675,46 +676,67 @@ export function DynamicsView() {
     }
   };
 
-  // Animation/integration loop.
+  const wakeLoopRef = useRef<() => void>(() => {});
+
+  // Animation/integration loop — stops completely when idle/paused or tab is hidden.
   useEffect(() => {
-    let raf = 0;
     let lastSidebar = 0;
     let lastBasin = 0;
-    const loop = (now: number) => {
-      const s = sysRef.current;
-      if (s && playRef.current) {
-        const dt = 0.02, sub = Math.max(1, Math.round(speedRef.current));
-        const vp = viewBounds(viewRef.current, 1, 1); // aspect doesn't matter for bounds here
-        const dom = domainRef.current;
-        const limits: SimulationLimits = {
-          viewport: { xMin: vp.xMin, xMax: vp.xMax, yMin: vp.yMin, yMax: vp.yMax },
-          domain: dom,
-          enforceDomain: enforceDomainRef.current,
-          tMax: 200,
-          equilibria: eqRef.current.map((e) => e.point),
-        };
-        for (const tr of trajectories.current) {
-          if (tr.status !== "running") continue;
-          for (let k = 0; k < sub; k++) stepTrajectory(s, tr, dt, limits);
-          trimTrail(tr, trailLenRef.current);
+    const managed = createManagedRafLoop({
+      onFrame: (now) => {
+        const s = sysRef.current;
+        let hasRunningTraj = false;
+        if (s && playRef.current) {
+          const dt = 0.02, sub = Math.max(1, Math.round(speedRef.current));
+          const vp = viewBounds(viewRef.current, 1, 1); // aspect doesn't matter for bounds here
+          const dom = domainRef.current;
+          const limits: SimulationLimits = {
+            viewport: { xMin: vp.xMin, xMax: vp.xMax, yMin: vp.yMin, yMax: vp.yMax },
+            domain: dom,
+            enforceDomain: enforceDomainRef.current,
+            tMax: 200,
+            equilibria: eqRef.current.map((e) => e.point),
+          };
+          for (const tr of trajectories.current) {
+            if (tr.status !== "running") continue;
+            hasRunningTraj = true;
+            for (let k = 0; k < sub; k++) stepTrajectory(s, tr, dt, limits);
+            trimTrail(tr, trailLenRef.current);
+          }
+          // Sidebar readout throttled to ~10 Hz to avoid thrash.
+          if (hasRunningTraj && now - lastSidebar > 100) { publishTraj(); lastSidebar = now; }
         }
-        // Sidebar readout throttled to ~10 Hz to avoid thrash.
-        if (now - lastSidebar > 100) { publishTraj(); lastSidebar = now; }
-      }
-      // Incremental basin sampling (§5, §18) — independent of play/pause; a few
-      // cells per frame, progress reported at ~10 Hz (and once on completion).
-      const sampler = basinSamplerRef.current;
-      if (sampler && showBasinsRef.current && sampler.done < sampler.total) {
-        const complete = sampler.step(BASIN_CELLS_PER_FRAME);
-        if (complete || now - lastBasin > 100) { setBasinInfo({ done: sampler.done, total: sampler.total }); lastBasin = now; }
-      }
-      draw();
-      raf = requestAnimationFrame(loop);
+        // Incremental basin sampling (§5, §18) — independent of play/pause; a few
+        // cells per frame, progress reported at ~10 Hz (and once on completion).
+        const sampler = basinSamplerRef.current;
+        const samplingBasins = !!(sampler && showBasinsRef.current && sampler.done < sampler.total);
+        if (samplingBasins && sampler) {
+          const complete = sampler.step(BASIN_CELLS_PER_FRAME);
+          if (complete || now - lastBasin > 100) { setBasinInfo({ done: sampler.done, total: sampler.total }); lastBasin = now; }
+        }
+        draw();
+        const stillSampling = !!(sampler && showBasinsRef.current && sampler.done < sampler.total);
+        return hasRunningTraj || stillSampling;
+      },
+    });
+    wakeLoopRef.current = () => managed.wake();
+    managed.start();
+
+    const ro = new ResizeObserver(() => managed.wake());
+    if (ref.current) ro.observe(ref.current);
+
+    return () => {
+      ro.disconnect();
+      wakeLoopRef.current = () => {};
+      managed.dispose();
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Wake canvas redraw on any React state update (play toggle, view, probe, parameters, etc.).
+  useEffect(() => {
+    wakeLoopRef.current();
+  });
 
   // ── input: drag = pan, click = launch; wheel = zoom (cursor-anchored). ────
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -787,6 +809,7 @@ export function DynamicsView() {
       trajectories.current.push(createTrajectory(s, start, 0.02, directionRef.current));
     }
     publishTraj();
+    wakeLoopRef.current();
   };
   const onPointerLeave = () => { if (modeRef.current === "probe") setProbe(null); };
 

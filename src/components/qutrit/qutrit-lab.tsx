@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore, useEffect } from "react";
+import dynamic from "next/dynamic";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useEffect,
+  type ComponentProps,
+} from "react";
 import {
   buildShareUrl,
   decodeSharePayload,
@@ -22,9 +31,6 @@ import { QutritMetricsBar } from "./metrics-bar";
 import { QutritCircuitBuilder } from "./circuit-builder";
 import { QutritCircuitWireCanvas } from "./circuit-wire-canvas";
 import { StatevectorPanel } from "./statevector-panel";
-import { DensityPanel } from "./density-panel";
-import { GellMannPanel } from "./gellmann-panel";
-import { ResearchPanel } from "./research-panel";
 import {
   addSingleGate,
   addTwoQutritGate,
@@ -45,12 +51,63 @@ import {
   type QutritMode,
 } from "./qutrit-model";
 import { useQutritShortcuts, type QutritTab } from "./use-qutrit-shortcuts";
+import { useQutritLang, useQutritTheme, useQutritText, type QutritTextKey } from "./qutrit-prefs";
+import type { QutritShortcutsDialogProps } from "./shortcuts-dialog";
+import "./qutrit-theme.css";
 
-const TABS: readonly { id: QutritTab; label: string }[] = [
-  { id: "statevector", label: "Statevector" },
-  { id: "density", label: "Density Matrix" },
-  { id: "gellmann", label: "Gell-Mann" },
-  { id: "research", label: "Research" },
+/**
+ * Lightweight placeholder shown while a lazily loaded panel chunk downloads.
+ * Uses the lab's theme tokens (bg-void-soft / border-line are repainted by the
+ * light-theme overrides) and reserves height so the panel does not jump.
+ */
+function QutritPanelSkeleton() {
+  const { lang } = useQutritText();
+  return (
+    <div
+      data-testid="qutrit-panel-loading"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className="flex min-h-[52vh] flex-col gap-3"
+    >
+      <span className="sr-only">{lang === "es" ? "Cargando panel…" : "Loading panel…"}</span>
+      <div className="h-5 w-40 animate-pulse rounded-md bg-void-soft/80" aria-hidden="true" />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="h-36 animate-pulse rounded-lg border border-line bg-void-soft/50" aria-hidden="true" />
+        <div className="h-36 animate-pulse rounded-lg border border-line bg-void-soft/50" aria-hidden="true" />
+      </div>
+      <div className="h-24 animate-pulse rounded-lg border border-line bg-void-soft/40" aria-hidden="true" />
+    </div>
+  );
+}
+
+const loadingPanel = () => <QutritPanelSkeleton />;
+
+// P0: Statevector is the tab active on first paint, so it stays statically
+// imported. The secondary tabs and the shortcuts dialog (only needed once
+// opened) live in their own async chunks.
+const DensityPanel = dynamic<ComponentProps<typeof import("./density-panel").DensityPanel>>(
+  () => import("./density-panel").then((m) => m.DensityPanel),
+  { loading: loadingPanel },
+);
+const GellMannPanel = dynamic<ComponentProps<typeof import("./gellmann-panel").GellMannPanel>>(
+  () => import("./gellmann-panel").then((m) => m.GellMannPanel),
+  { loading: loadingPanel },
+);
+const ResearchPanel = dynamic<ComponentProps<typeof import("./research-panel").ResearchPanel>>(
+  () => import("./research-panel").then((m) => m.ResearchPanel),
+  { loading: loadingPanel },
+);
+const QutritShortcutsDialog = dynamic<QutritShortcutsDialogProps>(
+  () => import("./shortcuts-dialog").then((m) => m.QutritShortcutsDialog),
+  { ssr: false },
+);
+
+const TABS: readonly { id: QutritTab; key: QutritTextKey; label: string }[] = [
+  { id: "statevector", key: "tabStatevector", label: "Statevector" },
+  { id: "density", key: "tabDensity", label: "Density Matrix" },
+  { id: "gellmann", key: "tabGellmann", label: "Gell-Mann" },
+  { id: "research", key: "tabResearch", label: "Research" },
 ];
 
 const PRESET_LABELS: Record<string, string> = {
@@ -189,6 +246,18 @@ export function QutritLab() {
   const shareNoticeType = shared.noticeType;
   const [shareUrlFallback, setShareUrlFallback] = useState<string | null>(null);
   const savedNames = useSyncExternalStore(subscribeSaved, readSavedNames, serverSavedNames);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const pastRef = useRef<QutritLabState[]>([]);
+  const futureRef = useRef<QutritLabState[]>([]);
+  const [historyInfo, setHistoryInfo] = useState({ undo: false, redo: false });
+  const stateRef = useRef<QutritLabState>(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+  const { theme, toggleTheme } = useQutritTheme();
+  const { lang, toggleLang } = useQutritLang();
+  const { t } = useQutritText();
   const [collapsed, setCollapsed] = useState<{
     snapshot: QutritCircuitSnapshot;
     outcome: number;
@@ -203,59 +272,171 @@ export function QutritLab() {
   const snapshot = result.snapshots[stepIndex];
   const noisySnapshot = noisyResult.snapshots[stepIndex];
 
-  const reset = useCallback(() => {
-    setState((current) => clearGates(current));
+  /** Records the current circuit for undo, then applies an edit. */
+  const syncHistory = () => {
+    setHistoryInfo({ undo: pastRef.current.length > 0, redo: futureRef.current.length > 0 });
+  };
+
+  const commit = (updater: (current: QutritLabState) => QutritLabState) => {
+    const current = stateRef.current;
+    const next = updater(current);
+    if (next === current) return;
+    pastRef.current = [...pastRef.current.slice(-99), current];
+    futureRef.current = [];
+    stateRef.current = next;
+    setLocalState(next);
+    syncHistory();
+  };
+
+  const undo = useCallback(() => {
+    const previous = pastRef.current[pastRef.current.length - 1];
+    if (!previous) return;
+    pastRef.current = pastRef.current.slice(0, -1);
+    futureRef.current = [...futureRef.current, stateRef.current];
+    stateRef.current = previous;
+    setLocalState(previous);
     setActiveStep(null);
+    setPlaying(false);
+    syncHistory();
+  }, []);
+
+  const redo = useCallback(() => {
+    const next = futureRef.current[futureRef.current.length - 1];
+    if (!next) return;
+    futureRef.current = futureRef.current.slice(0, -1);
+    pastRef.current = [...pastRef.current, stateRef.current];
+    stateRef.current = next;
+    setLocalState(next);
+    setActiveStep(null);
+    setPlaying(false);
+    syncHistory();
+  }, []);
+
+  const reset = useCallback(() => {
+    const current = stateRef.current;
+    if (current.steps.length > 0) {
+      pastRef.current = [...pastRef.current.slice(-99), current];
+      futureRef.current = [];
+      const next = clearGates(current);
+      stateRef.current = next;
+      setLocalState(next);
+      syncHistory();
+    }
+    setActiveStep(null);
+    setPlaying(false);
     setError(null);
   }, []);
 
-  useQutritShortcuts({ onSelectTab: setTab, onReset: reset });
+  const toggleHelp = useCallback(() => setHelpOpen((open) => !open), []);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
+  const stepForward = useCallback(() => {
+    setPlaying(false);
+    setActiveStep((current) => {
+      const idx = current === null ? maxStep : Math.min(current, maxStep);
+      return Math.min(idx + 1, maxStep);
+    });
+  }, [maxStep]);
+  const stepBack = useCallback(() => {
+    setPlaying(false);
+    setActiveStep((current) => {
+      const idx = current === null ? maxStep : Math.min(current, maxStep);
+      return Math.max(idx - 1, 0);
+    });
+  }, [maxStep]);
+  const togglePlay = useCallback(() => {
+    if (maxStep === 0) return;
+    setPlaying((wasPlaying) => {
+      if (!wasPlaying) {
+        // Restart from the beginning when the playhead sits at the end.
+        setActiveStep((current) => (current === null || current >= maxStep ? 0 : current));
+      }
+      return !wasPlaying;
+    });
+  }, [maxStep]);
+
+  useEffect(() => {
+    if (!playing) return;
+    const id = window.setInterval(() => {
+      setActiveStep((current) => {
+        const idx = current === null ? 0 : current;
+        if (idx >= maxStep) {
+          setPlaying(false);
+          return maxStep;
+        }
+        const next = idx + 1;
+        if (next >= maxStep) setPlaying(false);
+        return next;
+      });
+    }, 700);
+    return () => window.clearInterval(id);
+  }, [playing, maxStep]);
+
+  useQutritShortcuts({
+    onSelectTab: setTab,
+    onReset: reset,
+    onToggleHelp: toggleHelp,
+    onCloseHelp: closeHelp,
+    onTogglePlay: togglePlay,
+    onStepForward: stepForward,
+    onStepBack: stepBack,
+    onUndo: undo,
+    onRedo: redo,
+    helpOpen,
+  });
+
+  const canUndo = historyInfo.undo;
+  const canRedo = historyInfo.redo;
 
   const changeMode = (mode: QutritMode) => {
-    setState(emptyQutritState(mode));
+    commit(() => emptyQutritState(mode));
     setActiveStep(null);
     setError(null);
   };
 
   const choosePreset = (id: string) => {
-    setState(loadPreset(id));
+    commit(() => loadPreset(id));
     setActiveStep(null);
     setError(null);
   };
 
   const addSingle = (gate: SingleGateName, target: 0 | 1, angle: number) => {
-    setState((current) => addSingleGate(current, gate, target, angle));
+    commit((current) => addSingleGate(current, gate, target, angle));
     setActiveStep(null);
   };
 
   const addTwo = (gate: TwoQutritGateName, control: 0 | 1, target: 0 | 1) => {
-    setState((current) => addTwoQutritGate(current, gate, control, target));
+    commit((current) => addTwoQutritGate(current, gate, control, target));
     setActiveStep(null);
   };
 
   const remove = (index: number) => {
-    setState((current) => removeGate(current, index));
+    commit((current) => removeGate(current, index));
     setActiveStep(null);
   };
 
   const handleMoveStep = (index: number, direction: "up" | "down") => {
-    setState((current) => moveStep(current, index, direction));
+    commit((current) => moveStep(current, index, direction));
   };
 
   const handleInsertStep = (index: number, step: QutritGateStep) => {
-    setState((current) => insertStep(current, index, step));
+    commit((current) => insertStep(current, index, step));
+  };
+
+  const handleDropGate = (index: number, step: QutritGateStep) => {
+    commit((current) => insertStep(current, Math.max(0, Math.min(index, current.steps.length)), step));
+    setActiveStep(null);
   };
 
   const handleInitialChange = (initial: 0 | 1 | 2) => {
-    setState((current) => setInitialState(current, initial));
+    commit((current) => setInitialState(current, initial));
   };
 
   const handleNoiseChannelChange = (channel: NoiseChannel) => {
-    setState((current) => setNoiseChannel(current, channel));
+    commit((current) => setNoiseChannel(current, channel));
   };
 
   const handleNoisePChange = (p: number) => {
-    setState((current) => setNoiseP(current, p));
+    commit((current) => setNoiseP(current, p));
   };
 
   const buildDocument = (name: string): QutritCircuitDocument => ({
@@ -269,13 +450,13 @@ export function QutritLab() {
 
   const applyDocument = (doc: QutritCircuitDocument) => {
     const inferredTwo = doc.steps.some((step) => step.kind === "two" || step.target === 1);
-    setState({
+    commit(() => ({
       mode: doc.mode ?? (inferredTwo ? 2 : 1),
       initial: doc.initial,
       steps: [...doc.steps],
       // Documents without a noise field (P4.1 or saved with channel "none") load noiseless.
       noise: doc.noise ?? { channel: "none", p: 0 },
-    });
+    }));
     setActiveStep(null);
     setCollapsed(null);
     setError(null);
@@ -413,17 +594,19 @@ export function QutritLab() {
   return (
     <div
       data-testid="qutrit-workbench"
-      className="dark flex min-h-screen w-full flex-col bg-void text-ink"
+      data-qutrit-theme={theme}
+      lang={lang}
+      className={`${theme === "dark" ? "dark " : ""}flex min-h-screen w-full flex-col bg-void text-ink`}
     >
       <header className="sticky top-0 z-20 border-b border-line bg-gradient-to-b from-void-soft/95 to-void/90 shadow-sm backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <a
               href="/simulator"
-              className="focusable inline-flex items-center gap-1.5 rounded border border-line bg-void-soft/70 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
+              className="focusable inline-flex min-h-10 items-center gap-1.5 rounded border border-line bg-void-soft/70 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 sm:min-h-0"
             >
               <span aria-hidden="true">←</span>
-              Simulator
+              {t("simulator")}
             </a>
             <span className="h-6 w-px bg-line" aria-hidden="true" />
             <div className="min-w-0">
@@ -431,7 +614,7 @@ export function QutritLab() {
                 Qutrit Lab
               </h1>
               <p className="text-[10px] uppercase tracking-[0.18em] text-graphite/80">
-                3-Level Quantum Workbench · SU(3)
+                {t("subtitle")}
               </p>
             </div>
           </div>
@@ -442,53 +625,109 @@ export function QutritLab() {
                 type="button"
                 data-testid="qutrit-save"
                 onClick={saveToStorage}
-                className="focusable inline-flex items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
+                className="focusable inline-flex min-h-10 items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 sm:min-h-0"
               >
                 <svg viewBox="0 0 16 16" width="12" height="12" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                   <path d="M2 3a1 1 0 0 1 1-1h8.586a1 1 0 0 1 .707.293l2.414 2.414a1 1 0 0 1 .293.707V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3z"/>
                   <path d="M5 2v4h6V2"/>
                   <path d="M5 11h6v3H5v-3z"/>
                 </svg>
-                Save
+                {t("save")}
               </button>
               <button
                 type="button"
                 data-testid="qutrit-export"
                 onClick={exportJSON}
-                className="focusable inline-flex items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
+                className="focusable inline-flex min-h-10 items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 sm:min-h-0"
               >
                 <svg viewBox="0 0 16 16" width="12" height="12" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                   <path d="M13 10v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3"/>
                   <path d="M8 2v9"/>
                   <path d="M5 5l3-3 3 3"/>
                 </svg>
-                Export
+                {t("export")}
               </button>
               <button
                 type="button"
                 data-testid="qutrit-share"
                 onClick={handleShare}
-                className="focusable inline-flex items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
+                className="focusable inline-flex min-h-10 items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 sm:min-h-0"
               >
                 <svg viewBox="0 0 16 16" width="12" height="12" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                   <path d="M6 8a3 3 0 1 0 3-3"/>
                   <path d="M10 6l3.5-3.5"/>
                   <path d="M13 6V2.5H9.5"/>
                 </svg>
-                Share URL
+                {t("share")}
               </button>
               <button
                 type="button"
                 data-testid="qutrit-import-trigger"
                 onClick={() => fileInputRef.current?.click()}
-                className="focusable inline-flex items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
+                className="focusable inline-flex min-h-10 items-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 sm:min-h-0"
               >
                 <svg viewBox="0 0 16 16" width="12" height="12" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                   <path d="M13 10v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3"/>
                   <path d="M8 11V2"/>
                   <path d="M5 8l3 3 3-3"/>
                 </svg>
-                Import
+                {t("import")}
+              </button>
+              <button
+                type="button"
+                data-testid="qutrit-undo"
+                aria-label={t("undo")}
+                title={`${t("undo")} (Ctrl+Z)`}
+                disabled={!canUndo}
+                onClick={undo}
+                className="focusable inline-flex min-h-10 min-w-10 items-center justify-center rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-40 sm:min-h-0 sm:min-w-0"
+              >
+                ↶
+              </button>
+              <button
+                type="button"
+                data-testid="qutrit-redo"
+                aria-label={t("redo")}
+                title={`${t("redo")} (Ctrl+Shift+Z)`}
+                disabled={!canRedo}
+                onClick={redo}
+                className="focusable inline-flex min-h-10 min-w-10 items-center justify-center rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-40 sm:min-h-0 sm:min-w-0"
+              >
+                ↷
+              </button>
+              <button
+                type="button"
+                data-testid="qutrit-theme-toggle"
+                aria-label={theme === "dark" ? t("themeToLight") : t("themeToDark")}
+                title={theme === "dark" ? t("themeToLight") : t("themeToDark")}
+                aria-pressed={theme === "light"}
+                onClick={toggleTheme}
+                className="focusable inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 sm:min-h-0 sm:min-w-0"
+              >
+                <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>
+                <span className="hidden sm:inline">{theme === "dark" ? t("themeLight") : t("themeDark")}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="qutrit-lang-toggle"
+                aria-label={lang === "en" ? t("langToEs") : t("langToEn")}
+                title={lang === "en" ? t("langToEs") : t("langToEn")}
+                onClick={toggleLang}
+                className="focusable inline-flex min-h-10 min-w-10 items-center justify-center rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 sm:min-h-0 sm:min-w-0"
+              >
+                {lang === "en" ? "ES" : "EN"}
+              </button>
+              <button
+                type="button"
+                data-testid="qutrit-shortcuts-button"
+                aria-label={t("shortcutsBtn")}
+                title={`${t("shortcutsBtn")} (?)`}
+                aria-haspopup="dialog"
+                aria-expanded={helpOpen}
+                onClick={toggleHelp}
+                className="focusable inline-flex min-h-10 min-w-10 items-center justify-center rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 sm:min-h-0 sm:min-w-0"
+              >
+                ?
               </button>
               <input
                 ref={fileInputRef}
@@ -496,13 +735,13 @@ export function QutritLab() {
                 accept=".json"
                 onChange={importJSON}
                 data-testid="qutrit-import-input"
-                aria-label="Import circuit JSON"
+                aria-label={t("importAria")}
                 className="hidden"
               />
             </div>
             <div
               role="group"
-              aria-label="Qutrit count"
+              aria-label={t("countAria")}
               className="inline-flex overflow-hidden rounded-lg border border-line bg-void-soft/80 p-0.5 shadow-inner"
             >
               {([1, 2] as const).map((mode) => (
@@ -511,13 +750,13 @@ export function QutritLab() {
                   type="button"
                   aria-pressed={state.mode === mode}
                   onClick={() => changeMode(mode)}
-                  className={`focusable rounded-md px-3 py-1.5 font-mono text-[11px] font-medium transition ${
+                  className={`focusable min-h-10 rounded-md px-3 py-1.5 font-mono text-[11px] font-medium transition sm:min-h-0 ${
                     state.mode === mode
                       ? "bg-vermilion-500/25 text-vermilion-100 shadow-sm ring-1 ring-vermilion-400/50"
                       : "text-graphite hover:bg-white/5 hover:text-ink"
                   }`}
                 >
-                  {mode}-Qutrit
+                  {mode === 1 ? t("oneQutrit") : t("twoQutrit")}
                 </button>
               ))}
             </div>
@@ -526,9 +765,9 @@ export function QutritLab() {
               className="inline-flex items-center gap-1.5 rounded-full border border-line bg-void-soft/90 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-graphite shadow-sm"
             >
               <span className="size-1.5 animate-pulse rounded-full bg-teal-400" aria-hidden="true" />
-              Live
+              {t("live")}
               <span className="text-graphite/60">·</span>
-              {state.mode === 1 ? "1 qutrit" : "2 qutrits"}
+              {state.mode === 1 ? t("oneQutrit") : t("twoQutrit")}
             </span>
           </div>
         </div>
@@ -547,14 +786,14 @@ export function QutritLab() {
       <div className="border-b border-line bg-void-soft/40 px-4 py-3">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="mono-label mr-1 text-[10px] uppercase tracking-[0.18em] text-graphite/70">Presets</span>
+            <span className="mono-label mr-1 text-[10px] uppercase tracking-[0.18em] text-graphite/70">{t("presets")}</span>
             {QUTRIT_PRESETS.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
                 data-testid={`qutrit-preset-${preset.id}`}
                 onClick={() => choosePreset(preset.id)}
-                className="focusable rounded-full border border-line bg-void-soft/60 px-3 py-1 text-left font-mono text-[10px] text-graphite transition hover:border-vermilion-400/50 hover:bg-vermilion-500/10 hover:text-vermilion-200"
+                className="focusable inline-flex min-h-10 items-center rounded-full border border-line bg-void-soft/60 px-3 py-1 text-left font-mono text-[10px] sm:min-h-0 text-graphite transition hover:border-vermilion-400/50 hover:bg-vermilion-500/10 hover:text-vermilion-200"
               >
                 {PRESET_LABELS[preset.id] ?? preset.name}
               </button>
@@ -563,14 +802,14 @@ export function QutritLab() {
 
           {savedNames.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line/50">
-              <span className="mono-label mr-1 text-[10px] uppercase tracking-[0.18em] text-graphite/70">Saved</span>
+              <span className="mono-label mr-1 text-[10px] uppercase tracking-[0.18em] text-graphite/70">{t("saved")}</span>
               {savedNames.map((name) => (
                 <div key={name} className="flex items-center overflow-hidden rounded-full border border-line bg-void-soft/60 shadow-sm">
                   <button
                     type="button"
                     data-testid={`qutrit-load-${name}`}
                     onClick={() => loadFromStorage(name)}
-                    className="focusable px-3 py-1 text-left font-mono text-[10px] text-graphite transition hover:text-vermilion-200"
+                    className="focusable min-h-10 px-3 py-1 text-left font-mono text-[10px] text-graphite transition hover:text-vermilion-200 sm:min-h-0"
                   >
                     {name}
                   </button>
@@ -579,7 +818,7 @@ export function QutritLab() {
                     data-testid={`qutrit-delete-${name}`}
                     aria-label={`Delete ${name}`}
                     onClick={() => deleteFromStorage(name)}
-                    className="focusable border-l border-line px-2 py-1 font-mono text-[10px] text-graphite hover:bg-destructive/20 hover:text-destructive"
+                    className="focusable min-h-10 min-w-10 border-l border-line px-2 py-1 font-mono text-[10px] text-graphite hover:bg-destructive/20 hover:text-destructive sm:min-h-0 sm:min-w-0"
                   >
                     ×
                   </button>
@@ -662,6 +901,9 @@ export function QutritLab() {
             onStepChange={setActiveStep}
             onMoveStep={handleMoveStep}
             onInsertStep={handleInsertStep}
+            onDropGate={handleDropGate}
+            playing={playing}
+            onTogglePlay={togglePlay}
             onRemove={remove}
             onClear={reset}
           />
@@ -669,7 +911,7 @@ export function QutritLab() {
           <div>
             <div
               role="tablist"
-              aria-label="Qutrit visualizers"
+              aria-label={t("tabsAria")}
               className="mb-4 flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-void-soft/60 p-1.5 shadow-inner"
             >
               {TABS.map((entry) => {
@@ -684,18 +926,18 @@ export function QutritLab() {
                     aria-controls={`qutrit-panel-${entry.id}`}
                     tabIndex={selected ? 0 : -1}
                     onClick={() => setTab(entry.id)}
-                    className={`focusable rounded-lg px-3.5 py-2 text-[11px] font-medium transition ${
+                    className={`focusable min-h-10 rounded-lg px-3.5 py-2 text-[11px] font-medium transition sm:min-h-0 ${
                       selected
                         ? "bg-vermilion-500/20 text-vermilion-100 shadow-sm ring-1 ring-vermilion-400/50"
                         : "text-graphite hover:bg-white/5 hover:text-ink"
                     }`}
                   >
-                    {entry.label}
+                    {t(entry.key)}
                   </button>
                 );
               })}
               <span className="ml-auto px-2 font-mono text-[9px] uppercase tracking-[0.14em] text-graphite/60">
-                keys 1 · 2 · 3 · 4 / r
+                {t("keysHint")}
               </span>
             </div>
 
@@ -708,13 +950,16 @@ export function QutritLab() {
             >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
                 <div className="flex items-baseline gap-2">
-                  <span className="mono-label text-[10px] text-graphite/70">View</span>
+                  <span className="mono-label text-[10px] text-graphite/70">{t("view")}</span>
                   <span className="font-display text-base text-ink">
-                    {TABS.find((entry) => entry.id === tab)?.label}
+                    {(() => {
+                      const entry = TABS.find((item) => item.id === tab);
+                      return entry ? t(entry.key) : "";
+                    })()}
                   </span>
                 </div>
                 <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-graphite/70">
-                  step {stepIndex} / {maxStep} · {state.mode === 1 ? "ℂ³" : "ℂ⁹"}
+                  {t("stepWord")} {stepIndex} / {maxStep} · {state.mode === 1 ? "ℂ³" : "ℂ⁹"}
                 </span>
               </div>
               {runSelectedTab()}
@@ -722,6 +967,7 @@ export function QutritLab() {
           </div>
         </main>
       </div>
+      {helpOpen ? <QutritShortcutsDialog open={helpOpen} onClose={closeHelp} /> : null}
     </div>
   );
 }

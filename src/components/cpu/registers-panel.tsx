@@ -4,6 +4,9 @@
 
 import { CpuState, formatTrits9 } from "@/lib/cpu";
 import { Cpu } from "lucide-react";
+import { useCpuLang } from "./cpu-prefs";
+import { cpuText } from "./cpu-i18n";
+
 
 interface RegistersPanelProps {
   state: CpuState;
@@ -40,6 +43,9 @@ export function RegistersPanel({
   lastPc,
   lastSp,
 }: RegistersPanelProps) {
+
+  const lang = useCpuLang();
+  const t = cpuText(lang);
   const isRegModified = (idx: number) =>
     lastRegisters && state.registers[idx] !== lastRegisters[idx];
   const isPcModified = lastPc !== undefined && state.pc !== lastPc;
@@ -55,7 +61,7 @@ export function RegistersPanel({
       <div className="flex items-center justify-between border-b border-line pb-2">
         <div className="flex items-center gap-2">
           <Cpu className="size-4 text-graphite" />
-          <span className="font-display text-sm font-semibold text-ink">Register Bank</span>
+          <span className="font-display text-sm font-semibold text-ink">{t.registerBank}</span>
         </div>
         <div className="flex items-center gap-2 text-[10px] text-graphite">
           <span className="flex items-center gap-1"><span className="text-vermilion">-</span></span>
@@ -131,7 +137,7 @@ export function RegistersPanel({
                 : "bg-graphite/10 text-graphite"
             }`}
           >
-            {state.of ? "YES" : "NO"}
+            {state.of ? (lang === "es" ? "SÍ" : "YES") : "NO"}
           </span>
         </div>
       </div>

@@ -1,17 +1,20 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { GraphView } from "./components/graph/GraphView.tsx";
-import { BlochView } from "./components/bloch/BlochView.tsx";
-import { FourDView } from "./components/fourd/FourDView.tsx";
-import { TopoView } from "./components/topo/TopoView.tsx";
-import { DynamicsView } from "./components/dynamics/DynamicsView.tsx";
 import { useStore, type AppMode } from "./store.ts";
 import { useNotebook } from "./experiment/notebookStore.ts";
 import { searchMath, type SearchEntry } from "./search/mathSearch.ts";
 import { LogoMark } from "./components/Logo.tsx";
 import { HomeView } from "./components/HomeView.tsx";
-import { FractalWorkspace } from "./components/fractal/FractalWorkspace.tsx";
-import { ThermalWorkspace } from "./components/thermal/ThermalWorkspace.tsx";
 import { navigateTo, SEGMENT_TO_MODE } from "./routes.ts";
+import { createManagedRafLoop } from "./lib/raf-guard.ts";
+
+// Workspace views are lazy-loaded so /simulator (HomeView) downloads minimal JS.
+const GraphView = lazy(() => import("./components/graph/GraphView.tsx").then((m) => ({ default: m.GraphView })));
+const BlochView = lazy(() => import("./components/bloch/BlochView.tsx").then((m) => ({ default: m.BlochView })));
+const FourDView = lazy(() => import("./components/fourd/FourDView.tsx").then((m) => ({ default: m.FourDView })));
+const TopoView = lazy(() => import("./components/topo/TopoView.tsx").then((m) => ({ default: m.TopoView })));
+const DynamicsView = lazy(() => import("./components/dynamics/DynamicsView.tsx").then((m) => ({ default: m.DynamicsView })));
+const FractalWorkspace = lazy(() => import("./components/fractal/FractalWorkspace.tsx").then((m) => ({ default: m.FractalWorkspace })));
+const ThermalWorkspace = lazy(() => import("./components/thermal/ThermalWorkspace.tsx").then((m) => ({ default: m.ThermalWorkspace })));
 
 // KaTeX-heavy views are lazy-loaded to keep the initial bundle lean.
 const DocsView = lazy(() => import("./components/docs/DocsView.tsx").then((m) => ({ default: m.DocsView })));
@@ -21,20 +24,20 @@ const NotebookView = lazy(() => import("./components/notebook/NotebookView.tsx")
 const QuantumLabView = lazy(() => import("./components/quantum/QuantumLabView.tsx").then((m) => ({ default: m.QuantumLabView })));
 const LifeView = lazy(() => import("./components/life/LifeView.tsx").then((m) => ({ default: m.LifeView })));
 
-/** Drives parameter animation; animTick no-ops (no set) while paused. */
+/** Drives parameter animation only while playing and tab is visible. */
 function useAnimDriver() {
+  const animPlaying = useStore((s) => s.anim.playing);
   useEffect(() => {
-    let raf = 0;
-    let last = performance.now();
-    const loop = (now: number) => {
-      const dt = (now - last) / 1000;
-      last = now;
-      useStore.getState().animTick(Math.min(dt, 0.05));
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, []);
+    if (!animPlaying) return;
+    const loop = createManagedRafLoop({
+      onFrame: (_now, dtSec) => {
+        useStore.getState().animTick(dtSec);
+      },
+      isActive: () => useStore.getState().anim.playing,
+    });
+    loop.start();
+    return () => loop.dispose();
+  }, [animPlaying]);
 }
 
 /** Sync appMode with the browser URL (pushState on navigate, popstate on back). */
@@ -198,45 +201,35 @@ export function App({ initialMode }: AppProps) {
   return (
     <div className="flex h-full flex-col">
       <ModeNav />
-      {appMode === "calculator" ? (
-        <GraphView />
-      ) : appMode === "bloch" ? (
-        <BlochView />
-      ) : appMode === "quantum" ? (
-        <Suspense fallback={<div className="p-8 text-sm text-stone-500">Loading…</div>}>
+      <Suspense fallback={<div className="p-8 text-sm text-stone-500">Loading…</div>}>
+        {appMode === "calculator" ? (
+          <GraphView />
+        ) : appMode === "bloch" ? (
+          <BlochView />
+        ) : appMode === "quantum" ? (
           <QuantumLabView />
-        </Suspense>
-      ) : appMode === "fourd" ? (
-        <FourDView />
-      ) : appMode === "topo" ? (
-        <TopoView />
-      ) : appMode === "dynamics" ? (
-        <DynamicsView />
-      ) : appMode === "dynamics3d" ? (
-        <Suspense fallback={<div className="p-8 text-sm text-stone-500">Loading…</div>}>
+        ) : appMode === "fourd" ? (
+          <FourDView />
+        ) : appMode === "topo" ? (
+          <TopoView />
+        ) : appMode === "dynamics" ? (
+          <DynamicsView />
+        ) : appMode === "dynamics3d" ? (
           <Dynamics3DView />
-        </Suspense>
-      ) : appMode === "life" ? (
-        <Suspense fallback={<div className="p-8 text-sm text-stone-500">Loading…</div>}>
+        ) : appMode === "life" ? (
           <LifeView />
-        </Suspense>
-      ) : appMode === "inspector" ? (
-        <Suspense fallback={<div className="p-8 text-sm text-stone-500">Loading…</div>}>
+        ) : appMode === "inspector" ? (
           <InspectorView />
-        </Suspense>
-      ) : appMode === "notebook" ? (
-        <Suspense fallback={<div className="p-8 text-sm text-stone-500">Loading…</div>}>
+        ) : appMode === "notebook" ? (
           <NotebookView />
-        </Suspense>
-      ) : appMode === "docs" ? (
-        <Suspense fallback={<div className="p-8 text-sm text-stone-500">Loading…</div>}>
+        ) : appMode === "docs" ? (
           <DocsView />
-        </Suspense>
-      ) : appMode === "thermal" ? (
-        <ThermalWorkspace />
-      ) : (
-        <FractalWorkspace />
-      )}
+        ) : appMode === "thermal" ? (
+          <ThermalWorkspace />
+        ) : (
+          <FractalWorkspace />
+        )}
+      </Suspense>
     </div>
   );
 }

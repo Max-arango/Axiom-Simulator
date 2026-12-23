@@ -68,11 +68,19 @@ export function GateChip({
   category,
   active = false,
   onClick,
+  draggable = false,
+  onDragStart,
+  onDragEnd,
+  dragLabel,
 }: {
   gate: GateName;
   category: ChipCategory;
   active?: boolean;
   onClick?: () => void;
+  draggable?: boolean;
+  onDragStart?: (event: React.DragEvent<HTMLButtonElement>) => void;
+  onDragEnd?: (event: React.DragEvent<HTMLButtonElement>) => void;
+  dragLabel?: string;
 }) {
   const desc = GATE_DESCRIPTIONS[gate] || gate;
   return (
@@ -80,8 +88,12 @@ export function GateChip({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      title={`${gate}: ${desc}`}
-      className={`focusable h-8 rounded border px-2 font-mono text-[11px] font-semibold transition flex items-center justify-center ${
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      data-draggable={draggable ? "true" : undefined}
+      title={dragLabel ? `${gate}: ${desc} — ${dragLabel}` : `${gate}: ${desc}`}
+      className={`focusable h-8 ${draggable ? "cursor-grab active:cursor-grabbing" : ""} rounded border px-2 font-mono text-[11px] font-semibold transition flex items-center justify-center ${
         active ? ACTIVE_TONE[category] : CHIP_TONE[category]
       }`}
     >

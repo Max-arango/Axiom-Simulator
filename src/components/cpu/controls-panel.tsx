@@ -1,5 +1,8 @@
 "use client";
 
+import { useCpuLang } from "./cpu-prefs";
+import { cpuText } from "./cpu-i18n";
+
 import { StepForward, FastForward, Play, Pause, RotateCcw, Gauge } from "lucide-react";
 
 interface CpuControlsPanelProps {
@@ -27,6 +30,9 @@ export function CpuControlsPanel({
   speedHz,
   onSpeedChange,
 }: CpuControlsPanelProps) {
+
+  const lang = useCpuLang();
+  const t = cpuText(lang);
   const isHalted = status === "HALTED" || status === "TRAP";
 
   return (
@@ -35,12 +41,13 @@ export function CpuControlsPanel({
         <button
           type="button"
           data-testid="cpu-step-btn"
+          aria-keyshortcuts="S"
           disabled={isHalted}
           onClick={onStep}
-          className="flex items-center gap-1.5 rounded-lg border border-line bg-muted/50 px-3 py-1.5 font-medium text-ink transition hover:border-vermilion/30 disabled:opacity-40"
+          className="flex items-center gap-1.5 rounded-lg border border-line bg-muted/50 min-h-[40px] px-3 py-1.5 font-medium sm:min-h-0 text-ink transition hover:border-vermilion/30 disabled:opacity-40"
         >
           <StepForward size={14} />
-          Step
+          {t.step}
         </button>
 
         <button
@@ -48,31 +55,34 @@ export function CpuControlsPanel({
           data-testid="cpu-run-btn"
           disabled={isHalted}
           onClick={onRun}
-          className="flex items-center gap-1.5 rounded-lg border border-teal/30 bg-teal-soft/20 px-3 py-1.5 font-medium text-teal transition hover:bg-teal-soft/30 disabled:opacity-40"
+          className="flex items-center gap-1.5 rounded-lg border border-teal/30 bg-teal-soft/20 min-h-[40px] px-3 py-1.5 font-medium sm:min-h-0 text-teal transition hover:bg-teal-soft/30 disabled:opacity-40"
         >
           <FastForward size={14} />
-          Run
+          {t.run}
         </button>
 
         {onTogglePlay && (
           <button
             type="button"
             onClick={onTogglePlay}
-            className="flex items-center gap-1.5 rounded-lg border border-line bg-muted/50 px-3 py-1.5 font-medium text-ink transition hover:border-teal/30"
+            data-testid="cpu-play-btn"
+            aria-keyshortcuts="Space"
+            className="flex items-center gap-1.5 rounded-lg border border-line bg-muted/50 min-h-[40px] px-3 py-1.5 font-medium sm:min-h-0 text-ink transition hover:border-teal/30"
           >
             {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-            {isPlaying ? "Pause" : "Play"}
+            {isPlaying ? t.pause : t.play}
           </button>
         )}
 
         <button
           type="button"
           data-testid="cpu-reset-btn"
+          aria-keyshortcuts="R"
           onClick={onReset}
-          className="flex items-center gap-1.5 rounded-lg border border-line bg-muted/50 px-3 py-1.5 font-medium text-graphite transition hover:border-vermilion/30 hover:text-ink"
+          className="flex items-center gap-1.5 rounded-lg border border-line bg-muted/50 min-h-[40px] px-3 py-1.5 font-medium sm:min-h-0 text-graphite transition hover:border-vermilion/30 hover:text-ink"
         >
           <RotateCcw size={14} />
-          Reset
+          {t.reset}
         </button>
       </div>
 
@@ -83,7 +93,8 @@ export function CpuControlsPanel({
             <select
               value={speedHz}
               onChange={(e) => onSpeedChange(Number(e.target.value))}
-              className="rounded-lg border border-line bg-card px-2 py-1 text-ink outline-none"
+              aria-label={t.speed}
+              className="min-h-[40px] rounded-lg border border-line bg-card px-2 py-1 text-ink outline-none sm:min-h-0"
             >
               <option value={1}>1 Hz</option>
               <option value={4}>4 Hz</option>
@@ -94,7 +105,7 @@ export function CpuControlsPanel({
         )}
         <div className="flex items-center gap-2">
           <label htmlFor="cpu-max-cycles" className="text-graphite">
-            Max Cycles:
+            {t.maxCycles}
           </label>
           <input
             id="cpu-max-cycles"
@@ -109,7 +120,7 @@ export function CpuControlsPanel({
                 onMaxCyclesChange(Math.max(1, Math.min(10000, val)));
               }
             }}
-            className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-center text-ink outline-none"
+            className="min-h-[40px] w-20 rounded-lg border border-line bg-card px-2 py-1 text-center text-ink outline-none sm:min-h-0"
           />
         </div>
       </div>

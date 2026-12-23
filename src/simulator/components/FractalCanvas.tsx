@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createDemandRaf } from "../lib/raf-guard.ts";
 import { Renderer } from "../webgl/Renderer.ts";
 import { buildCustomShader } from "../webgl/customShader.ts";
 import { useStore } from "../store.ts";
@@ -48,6 +49,45 @@ export function FractalCanvas({ onStats }: { onStats: (s: Stats) => void }) {
     }
     rendererRef.current = renderer;
 
+    let last = performance.now();
+    let fps = 60;
+    const demand = createDemandRaf((now) => {
+      const dt = now - last;
+      last = now;
+      if (dt > 0 && dt < 1000) {
+        fps = fps * 0.8 + (1000 / Math.max(dt, 1)) * 0.2;
+      }
+      dirty.current = false;
+      const s = useStore.getState();
+      const f = FRACTAL_BY_ID[s.activeId];
+      const t0 = performance.now();
+      renderer.render({
+        width: canvas.width,
+        height: canvas.height,
+        centerRe: s.view.centerRe,
+        centerIm: s.view.centerIm,
+        span: s.view.span,
+        maxIter: s.params.iterations,
+        escapeRadius: s.params.escapeRadius ?? 8,
+        exponent: s.params.exponent ?? 2,
+        shaderType: f.shaderType,
+        juliaCRe: s.params.cRe ?? 0,
+        juliaCIm: s.params.cIm ?? 0,
+        palette: s.palette,
+        colorOffset: s.colorOffset,
+        colorScale: s.colorScale,
+        invert: s.invert,
+        custom: !!f.custom,
+      });
+      const ms = performance.now() - t0;
+      onStats({ fps: Math.round(fps), ms: Math.round(ms * 10) / 10, width: canvas.width, height: canvas.height });
+    });
+
+    const markDirty = () => {
+      dirty.current = true;
+      demand.request();
+    };
+
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
       const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
@@ -55,60 +95,18 @@ export function FractalCanvas({ onStats }: { onStats: (s: Stats) => void }) {
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
-        dirty.current = true;
+        markDirty();
       }
     };
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
     resize();
 
-    const unsub = useStore.subscribe(() => (dirty.current = true));
-
-    let raf = 0;
-    let last = performance.now();
-    let fps = 0;
-    let acc = 0;
-    const loop = (now: number) => {
-      const dt = now - last;
-      last = now;
-      fps = fps * 0.9 + (1000 / Math.max(dt, 1)) * 0.1;
-      if (dirty.current) {
-        dirty.current = false;
-        const s = useStore.getState();
-        const f = FRACTAL_BY_ID[s.activeId];
-        const t0 = performance.now();
-        renderer.render({
-          width: canvas.width,
-          height: canvas.height,
-          centerRe: s.view.centerRe,
-          centerIm: s.view.centerIm,
-          span: s.view.span,
-          maxIter: s.params.iterations,
-          escapeRadius: s.params.escapeRadius ?? 8,
-          exponent: s.params.exponent ?? 2,
-          shaderType: f.shaderType,
-          juliaCRe: s.params.cRe ?? 0,
-          juliaCIm: s.params.cIm ?? 0,
-          palette: s.palette,
-          colorOffset: s.colorOffset,
-          colorScale: s.colorScale,
-          invert: s.invert,
-          custom: !!f.custom,
-        });
-        const ms = performance.now() - t0;
-        onStats({ fps: Math.round(fps), ms: Math.round(ms * 10) / 10, width: canvas.width, height: canvas.height });
-      }
-      acc += dt;
-      if (acc > 250) {
-        acc = 0;
-        onStats({ fps: Math.round(fps), ms: -1, width: canvas.width, height: canvas.height });
-      }
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
+    const unsub = useStore.subscribe(markDirty);
+    markDirty();
 
     return () => {
-      cancelAnimationFrame(raf);
+      demand.dispose();
       ro.disconnect();
       unsub();
     };

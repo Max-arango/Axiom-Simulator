@@ -1,3 +1,4 @@
+import { createManagedRafLoop } from "../../lib/raf-guard.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useWebGLStatus, WebGLStatusOverlay } from "../webgl/WebGLStatus.tsx";
 import { perspective, multiply, orbitView, project, type Mat4 } from "../graph/mat4.ts";
@@ -267,32 +268,32 @@ export function TopoSurface() {
   // Redraw on view-only changes.
   useEffect(() => { render(); }, [wireframe, colorMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-spin: rotate the object in space.
+  // Auto-spin: rotate the object in space (pauses when tab is hidden).
   useEffect(() => {
     if (!spin) return;
-    let raf = 0, last = performance.now();
-    const loop = (now: number) => {
-      spinAngle.current += spinSpeed * Math.min((now - last) / 1000, 0.05); last = now;
-      render();
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [spin, spinSpeed]); // eslint-disable-line react-hooks/exhaustive-deps
+    const loop = createManagedRafLoop({
+      onFrame: (_now, dt) => {
+        spinAngle.current += spinSpeed * dt;
+        render();
+      },
+    });
+    loop.start();
+    return () => loop.dispose();
+  }, [spin, spinSpeed]);
 
-  // Morph animation (ping-pong t between 0 and 1).
+  // Morph animation (ping-pong t between 0 and 1, pauses when tab is hidden).
   useEffect(() => {
     if (!playing || !canMorph) return;
-    let raf = 0, last = performance.now(), dir = useTopo.getState().t < 1 ? 1 : -1;
-    const loop = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.05); last = now;
-      let nt = useTopo.getState().t + dir * speed * dt;
-      if (nt >= 1) { nt = 1; dir = -1; } else if (nt <= 0) { nt = 0; dir = 1; }
-      useTopo.getState().setT(nt);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    let dir = useTopo.getState().t < 1 ? 1 : -1;
+    const loop = createManagedRafLoop({
+      onFrame: (_now, dt) => {
+        let nt = useTopo.getState().t + dir * speed * dt;
+        if (nt >= 1) { nt = 1; dir = -1; } else if (nt <= 0) { nt = 0; dir = 1; }
+        useTopo.getState().setT(nt);
+      },
+    });
+    loop.start();
+    return () => loop.dispose();
   }, [playing, speed, canMorph]);
 
   useEffect(() => {

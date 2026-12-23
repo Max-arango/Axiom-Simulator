@@ -1,3 +1,4 @@
+import { createManagedRafLoop } from "../../lib/raf-guard.ts";
 import { useEffect, useRef } from "react";
 import { useWebGLStatus, WebGLStatusOverlay } from "../webgl/WebGLStatus.tsx";
 import { perspective, multiply, orbitView } from "../graph/mat4.ts";
@@ -124,17 +125,16 @@ export function Plot4D({ shape }: { shape: Shape }) {
   // Redraw whenever rotation / projection / geometry changes.
   useEffect(render, [angles, dist, shape]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Animation: a double rotation (xw + yz) — the classic 4D tumble.
+  // Animation: a double rotation (xw + yz) — pauses cleanly when tab is hidden.
   useEffect(() => {
     if (!playing) return;
-    let raf = 0, last = performance.now();
-    const loop = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.05); last = now;
-      useFour.getState().bumpAngles(speed * dt, speed * 0.618 * dt);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    const loop = createManagedRafLoop({
+      onFrame: (_now, dt) => {
+        useFour.getState().bumpAngles(speed * dt, speed * 0.618 * dt);
+      },
+    });
+    loop.start();
+    return () => loop.dispose();
   }, [playing, speed]);
 
   useEffect(() => {

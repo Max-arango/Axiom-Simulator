@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SimulatorView } from "@/components/simulator-view";
+import { SimulatorClient } from "./simulator-client";
 import { workspaceMetadata } from "@/data/workspaces";
 
 const workspaceCount = workspaceMetadata.length;
@@ -26,5 +26,5 @@ export const metadata: Metadata = {
 };
 
 export default function SimulatorPage() {
-  return <SimulatorView />;
+  return <SimulatorClient />;
 }

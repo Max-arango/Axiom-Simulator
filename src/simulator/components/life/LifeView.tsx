@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isDocumentVisible, subscribeVisibility } from "../../lib/raf-guard.ts";
 import { useLifeStore } from "../../life/store.ts";
 import { readHashSnapshot } from "../../life/snapshot.ts";
 import { LifePanel } from "./LifePanel.tsx";
@@ -9,8 +10,26 @@ function useLifeDriver() {
   const speed = useLifeStore((s) => s.speed);
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => useLifeStore.getState().tick(), 1000 / speed);
-    return () => clearInterval(id);
+    let id: ReturnType<typeof setInterval> | null = null;
+    const startTimer = () => {
+      if (id !== null || !isDocumentVisible()) return;
+      id = setInterval(() => useLifeStore.getState().tick(), 1000 / speed);
+    };
+    const stopTimer = () => {
+      if (id !== null) {
+        clearInterval(id);
+        id = null;
+      }
+    };
+    startTimer();
+    const unsubVis = subscribeVisibility((visible) => {
+      if (visible) startTimer();
+      else stopTimer();
+    });
+    return () => {
+      stopTimer();
+      unsubVis();
+    };
   }, [running, speed]);
 }
 
