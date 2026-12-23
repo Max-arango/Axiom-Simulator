@@ -41,6 +41,8 @@ export interface QutritShortcutHandlers {
   onUndo?: () => void;
   /** Ctrl/Cmd+Shift+Z or Ctrl+Y : redo. */
   onRedo?: () => void;
+  /** Delete / Backspace : remove the selected placed gate. */
+  onDeleteSelected?: () => void;
   /** While the help dialog is open, plain shortcuts are suspended. */
   helpOpen?: boolean;
 }
@@ -55,6 +57,7 @@ export function useQutritShortcuts({
   onStepBack,
   onUndo,
   onRedo,
+  onDeleteSelected,
   helpOpen = false,
 }: QutritShortcutHandlers): void {
   useEffect(() => {
@@ -117,6 +120,11 @@ export function useQutritShortcuts({
         onStepBack?.();
         return;
       }
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        onDeleteSelected?.();
+        return;
+      }
 
       const tab = TAB_KEYS[event.key];
       if (tab) {
@@ -142,6 +150,7 @@ export function useQutritShortcuts({
     onStepBack,
     onUndo,
     onRedo,
+    onDeleteSelected,
     helpOpen,
   ]);
 }

@@ -231,3 +231,30 @@ export function getGateVisual(gate: SingleGateName | TwoQutritGateName): GateVis
     dotClass: "bg-graphite",
   };
 }
+
+export interface TooltipPosition {
+  readonly left: number;
+  readonly top: number;
+  readonly placement: "above" | "below";
+}
+
+/** Places a fixed tooltip near a target box, clamped to the viewport and flipped when needed. */
+export function computeTooltipPosition(
+  box: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number },
+  viewport: { readonly width: number; readonly height: number },
+  size: { readonly width: number; readonly height: number } = { width: 256, height: 48 },
+): TooltipPosition {
+  const margin = 8;
+  const maxLeft = Math.max(margin, viewport.width - size.width - margin);
+  const centered = box.left + (box.right - box.left) / 2 - size.width / 2;
+  const left = Math.max(margin, Math.min(centered, maxLeft));
+  let placement: "above" | "below" = "above";
+  let top = box.top - size.height - margin;
+  if (top < margin) {
+    placement = "below";
+    top = box.bottom + margin;
+  }
+  const maxTop = Math.max(margin, viewport.height - size.height - margin);
+  top = Math.max(margin, Math.min(top, maxTop));
+  return { left, top, placement };
+}

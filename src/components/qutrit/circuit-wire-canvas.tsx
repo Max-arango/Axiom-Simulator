@@ -1,26 +1,43 @@
 "use client";
 
-import { useState, type DragEvent } from "react";
-import type { QutritGateStep } from "@/lib/qutrit";
-import type { QutritMode } from "./qutrit-model";
-import { basisLabel, formatAngle, gateStepLabel } from "./format";
-import { getGateVisual } from "./gate-styles";
-import { QUTRIT_GATE_MIME, parseDragPayload, payloadToStep } from "./gate-dnd";
+import { useEffect, useState, type DragEvent } from "react";
+import type { QutritGateStep, QutritIndex, QutritInitialState } from "@/lib/qutrit";
+import {
+  QUTRIT_INITIAL_LABELS,
+  QUTRIT_INITIAL_STATES,
+  type QutritMode,
+} from "./qutrit-model";
+import { formatAngle, gateStepLabel } from "./format";
+import { computeTooltipPosition, getGateVisual } from "./gate-styles";
+import {
+  QUTRIT_GATE_MIME,
+  QUTRIT_STEP_MIME,
+  parseDragPayload,
+  parseStepDragPayload,
+  payloadToStep,
+} from "./gate-dnd";
+import { getQutritGateDoc, type QutritGateId } from "./gate-docs";
 import { useQutritText } from "./qutrit-prefs";
 
 export interface QutritCircuitWireCanvasProps {
   readonly mode: QutritMode;
   readonly initial: 0 | 1 | 2;
+  readonly initialQutrits?: readonly QutritInitialState[];
   readonly steps: readonly QutritGateStep[];
   readonly stepIndex: number;
   readonly maxStep: number;
+  readonly selectedIndex?: number | null;
   readonly playing?: boolean;
   readonly onTogglePlay?: () => void;
   readonly onStepChange: (index: number) => void;
+  readonly onSelectStep?: (index: number) => void;
   readonly onMoveStep: (index: number, direction: "up" | "down") => void;
   readonly onInsertStep: (index: number, step: QutritGateStep) => void;
   /** Called when a palette gate is dropped on a wire lane at insertion slot `index`. */
   readonly onDropGate?: (index: number, step: QutritGateStep) => void;
+  /** Called when a placed step is dropped at insertion slot `slot` on `wire`. */
+  readonly onDropStep?: (from: number, slot: number, wire: QutritIndex) => void;
+  readonly onInitialQutritChange?: (wire: QutritIndex, value: QutritInitialState) => void;
   readonly onRemove: (index: number) => void;
   readonly onClear: () => void;
 }
@@ -50,27 +67,79 @@ function MeterBadge() {
 
 function isGateDrag(event: DragEvent<HTMLElement>): boolean {
   const types = Array.from(event.dataTransfer.types);
-  return types.includes(QUTRIT_GATE_MIME) || types.includes("text/plain");
+  return (
+    types.includes(QUTRIT_GATE_MIME) ||
+    types.includes(QUTRIT_STEP_MIME) ||
+    types.includes("text/plain")
+  );
+}
+
+function initialValueForWire(
+  wire: WireIndex,
+  initial: 0 | 1 | 2,
+  initialQutrits?: readonly QutritInitialState[],
+): QutritInitialState {
+  const explicit = initialQutrits?.[wire];
+  if (explicit !== undefined) return explicit;
+  if (wire !== 0) return "0";
+  return initial === 1 ? "1" : initial === 2 ? "2" : "0";
 }
 
 export function QutritCircuitWireCanvas({
   mode,
   initial,
+  initialQutrits,
   steps,
   stepIndex,
   maxStep,
+  selectedIndex,
   playing = false,
   onTogglePlay,
   onStepChange,
+  onSelectStep,
   onMoveStep,
   onInsertStep,
   onDropGate,
+  onDropStep,
+  onInitialQutritChange,
   onRemove,
   onClear,
 }: QutritCircuitWireCanvasProps) {
   const numWires = mode;
-  const { t } = useQutritText();
+  const { t, lang } = useQutritText();
   const [hover, setHover] = useState<DropHover | null>(null);
+  const [draggingStep, setDraggingStep] = useState<number | null>(null);
+  const [tooltip, setTooltip] = useState<{
+    readonly id: QutritGateId;
+    readonly tipId: string;
+    readonly left: number;
+    readonly top: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (draggingStep === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setDraggingStep(null);
+      setHover(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [draggingStep]);
+
+  const showStepTip = (index: number, id: QutritGateId, element: HTMLElement) => {
+    const rect = element.getBoundingClientRect();
+    const viewport = {
+      width: typeof window !== "undefined" ? window.innerWidth : 1024,
+      height: typeof window !== "undefined" ? window.innerHeight : 768,
+    };
+    setTooltip({
+      id,
+      tipId: `qutrit-step-tip-${index}`,
+      ...computeTooltipPosition(rect, viewport),
+    });
+  };
+  const hideStepTip = () => setTooltip(null);
 
   const wireFromEvent = (event: DragEvent<HTMLElement>): WireIndex => {
     if (numWires === 1) return 0;
@@ -83,7 +152,7 @@ export function QutritCircuitWireCanvas({
   const handleDragOver = (slot: number) => (event: DragEvent<HTMLElement>) => {
     if (!isGateDrag(event)) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = "copy";
+    event.dataTransfer.dropEffect = draggingStep !== null ? "move" : "copy";
     const wire = wireFromEvent(event);
     if (!hover || hover.slot !== slot || hover.wire !== wire) setHover({ slot, wire });
   };
@@ -99,6 +168,13 @@ export function QutritCircuitWireCanvas({
     event.preventDefault();
     const wire = wireFromEvent(event);
     setHover(null);
+    const stepRaw = event.dataTransfer.getData(QUTRIT_STEP_MIME);
+    if (stepRaw) {
+      const stepPayload = parseStepDragPayload(stepRaw);
+      setDraggingStep(null);
+      if (stepPayload && onDropStep) onDropStep(stepPayload.index, slot, wire);
+      return;
+    }
     const raw =
       event.dataTransfer.getData(QUTRIT_GATE_MIME) || event.dataTransfer.getData("text/plain");
     const payload = parseDragPayload(raw);
@@ -185,9 +261,24 @@ export function QutritCircuitWireCanvas({
               {wires.map((wire) => (
                 <div key={wire} className="flex h-14 items-center gap-2 font-mono text-xs text-graphite">
                   <span className="font-semibold text-ink">{wireName(wire)}</span>
-                  <span className="rounded border border-line bg-void px-1.5 py-0.5 text-[11px] text-ink">
-                    {wire === 0 ? basisLabel(initial, 1) : "|0⟩"}
-                  </span>
+                  <select
+                    data-testid={`qutrit-wire-initial-${wire}`}
+                    aria-label={`${t("initialState")} ${wireName(wire)}`}
+                    value={initialValueForWire(wire, initial, initialQutrits)}
+                    onChange={(event) =>
+                      onInitialQutritChange?.(
+                        wire,
+                        event.target.value as QutritInitialState,
+                      )
+                    }
+                    className="focusable min-h-10 max-w-[6.5rem] rounded border border-line bg-void px-1 py-0.5 font-mono text-[10px] text-ink sm:min-h-0"
+                  >
+                    {QUTRIT_INITIAL_STATES.map((value) => (
+                      <option key={value} value={value}>
+                        {QUTRIT_INITIAL_LABELS[value]}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               ))}
             </div>
@@ -212,8 +303,13 @@ export function QutritCircuitWireCanvas({
               steps.map((step, i) => {
                 const isExecuted = i < stepIndex;
                 const isPlayhead = i + 1 === stepIndex;
-                const visual = getGateVisual(step.kind === "single" ? step.gate : step.gate);
+                const visual = getGateVisual(step.gate);
                 const slotActive = hover !== null && hover.slot === i;
+                const isDragging = draggingStep === i;
+                const isSelected =
+                  selectedIndex === undefined ? isPlayhead : selectedIndex === i;
+                const tipId = `qutrit-step-tip-${i}`;
+                const tipActive = tooltip?.tipId === tipId;
 
                 const renderRowContent = (wire: WireIndex) => {
                   if (step.kind === "single") {
@@ -267,18 +363,59 @@ export function QutritCircuitWireCanvas({
                     data-testid="qutrit-step"
                     data-drop-slot={i}
                     data-drop-active={slotActive ? "true" : "false"}
-                    onClick={() => onStepChange(i + 1)}
+                    data-selected={isSelected ? "true" : "false"}
+                    tabIndex={0}
+                    draggable
+                    onClick={() => {
+                      onSelectStep?.(i);
+                      onStepChange(i + 1);
+                    }}
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData(
+                        QUTRIT_STEP_MIME,
+                        JSON.stringify({ kind: "step", index: i }),
+                      );
+                      event.dataTransfer.effectAllowed = "move";
+                      setDraggingStep(i);
+                      setHover(null);
+                      setTooltip(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingStep(null);
+                      setHover(null);
+                    }}
+                    onMouseEnter={(event) => showStepTip(i, step.gate, event.currentTarget)}
+                    onMouseLeave={hideStepTip}
+                    onFocus={(event) => showStepTip(i, step.gate, event.currentTarget)}
+                    onBlur={hideStepTip}
+                    aria-describedby={tipActive ? tipId : undefined}
                     {...dropProps(i)}
-                    className={`relative flex min-w-[96px] flex-col items-center rounded-lg border p-2 transition cursor-pointer ${
+                    className={`group relative flex min-w-[96px] flex-col items-center rounded-lg border p-2 transition cursor-pointer ${
+                      isDragging ? "qutrit-step-dragging" : ""
+                    } ${
                       slotActive
-                        ? "border-vermilion-400/80 bg-vermilion-500/10"
-                        : isPlayhead
+                        ? "qutrit-drop-slot-active border-vermilion-400/80 bg-vermilion-500/10"
+                        : isSelected
                           ? "border-vermilion-400/80 bg-vermilion-500/10 shadow-sm ring-1 ring-vermilion-400/30"
                           : isExecuted
                             ? "border-line bg-void-soft/80"
                             : "border-line/60 bg-void/40 hover:border-line hover:bg-void/70"
                     }`}
                   >
+                    <button
+                      type="button"
+                      data-testid={`qutrit-remove-${i}`}
+                      data-visible={isSelected ? "true" : "false"}
+                      aria-label={t("remove")}
+                      title={t("remove")}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onRemove(i);
+                      }}
+                      className="qutrit-delete-btn focusable absolute right-1 top-1 z-30 inline-flex min-h-10 min-w-10 items-center justify-center rounded border border-line bg-void/95 p-1 font-mono text-xs text-graphite shadow-sm transition hover:border-destructive hover:text-destructive sm:min-h-0 sm:min-w-0"
+                    >
+                      ×
+                    </button>
                     {/* Step index header */}
                     <div className="mb-1 flex w-full items-center justify-between gap-2 px-1 font-mono text-[10px] text-graphite">
                       <span className="shrink-0">t{i + 1}</span>
@@ -308,6 +445,7 @@ export function QutritCircuitWireCanvas({
                       {/* Vertical connector line for two-qutrit gates */}
                       {step.kind === "two" && numWires >= 2 && (
                         <div
+                          data-testid={`qutrit-connector-${Math.min(step.control, step.target)}-${Math.max(step.control, step.target)}`}
                           className="absolute left-1/2 w-0.5 -translate-x-1/2 bg-rose-400/80 pointer-events-none z-0"
                           style={{
                             top: `${Math.min(step.control, step.target) * 56 + 28}px`,
@@ -356,16 +494,6 @@ export function QutritCircuitWireCanvas({
                         title={t("duplicate")}
                       >
                         +
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`qutrit-remove-${i}`}
-                        aria-label={t("remove")}
-                        onClick={() => onRemove(i)}
-                        className="focusable inline-flex min-h-10 min-w-10 items-center justify-center rounded p-1 font-mono text-[10px] text-graphite transition hover:bg-void hover:text-destructive sm:min-h-0 sm:min-w-0"
-                        title={t("remove")}
-                      >
-                        ×
                       </button>
                     </div>
 
@@ -469,6 +597,24 @@ export function QutritCircuitWireCanvas({
           </span>
         </div>
       </div>
+
+      {tooltip ? (
+        <div
+          id={tooltip.tipId}
+          role="tooltip"
+          data-testid="qutrit-placed-tooltip"
+          style={{
+            position: "fixed",
+            left: tooltip.left,
+            top: tooltip.top,
+            maxWidth: "min(16rem, calc(100vw - 1rem))",
+          }}
+          className="pointer-events-none z-50 rounded-md border border-line bg-card px-2.5 py-1.5 font-mono text-[10px] leading-snug text-ink shadow-lg"
+        >
+          {getQutritGateDoc(tooltip.id).name[lang]}:{" "}
+          {getQutritGateDoc(tooltip.id).shortTooltip[lang]}
+        </div>
+      ) : null}
     </div>
   );
 }

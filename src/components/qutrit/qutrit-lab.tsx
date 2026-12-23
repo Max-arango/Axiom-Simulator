@@ -17,6 +17,7 @@ import {
 } from "@/lib/share-url";
 import {
   QUTRIT_PRESETS,
+  QUTRIT_PRESETS_3Q,
   type SingleGateName,
   type TwoQutritGateName,
   type QutritGateStep,
@@ -26,6 +27,8 @@ import {
   type QutritCircuitDocument,
   type QutritCircuitSnapshot,
   type NoiseChannel,
+  type QutritInitialState,
+  type QutritIndex,
 } from "@/lib/qutrit";
 import { QutritMetricsBar } from "./metrics-bar";
 import { QutritCircuitBuilder } from "./circuit-builder";
@@ -34,16 +37,17 @@ import { StatevectorPanel } from "./statevector-panel";
 import {
   addSingleGate,
   addTwoQutritGate,
+  changeQutritMode,
   clearGates,
   documentToLabState,
   EMPTY_QUTRIT_STATE,
-  emptyQutritState,
   labStateToDocument,
   loadPreset,
   removeGate,
   runQutritState,
   runNoisyQutritState,
   setInitialState,
+  setInitialQutrit,
   setNoiseChannel,
   setNoiseP,
   moveStep,
@@ -52,6 +56,7 @@ import {
   type QutritLabState,
   type QutritMode,
 } from "./qutrit-model";
+import { moveStep as moveStepsToSlot, moveStepToWire } from "./gate-dnd";
 import { useQutritShortcuts, type QutritTab } from "./use-qutrit-shortcuts";
 import { useQutritLang, useQutritTheme, useQutritText, type QutritTextKey } from "./qutrit-prefs";
 import type { QutritShortcutsDialogProps } from "./shortcuts-dialog";
@@ -117,6 +122,9 @@ const PRESET_LABELS: Record<string, string> = {
   "generalized-bell": "Generalized 2-Qutrit Bell State (|00⟩+|11⟩+|22⟩)/√3",
   "phase-interference": "Qutrit Phase Interference",
   "weyl-heisenberg": "Weyl-Heisenberg Shift-Clock Commutation",
+  ghz3: "3-Qutrit GHZ State (|000⟩+|111⟩+|222⟩)/√3",
+  "sum-chain-3": "3-Qutrit Phase Sum Chain",
+  "fourier-entangle-3": "3-Qutrit Fourier Entangle",
 };
 
 const STORAGE_PREFIX = "axiom.qutrit.";
@@ -235,6 +243,7 @@ export function QutritLab() {
   };
   const [tab, setTab] = useState<QutritTab>("statevector");
   const [activeStep, setActiveStep] = useState<number | null>(null);
+  const [selectedStep, setSelectedStep] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
   const shareNotice = shared.notice;
@@ -291,6 +300,7 @@ export function QutritLab() {
     stateRef.current = previous;
     setLocalState(previous);
     setActiveStep(null);
+    setSelectedStep(null);
     setPlaying(false);
     syncHistory();
   }, []);
@@ -303,6 +313,7 @@ export function QutritLab() {
     stateRef.current = next;
     setLocalState(next);
     setActiveStep(null);
+    setSelectedStep(null);
     setPlaying(false);
     syncHistory();
   }, []);
@@ -318,6 +329,7 @@ export function QutritLab() {
       syncHistory();
     }
     setActiveStep(null);
+    setSelectedStep(null);
     setPlaying(false);
     setError(null);
   }, []);
@@ -366,6 +378,17 @@ export function QutritLab() {
     return () => window.clearInterval(id);
   }, [playing, maxStep]);
 
+  const deleteSelected = () => {
+    if (selectedStep === null) return;
+    if (selectedStep >= stateRef.current.steps.length) {
+      setSelectedStep(null);
+      return;
+    }
+    commit((current) => removeGate(current, selectedStep));
+    setSelectedStep(null);
+    setActiveStep(null);
+  };
+
   useQutritShortcuts({
     onSelectTab: setTab,
     onReset: reset,
@@ -376,6 +399,7 @@ export function QutritLab() {
     onStepBack: stepBack,
     onUndo: undo,
     onRedo: redo,
+    onDeleteSelected: deleteSelected,
     helpOpen,
   });
 
@@ -383,29 +407,32 @@ export function QutritLab() {
   const canRedo = historyInfo.redo;
 
   const changeMode = (mode: QutritMode) => {
-    commit(() => emptyQutritState(mode));
+    commit((current) => changeQutritMode(current, mode));
     setActiveStep(null);
+    setSelectedStep(null);
     setError(null);
   };
 
   const choosePreset = (id: string) => {
     commit(() => loadPreset(id));
     setActiveStep(null);
+    setSelectedStep(null);
     setError(null);
   };
 
-  const addSingle = (gate: SingleGateName, target: 0 | 1, angle: number) => {
+  const addSingle = (gate: SingleGateName, target: QutritIndex, angle: number) => {
     commit((current) => addSingleGate(current, gate, target, angle));
     setActiveStep(null);
   };
 
-  const addTwo = (gate: TwoQutritGateName, control: 0 | 1, target: 0 | 1) => {
+  const addTwo = (gate: TwoQutritGateName, control: QutritIndex, target: QutritIndex) => {
     commit((current) => addTwoQutritGate(current, gate, control, target));
     setActiveStep(null);
   };
 
   const remove = (index: number) => {
     commit((current) => removeGate(current, index));
+    setSelectedStep(null);
     setActiveStep(null);
   };
 
@@ -424,6 +451,34 @@ export function QutritLab() {
 
   const handleInitialChange = (initial: 0 | 1 | 2) => {
     commit((current) => setInitialState(current, initial));
+  };
+
+  const handleInitialQutritChange = (wire: QutritIndex, value: QutritInitialState) => {
+    commit((current) => setInitialQutrit(current, wire, value));
+  };
+
+  const handleDropStep = (from: number, slot: number, wire: QutritIndex) => {
+    commit((current) => {
+      if (from < 0 || from >= current.steps.length) return current;
+      const reordered = moveStepsToSlot(current.steps, from, slot);
+      if (reordered.length === 0) return current;
+      const movedIndex = Math.max(
+        0,
+        Math.min(reordered.length - 1, slot > from ? slot - 1 : slot),
+      );
+      const moved = reordered[movedIndex];
+      if (!moved) {
+        return reordered === current.steps ? current : { ...current, steps: reordered };
+      }
+      const movedOnWire = moveStepToWire(moved, wire, current.mode);
+      if (movedOnWire === moved) {
+        return reordered === current.steps ? current : { ...current, steps: reordered };
+      }
+      const next = [...reordered];
+      next[movedIndex] = movedOnWire;
+      return { ...current, steps: next };
+    });
+    setActiveStep(null);
   };
 
   const handleNoiseChannelChange = (channel: NoiseChannel) => {
@@ -575,7 +630,7 @@ export function QutritLab() {
 
   const modeLabel = (mode: QutritMode): string =>
     mode === 1 ? t("oneQutrit") : mode === 2 ? t("twoQutrit") : t("threeQutrit");
-  const modeOptions: readonly QutritMode[] = state.mode === 3 ? [1, 2, 3] : [1, 2];
+  const modeOptions: readonly QutritMode[] = [1, 2, 3];
 
   return (
     <div
@@ -784,6 +839,23 @@ export function QutritLab() {
                 {PRESET_LABELS[preset.id] ?? preset.name}
               </button>
             ))}
+            <span
+              data-testid="qutrit-group-3q"
+              className="mono-label ml-1 text-[10px] uppercase tracking-[0.18em] text-graphite/70"
+            >
+              3Q
+            </span>
+            {QUTRIT_PRESETS_3Q.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                data-testid={`qutrit-preset-${preset.id}`}
+                onClick={() => choosePreset(preset.id)}
+                className="focusable inline-flex min-h-10 items-center rounded-full border border-line bg-void-soft/60 px-3 py-1 text-left font-mono text-[10px] sm:min-h-0 text-graphite transition hover:border-vermilion-400/50 hover:bg-vermilion-500/10 hover:text-vermilion-200"
+              >
+                {PRESET_LABELS[preset.id] ?? preset.name}
+              </button>
+            ))}
           </div>
 
           {savedNames.length > 0 && (
@@ -881,13 +953,18 @@ export function QutritLab() {
           <QutritCircuitWireCanvas
             mode={state.mode}
             initial={state.initial}
+            initialQutrits={state.initialQutrits}
             steps={state.steps}
             stepIndex={stepIndex}
             maxStep={maxStep}
+            selectedIndex={selectedStep}
             onStepChange={setActiveStep}
+            onSelectStep={setSelectedStep}
             onMoveStep={handleMoveStep}
             onInsertStep={handleInsertStep}
             onDropGate={handleDropGate}
+            onDropStep={handleDropStep}
+            onInitialQutritChange={handleInitialQutritChange}
             playing={playing}
             onTogglePlay={togglePlay}
             onRemove={remove}

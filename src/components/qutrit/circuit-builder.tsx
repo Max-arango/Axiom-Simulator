@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type DragEvent } from "react";
-import type { SingleGateName, TwoQutritGateName, NoiseChannel } from "@/lib/qutrit";
+import type { SingleGateName, TwoQutritGateName, NoiseChannel, QutritIndex } from "@/lib/qutrit";
 import { basisLabel, formatAngle } from "./format";
 import {
   SINGLE_GATES,
@@ -10,9 +10,11 @@ import {
 } from "./qutrit-model";
 import {
   GATE_CATEGORIES,
+  computeTooltipPosition,
   getGateVisual,
   type GateVisualMetadata,
 } from "./gate-styles";
+import { getQutritGateDoc, type QutritGateId } from "./gate-docs";
 import { QUTRIT_GATE_MIME, type QutritDragPayload } from "./gate-dnd";
 import { useQutritText, type QutritTextKey } from "./qutrit-prefs";
 
@@ -41,25 +43,32 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 function QutritSelect({
   label,
   value,
+  mode,
   onChange,
   testId,
 }: {
   label: string;
-  value: 0 | 1;
-  onChange: (value: 0 | 1) => void;
+  value: QutritIndex;
+  mode: QutritMode;
+  onChange: (value: QutritIndex) => void;
   testId: string;
 }) {
+  const wires: readonly QutritIndex[] = mode === 1 ? [0] : mode === 2 ? [0, 1] : [0, 1, 2];
   return (
     <label className="flex items-center justify-between gap-2 font-mono text-[11px] text-graphite">
       <span>{label}</span>
       <select
         data-testid={testId}
         value={value}
-        onChange={(event) => onChange(event.target.value === "1" ? 1 : 0)}
+        onChange={(event) => {
+          const parsed = Number(event.target.value);
+          if (parsed === 0 || parsed === 1 || parsed === 2) onChange(parsed);
+        }}
         className="focusable min-h-10 rounded border border-line bg-void px-1.5 py-1 text-[11px] text-ink sm:min-h-0"
       >
-        <option value="0">q0</option>
-        <option value="1">q1</option>
+        {wires.map((wire) => (
+          <option key={wire} value={wire}>q{wire}</option>
+        ))}
       </select>
     </label>
   );
@@ -81,16 +90,41 @@ export function QutritCircuitBuilder({
   onInitialChange: (initial: 0 | 1 | 2) => void;
   onNoiseChannelChange: (channel: NoiseChannel) => void;
   onNoisePChange: (p: number) => void;
-  onAddSingle: (gate: SingleGateName, target: 0 | 1, angle: number) => void;
-  onAddTwo: (gate: TwoQutritGateName, control: 0 | 1, target: 0 | 1) => void;
+  onAddSingle: (gate: SingleGateName, target: QutritIndex, angle: number) => void;
+  onAddTwo: (gate: TwoQutritGateName, control: QutritIndex, target: QutritIndex) => void;
 }) {
   const [angle, setAngle] = useState(Math.PI / 2);
-  const [target, setTarget] = useState<0 | 1>(0);
-  const [control, setControl] = useState<0 | 1>(0);
-  const [twoTarget, setTwoTarget] = useState<0 | 1>(1);
+  const [rawTarget, setTarget] = useState<QutritIndex>(0);
+  const [rawControl, setControl] = useState<QutritIndex>(0);
+  const [rawTwoTarget, setTwoTarget] = useState<QutritIndex>(1);
+  const target: QutritIndex = rawTarget < mode ? rawTarget : 0;
+  const control: QutritIndex = rawControl < mode ? rawControl : 0;
+  const fallbackTwoTarget: QutritIndex = mode >= 2 ? 1 : 0;
+  const twoTarget: QutritIndex = rawTwoTarget < mode ? rawTwoTarget : fallbackTwoTarget;
   const twoValid = control !== twoTarget;
   const [hoveredGate, setHoveredGate] = useState<GateVisualMetadata | null>(null);
-  const { t } = useQutritText();
+  const [tooltip, setTooltip] = useState<{
+    readonly id: QutritGateId;
+    readonly left: number;
+    readonly top: number;
+    readonly placement: "above" | "below";
+  } | null>(null);
+  const { t, lang } = useQutritText();
+
+  const showGateTip = (id: QutritGateId, visual: GateVisualMetadata, element: HTMLElement) => {
+    setHoveredGate(visual);
+    const rect = element.getBoundingClientRect();
+    const viewport = {
+      width: typeof window !== "undefined" ? window.innerWidth : 1024,
+      height: typeof window !== "undefined" ? window.innerHeight : 768,
+    };
+    const pos = computeTooltipPosition(rect, viewport);
+    setTooltip({ id, ...pos });
+  };
+  const hideGateTip = () => {
+    setHoveredGate(null);
+    setTooltip(null);
+  };
 
   return (
     <aside
@@ -121,11 +155,12 @@ export function QutritCircuitBuilder({
       <section className="border-b border-line px-3.5 py-3.5">
         <div className="mb-2 flex items-center justify-between">
           <SectionTitle>{t("gatePalette")}</SectionTitle>
-          {mode === 2 ? (
+          {mode >= 2 ? (
             <div className="w-32">
               <QutritSelect
                 label={t("target")}
                 value={target}
+                mode={mode}
                 onChange={setTarget}
                 testId="qutrit-single-target"
               />
@@ -156,6 +191,11 @@ export function QutritCircuitBuilder({
                         data-testid={`qutrit-gate-${gateName}`}
                         title={visual.description}
                         aria-label={`${label}: ${visual.description}`}
+                        aria-describedby={
+                          tooltip?.id === gateName
+                            ? `qutrit-palette-tip-${gateName}`
+                            : undefined
+                        }
                         onClick={(event) => {
                           onAddSingle(gateName, mode === 1 ? 0 : target, angle);
                           // Pointer clicks release focus so Space drives the playhead, not the button.
@@ -165,10 +205,10 @@ export function QutritCircuitBuilder({
                         onDragStart={(event) =>
                           startGateDrag(event, { kind: "single", gate: gateName, angle })
                         }
-                        onMouseEnter={() => setHoveredGate(visual)}
-                        onMouseLeave={() => setHoveredGate(null)}
-                        onFocus={() => setHoveredGate(visual)}
-                        onBlur={() => setHoveredGate(null)}
+                        onMouseEnter={(event) => showGateTip(gateName, visual, event.currentTarget)}
+                        onMouseLeave={hideGateTip}
+                        onFocus={(event) => showGateTip(gateName, visual, event.currentTarget)}
+                        onBlur={hideGateTip}
                         className={`focusable min-h-10 cursor-grab rounded-lg border px-2.5 py-2 font-mono text-[11px] font-medium transition shadow-xs active:cursor-grabbing sm:min-h-0 ${visual.tileClass}`}
                       >
                         <div className="flex items-center justify-between">
@@ -236,7 +276,7 @@ export function QutritCircuitBuilder({
         </div>
       </section>
 
-      {mode === 2 ? (
+      {mode >= 2 ? (
         <section className="border-b border-line px-3.5 py-3.5">
           <div className="mb-2 flex items-center gap-1.5">
             <span className="inline-block h-2 w-2 rounded-full bg-rose-400" />
@@ -246,12 +286,14 @@ export function QutritCircuitBuilder({
             <QutritSelect
               label={t("control")}
               value={control}
+              mode={mode}
               onChange={setControl}
               testId="qutrit-two-control"
             />
             <QutritSelect
               label={t("target")}
               value={twoTarget}
+              mode={mode}
               onChange={setTwoTarget}
               testId="qutrit-two-target"
             />
@@ -267,6 +309,11 @@ export function QutritCircuitBuilder({
                   disabled={!twoValid}
                   title={visual.description}
                   aria-label={`${gate.label}: ${visual.description}`}
+                  aria-describedby={
+                    tooltip?.id === gate.name
+                      ? `qutrit-palette-tip-${gate.name}`
+                      : undefined
+                  }
                   onClick={(event) => {
                     onAddTwo(gate.name, control, twoTarget);
                     if (event.detail > 0) event.currentTarget.blur();
@@ -280,10 +327,10 @@ export function QutritCircuitBuilder({
                       target: twoTarget,
                     })
                   }
-                  onMouseEnter={() => setHoveredGate(visual)}
-                  onMouseLeave={() => setHoveredGate(null)}
-                  onFocus={() => setHoveredGate(visual)}
-                  onBlur={() => setHoveredGate(null)}
+                  onMouseEnter={(event) => showGateTip(gate.name, visual, event.currentTarget)}
+                  onMouseLeave={hideGateTip}
+                  onFocus={(event) => showGateTip(gate.name, visual, event.currentTarget)}
+                  onBlur={hideGateTip}
                   className={`focusable min-h-10 cursor-grab rounded-lg border px-2.5 py-2 font-mono text-[11px] font-medium transition shadow-xs active:cursor-grabbing sm:min-h-0 ${visual.tileClass} disabled:cursor-not-allowed disabled:opacity-40`}
                 >
                   <div className="flex items-center justify-between">
@@ -344,6 +391,23 @@ export function QutritCircuitBuilder({
           </label>
         </div>
       </section>
+      {tooltip ? (
+        <div
+          id={`qutrit-palette-tip-${tooltip.id}`}
+          role="tooltip"
+          data-testid="qutrit-gate-tooltip"
+          style={{
+            position: "fixed",
+            left: tooltip.left,
+            top: tooltip.top,
+            maxWidth: "min(16rem, calc(100vw - 1rem))",
+          }}
+          className="pointer-events-none z-50 rounded-md border border-line bg-card px-2.5 py-1.5 font-mono text-[10px] leading-snug text-ink shadow-lg"
+        >
+          {getQutritGateDoc(tooltip.id).name[lang]}:{" "}
+          {getQutritGateDoc(tooltip.id).shortTooltip[lang]}
+        </div>
+      ) : null}
     </aside>
   );
 }
