@@ -137,6 +137,7 @@ export type QutritTextKey =
   | "importAria"
   | "oneQutrit"
   | "twoQutrit"
+  | "threeQutrit"
   | "countAria"
   | "live"
   | "presets"
@@ -219,6 +220,7 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     importAria: "Import circuit JSON",
     oneQutrit: "1-Qutrit",
     twoQutrit: "2-Qutrit",
+    threeQutrit: "three qutrits",
     countAria: "Qutrit count",
     live: "Live",
     presets: "Presets",
@@ -300,6 +302,7 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     importAria: "Importar circuito JSON",
     oneQutrit: "1 qutrit",
     twoQutrit: "2 qutrits",
+    threeQutrit: "tres qutrits",
     countAria: "Número de qutrits",
     live: "En vivo",
     presets: "Preajustes",

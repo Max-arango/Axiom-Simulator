@@ -7,6 +7,8 @@
 import {
   C_ONE,
   C_ZERO,
+  OMEGA,
+  OMEGA_CONJ,
   c,
   cAbs,
   cAbs2,
@@ -25,17 +27,91 @@ import {
   type Vector,
 } from "./complex.ts";
 
-export function basisState(k: number, numQutrits: 1 | 2): Vector {
-  if (numQutrits !== 1 && numQutrits !== 2) {
-    throw new Error(`basisState: numQutrits must be 1 or 2, got ${numQutrits}`);
+export type NumQutrits = 1 | 2 | 3;
+export type QutritIndex = 0 | 1 | 2;
+export type QutritInitialState = "0" | "1" | "2" | "+" | "w" | "w2" | "0+1";
+
+const QUTRIT_DIMS: readonly number[] = [0, 3, 9, 27];
+
+export function dimForNumQutrits(numQutrits: NumQutrits): number {
+  if (numQutrits !== 1 && numQutrits !== 2 && numQutrits !== 3) {
+    throw new Error(`dimForNumQutrits: numQutrits must be 1, 2, or 3, got ${numQutrits}`);
   }
-  const dim = numQutrits === 1 ? 3 : 9;
+  return QUTRIT_DIMS[numQutrits];
+}
+
+export function numQutritsForDim(dim: number): NumQutrits {
+  if (dim === 3) return 1;
+  if (dim === 9) return 2;
+  if (dim === 27) return 3;
+  throw new Error(`numQutritsForDim: dimension must be 3, 9, or 27, got ${dim}`);
+}
+
+export function basisState(k: number, numQutrits: NumQutrits): Vector {
+  const dim = dimForNumQutrits(numQutrits);
   if (!Number.isInteger(k) || k < 0 || k >= dim) {
     throw new Error(`basisState: index ${k} out of range for ${numQutrits} qutrit(s)`);
   }
   const state: Complex[] = [];
   for (let i = 0; i < dim; i++) state.push(i === k ? C_ONE : C_ZERO);
   return state;
+}
+
+const INV_SQRT2 = 1 / Math.sqrt(2);
+const INV_SQRT3 = 1 / Math.sqrt(3);
+
+export function singleQutritInitialVector(s: QutritInitialState): Vector {
+  switch (s) {
+    case "0":
+      return [C_ONE, C_ZERO, C_ZERO];
+    case "1":
+      return [C_ZERO, C_ONE, C_ZERO];
+    case "2":
+      return [C_ZERO, C_ZERO, C_ONE];
+    case "+":
+      return [c(INV_SQRT3), c(INV_SQRT3), c(INV_SQRT3)];
+    case "w":
+      return [c(INV_SQRT3), cScale(OMEGA, INV_SQRT3), cScale(OMEGA_CONJ, INV_SQRT3)];
+    case "w2":
+      return [c(INV_SQRT3), cScale(OMEGA_CONJ, INV_SQRT3), cScale(OMEGA, INV_SQRT3)];
+    case "0+1":
+      return [c(INV_SQRT2), c(INV_SQRT2), C_ZERO];
+    default:
+      throw new Error(`singleQutritInitialVector: unknown initial state "${String(s)}"`);
+  }
+}
+
+export function productState(initials: readonly QutritInitialState[]): Vector {
+  if (initials.length < 1 || initials.length > 3) {
+    throw new Error(`productState: expected 1 to 3 initial states, got ${initials.length}`);
+  }
+  let state: Vector = [C_ONE];
+  for (const initial of initials) {
+    const factor = singleQutritInitialVector(initial);
+    const next: Complex[] = [];
+    for (const a of state) {
+      for (const b of factor) next.push(cMul(a, b));
+    }
+    state = next;
+  }
+  return state;
+}
+
+export function qutritDigits(k: number, numQutrits: NumQutrits): number[] {
+  const dim = dimForNumQutrits(numQutrits);
+  if (!Number.isInteger(k) || k < 0 || k >= dim) {
+    throw new Error(`qutritDigits: index ${k} out of range for ${numQutrits} qutrit(s)`);
+  }
+  const digits: number[] = [];
+  for (let pos = 0; pos < numQutrits; pos++) {
+    const stride = 3 ** (numQutrits - 1 - pos);
+    digits.push(Math.floor(k / stride) % 3);
+  }
+  return digits;
+}
+
+export function formatKet(k: number, numQutrits: NumQutrits): string {
+  return `|${qutritDigits(k, numQutrits).join("")}⟩`;
 }
 
 export function stateNorm2(state: Vector): number {
@@ -102,6 +178,44 @@ export function partialTraceA(state2: Vector): Matrix {
       let sum = C_ZERO;
       for (let a = 0; a < 3; a++) {
         sum = cAdd(sum, cMul(state2[3 * a + i], cConj(state2[3 * a + j])));
+      }
+      row.push(sum);
+    }
+    rho.push(row);
+  }
+  return rho;
+}
+
+export function partialTraceSingle(
+  state: Vector,
+  numQutrits: NumQutrits,
+  keep: QutritIndex,
+): Matrix {
+  const dim = dimForNumQutrits(numQutrits);
+  if (state.length !== dim) {
+    throw new Error(
+      `partialTraceSingle: expected a ${numQutrits}-qutrit state of length ${dim}, got ${state.length}`,
+    );
+  }
+  if (!Number.isInteger(keep) || keep < 0 || keep >= numQutrits) {
+    throw new Error(
+      `partialTraceSingle: keep must be in 0..${numQutrits - 1}, got ${keep}`,
+    );
+  }
+  const stride = 3 ** (numQutrits - 1 - keep);
+  const blockSize = stride * 3;
+  const rho: Complex[][] = [];
+  for (let i = 0; i < 3; i++) {
+    const row: Complex[] = [];
+    for (let j = 0; j < 3; j++) {
+      let sum = C_ZERO;
+      for (let block = 0; block < dim; block += blockSize) {
+        for (let offset = 0; offset < stride; offset++) {
+          const base = block + offset;
+          const ampI = state[base + i * stride];
+          const ampJ = state[base + j * stride];
+          sum = cAdd(sum, cMul(ampI, cConj(ampJ)));
+        }
       }
       row.push(sum);
     }

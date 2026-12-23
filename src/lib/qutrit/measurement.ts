@@ -1,9 +1,9 @@
-import { basisState, probabilities } from "./state.ts";
+import { basisState, probabilities, type NumQutrits } from "./state.ts";
 import { C_ZERO, type Vector } from "./complex.ts";
 import { mulberry32 } from "./circuit.ts";
 
 export interface MeasurementResult {
-  /** Index of the collapsed computational basis state (0..2 for one qutrit, 0..8 for two). */
+  /** Index of the collapsed computational basis state (0..26 for up to three qutrits). */
   readonly outcome: number;
   /** Normalised probabilities of every basis state. */
   readonly probabilities: readonly number[];
@@ -11,10 +11,11 @@ export interface MeasurementResult {
   readonly collapsed: Vector;
 }
 
-function numQutritsOf(state: Vector): 1 | 2 {
+function numQutritsOf(state: Vector): NumQutrits {
   if (state.length === 3) return 1;
   if (state.length === 9) return 2;
-  throw new Error(`measure: state length must be 3 or 9, got ${state.length}`);
+  if (state.length === 27) return 3;
+  throw new Error(`measure: state length must be 3, 9, or 27, got ${state.length}`);
 }
 
 /** Probabilities normalised to sum 1; all zeros when the state has zero norm. */
@@ -38,7 +39,7 @@ function pickOutcome(probs: readonly number[], draw: number): number {
 
 /**
  * Projective measurement in the computational basis of the whole register
- * (1 or 2 qutrits). Deterministic for a given rng stream.
+ * (1, 2, or 3 qutrits). Deterministic for a given rng stream.
  */
 export function measure(state: Vector, rng: () => number): MeasurementResult {
   const numQutrits = numQutritsOf(state);
@@ -58,7 +59,7 @@ export function measureWithSeed(state: Vector, seed: number): MeasurementResult 
 
 /**
  * Repeated seeded measurements. Returns counts per basis state
- * (length 3 or 9). Deterministic per seed. shots is clamped to [0, 100000].
+ * (length 3, 9, or 27). Deterministic per seed. shots is clamped to [0, 100000].
  */
 export function sampleShots(state: Vector, shots: number, seed: number): number[] {
   numQutritsOf(state);

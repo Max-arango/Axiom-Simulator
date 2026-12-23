@@ -1,4 +1,10 @@
-import type { QutritGateStep, SingleGateName, TwoQutritGateName } from "@/lib/qutrit";
+import type {
+  NumQutrits,
+  QutritGateStep,
+  QutritIndex,
+  SingleGateName,
+  TwoQutritGateName,
+} from "@/lib/qutrit";
 import { SINGLE_GATES, TWO_QUTRIT_GATES } from "./qutrit-model";
 
 /** Custom MIME type for gate drags that start in the Qutrit Lab palette. */
@@ -57,9 +63,13 @@ export function parseDragPayload(raw: string): QutritDragPayload | null {
  * Single-qutrit gates act on the wire they were dropped on; two-qutrit gates
  * use that wire as their target and the other wire as control.
  */
-export function payloadToStep(payload: QutritDragPayload, wire: 0 | 1, mode: 1 | 2): QutritGateStep | null {
+export function payloadToStep(
+  payload: QutritDragPayload,
+  wire: QutritIndex,
+  mode: NumQutrits,
+): QutritGateStep | null {
   if (payload.kind === "single") {
-    const target: 0 | 1 = mode === 1 ? 0 : wire;
+    const target: QutritIndex = mode === 1 ? 0 : wire;
     const gate = payload.gate;
     if (gate === "R01" || gate === "R12" || gate === "R02") {
       return { kind: "single", gate, target, theta: payload.angle };

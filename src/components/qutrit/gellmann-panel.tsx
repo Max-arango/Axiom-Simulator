@@ -109,7 +109,9 @@ export function GellMannPanel({
         {snapshot.blochVectors.map((vector, index) => (
           <GellMannVector
             key={index}
-            qutritLabel={mode === 1 ? "Qutrit" : index === 0 ? "Qutrit A" : "Qutrit B"}
+            qutritLabel={
+              mode === 1 ? "Qutrit" : index === 0 ? "Qutrit A" : index === 1 ? "Qutrit B" : "Qutrit C"
+            }
             components={vector.components}
             norm={vector.norm}
             testIdPrefix={`qutrit-gellmann-${index}`}

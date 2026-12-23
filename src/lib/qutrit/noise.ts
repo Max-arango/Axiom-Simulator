@@ -4,16 +4,14 @@ import {
   C_ONE,
   C_ZERO,
   c,
-  cAdd,
   cMul,
   cScale,
-  dagger,
   matMul,
   type Complex,
   type Matrix,
 } from "./complex.ts";
-import { embedOperator } from "./density.ts";
 import { I3, X3, Z3 } from "./gates.ts";
+import { dimForNumQutrits, type NumQutrits, type QutritIndex } from "./state.ts";
 
 export type NoiseChannel =
   | "none"
@@ -142,29 +140,98 @@ export function krausFor(channel: NoiseChannel, p: number): readonly Matrix[] {
 }
 
 /**
- * Apply Kraus channel to density matrix rho: Σ K rho K†
- * with K embedded on target qutrit in 2-qutrit mode.
+ * Apply single-qutrit Kraus channel to density matrix rho: Σ K rho K†,
+ * acting on target qutrit in 1, 2, or 3 qutrit mode via base-3 stride indices.
  */
 export function applyChannel(
   rho: Matrix,
   kraus: readonly Matrix[],
-  target: 0 | 1 = 0,
-  numQutrits: 1 | 2 = 1,
+  target: QutritIndex = 0,
+  numQutrits: NumQutrits = 1,
 ): Matrix {
-  const dim = rho.length;
-  const out: Complex[][] = Array.from({ length: dim }, () =>
-    Array.from({ length: dim }, () => C_ZERO),
-  );
+  const dim = dimForNumQutrits(numQutrits);
+  if (rho.length !== dim) {
+    throw new Error(
+      `applyChannel: expected ${dim}x${dim} density matrix for ${numQutrits} qutrit(s), got ${rho.length}x${rho.length}`,
+    );
+  }
+  for (let i = 0; i < dim; i++) {
+    if (rho[i].length !== dim) {
+      throw new Error(`applyChannel: density matrix must be ${dim}x${dim}`);
+    }
+  }
+  if (!Number.isInteger(target) || target < 0 || target >= numQutrits) {
+    throw new Error(
+      `applyChannel: target must be in 0..${numQutrits - 1} for ${numQutrits} qutrit(s), got ${target}`,
+    );
+  }
+  for (const k of kraus) {
+    if (k.length !== 3 || k.some((row) => row.length !== 3)) {
+      throw new Error(`applyChannel: expected a 3x3 Kraus operator, got ${k.length}x${k.length}`);
+    }
+  }
+
+  const stride = 3 ** (numQutrits - 1 - target);
+  const outRe: number[][] = Array.from({ length: dim }, () => new Array<number>(dim).fill(0));
+  const outIm: number[][] = Array.from({ length: dim }, () => new Array<number>(dim).fill(0));
 
   for (const k of kraus) {
-    const kEmb = embedOperator(k, target, numQutrits);
-    const evolved = matMul(kEmb, matMul(rho, dagger(kEmb)));
+    const conjRe: number[][] = [];
+    const conjIm: number[][] = [];
+    for (let i = 0; i < 3; i++) {
+      conjRe.push([0, 0, 0]);
+      conjIm.push([0, 0, 0]);
+      for (let j = 0; j < 3; j++) {
+        conjRe[i][j] = k[i][j].re;
+        conjIm[i][j] = -k[i][j].im;
+      }
+    }
+    const midRe: number[][] = Array.from({ length: dim }, () => new Array<number>(dim).fill(0));
+    const midIm: number[][] = Array.from({ length: dim }, () => new Array<number>(dim).fill(0));
+
+    for (let i = 0; i < dim; i++) {
+      const digitI = Math.floor(i / stride) % 3;
+      const baseI = i - digitI * stride;
+      for (let j = 0; j < dim; j++) {
+        let re = 0;
+        let im = 0;
+        for (let a = 0; a < 3; a++) {
+          const kk = k[digitI][a];
+          const val = rho[baseI + a * stride][j];
+          re += kk.re * val.re - kk.im * val.im;
+          im += kk.re * val.im + kk.im * val.re;
+        }
+        midRe[i][j] = re;
+        midIm[i][j] = im;
+      }
+    }
+
     for (let i = 0; i < dim; i++) {
       for (let j = 0; j < dim; j++) {
-        out[i][j] = cAdd(out[i][j], evolved[i][j]);
+        const digitJ = Math.floor(j / stride) % 3;
+        const baseJ = j - digitJ * stride;
+        let re = 0;
+        let im = 0;
+        for (let b = 0; b < 3; b++) {
+          const kkRe = conjRe[digitJ][b];
+          const kkIm = conjIm[digitJ][b];
+          const idx = baseJ + b * stride;
+          const valRe = midRe[i][idx];
+          const valIm = midIm[i][idx];
+          re += valRe * kkRe - valIm * kkIm;
+          im += valRe * kkIm + valIm * kkRe;
+        }
+        outRe[i][j] += re;
+        outIm[i][j] += im;
       }
     }
   }
 
+  const out: Complex[][] = [];
+  for (let i = 0; i < dim; i++) {
+    const row: Complex[] = [];
+    for (let j = 0; j < dim; j++) row.push(c(outRe[i][j], outIm[i][j]));
+    out.push(row);
+  }
   return out;
 }

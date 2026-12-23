@@ -151,6 +151,58 @@ function DensityMatrixCard({ label, rho }: { label: string; rho: Matrix }) {
   );
 }
 
+function Mode3DensitySummary({
+  snapshot,
+  noisySnapshot,
+  hasNoise,
+}: {
+  snapshot: QutritCircuitSnapshot;
+  noisySnapshot?: NoisyCircuitSnapshot;
+  hasNoise: boolean;
+}) {
+  if (hasNoise && noisySnapshot) {
+    return (
+      <div className="grid gap-3 sm:grid-cols-2">
+        <SummaryStat
+          label="Hilbert space"
+          value="27 × 27"
+          testId="qutrit-density-mode3-dimension"
+        />
+        <SummaryStat
+          label="Noisy Purity Tr(ρ²)"
+          value={formatNumber(noisySnapshot.purity, 4)}
+          testId="qutrit-density-noisy-purity"
+        />
+        <SummaryStat
+          label="Fidelity vs Ideal"
+          value={formatNumber(noisySnapshot.fidelity, 4)}
+          testId="qutrit-density-noisy-fidelity"
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <SummaryStat
+        label="Hilbert space"
+        value="27 × 27"
+        testId="qutrit-density-mode3-dimension"
+      />
+      {snapshot.reducedDensityMatrices.map((rho, index) => {
+        const label = index === 0 ? "A" : index === 1 ? "B" : "C";
+        return (
+          <SummaryStat
+            key={index}
+            label={`Purity Tr(ρ_${label}²)`}
+            value={formatNumber(matrixPurity(rho), 4)}
+            testId={`qutrit-density-mode3-purity-${index}`}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 export function DensityPanel({
   mode,
   snapshot,
@@ -170,9 +222,17 @@ export function DensityPanel({
           ? `Noisy density operator ρ (${noise.channel}, p = ${noise.p}) — heat by magnitude, hue by phase.`
           : mode === 1
           ? "Density operator ρ = |ψ⟩⟨ψ| — heat by magnitude, hue by phase."
-          : "Reduced density operators ρ_A = Tr_B ρ and ρ_B = Tr_A ρ — heat by magnitude, hue by phase."}
+          : mode === 2
+          ? "Reduced density operators ρ_A = Tr_B ρ and ρ_B = Tr_A ρ — heat by magnitude, hue by phase."
+          : "Three-qutrit reduced density summaries ρ_A, ρ_B, ρ_C — full 27 × 27 matrices omitted."}
       </p>
-      {hasNoise ? (
+      {mode === 3 ? (
+        <Mode3DensitySummary
+          snapshot={snapshot}
+          noisySnapshot={noisySnapshot}
+          hasNoise={Boolean(hasNoise)}
+        />
+      ) : hasNoise ? (
         mode === 2 ? (
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -214,7 +274,9 @@ export function DensityPanel({
           {snapshot.reducedDensityMatrices.map((rho, index) => (
             <DensityMatrixCard
               key={index}
-              label={mode === 1 ? "ρ" : index === 0 ? "ρ_A" : "ρ_B"}
+              label={
+                mode === 1 ? "ρ" : index === 0 ? "ρ_A" : index === 1 ? "ρ_B" : "ρ_C"
+              }
               rho={rho}
             />
           ))}
