@@ -1,11 +1,15 @@
 import {
-  QUTRIT_PRESETS,
+  ALL_QUTRIT_PRESETS,
   sampleQutritMeasurements,
   simulateQutritCircuit,
+  type NumQutrits,
   type QutritCircuit,
+  type QutritCircuitDocument,
   type QutritCircuitResult,
   type QutritCircuitSnapshot,
   type QutritGateStep,
+  type QutritIndex,
+  type QutritInitialState,
   type QutritMeasurementSample,
   type QutritPreset,
   type SingleGateName,
@@ -15,11 +19,12 @@ import {
   type NoisyCircuitResult,
 } from "@/lib/qutrit";
 
-export type QutritMode = 1 | 2;
+export type QutritMode = NumQutrits;
 
 export interface QutritLabState {
   readonly mode: QutritMode;
   readonly initial: 0 | 1 | 2;
+  readonly initialQutrits?: readonly QutritInitialState[];
   readonly steps: readonly QutritGateStep[];
   readonly noise: {
     readonly channel: NoiseChannel;
@@ -74,7 +79,19 @@ export function emptyQutritState(mode: QutritMode): QutritLabState {
 }
 
 export function findPreset(id: string): QutritPreset | undefined {
-  return QUTRIT_PRESETS.find((preset) => preset.id === id);
+  return ALL_QUTRIT_PRESETS.find((preset) => preset.id === id);
+}
+
+export function inferQutritMode(doc: QutritCircuitDocument): QutritMode {
+  if (doc.mode === 1 || doc.mode === 2 || doc.mode === 3) return doc.mode;
+  let mode: QutritMode = 1;
+  for (const step of doc.steps) {
+    if (step.target === 2 || (step.kind === "two" && step.control === 2)) return 3;
+    if (step.kind === "two" || step.target === 1) mode = mode < 2 ? 2 : mode;
+  }
+  if (doc.initialQutrits?.length === 3) return 3;
+  if (doc.initialQutrits?.length === 2 && mode < 2) return 2;
+  return mode;
 }
 
 export function loadPreset(id: string): QutritLabState {
@@ -89,12 +106,52 @@ export function loadPreset(id: string): QutritLabState {
 }
 
 export function toQutritCircuit(state: QutritLabState): QutritCircuit {
+  const initialQutrits =
+    state.initialQutrits !== undefined && state.initialQutrits.length === state.mode
+      ? state.initialQutrits
+      : undefined;
   return {
     id: "qutrit-lab",
     name: "Qutrit Lab circuit",
     numQutrits: state.mode,
     initial: state.initial,
+    ...(initialQutrits !== undefined ? { initialQutrits } : {}),
     steps: state.steps,
+  };
+}
+
+export function documentToLabState(doc: QutritCircuitDocument): QutritLabState {
+  const mode = inferQutritMode(doc);
+  const initialQutrits =
+    doc.initialQutrits !== undefined && doc.initialQutrits.length === mode
+      ? [...doc.initialQutrits]
+      : undefined;
+  return {
+    mode,
+    initial: doc.initial,
+    ...(initialQutrits !== undefined ? { initialQutrits } : {}),
+    steps: [...doc.steps],
+    // Documents without a noise field (P4.1 or saved with channel "none") load noiseless.
+    noise: doc.noise ?? { channel: "none", p: 0 },
+  };
+}
+
+export function labStateToDocument(
+  state: QutritLabState,
+  name: string,
+): QutritCircuitDocument {
+  const initialQutrits =
+    state.initialQutrits !== undefined && state.initialQutrits.length === state.mode
+      ? [...state.initialQutrits]
+      : undefined;
+  return {
+    schemaVersion: 1,
+    name,
+    initial: state.initial,
+    mode: state.mode,
+    ...(initialQutrits !== undefined ? { initialQutrits } : {}),
+    steps: [...state.steps],
+    noise: state.noise.channel !== "none" ? state.noise : undefined,
   };
 }
 
@@ -135,9 +192,12 @@ export function setNoiseP(state: QutritLabState, p: number): QutritLabState {
 export function addSingleGate(
   state: QutritLabState,
   gate: SingleGateName,
-  target: 0 | 1,
+  target: QutritIndex,
   angle: number,
 ): QutritLabState {
+  if (target >= state.mode) {
+    throw new Error("addSingleGate: target must be in range");
+  }
   const step: QutritGateStep =
     gate === "R01" || gate === "R12" || gate === "R02"
       ? { kind: "single", gate, target, theta: angle }
@@ -150,10 +210,13 @@ export function addSingleGate(
 export function addTwoQutritGate(
   state: QutritLabState,
   gate: TwoQutritGateName,
-  control: 0 | 1,
-  target: 0 | 1,
+  control: QutritIndex,
+  target: QutritIndex,
 ): QutritLabState {
-  if (state.mode !== 2) throw new Error("addTwoQutritGate: requires 2-qutrit mode");
+  if (state.mode < 2) throw new Error("addTwoQutritGate: requires at least 2 qutrits");
+  if (control >= state.mode || target >= state.mode) {
+    throw new Error("addTwoQutritGate: control and target must be in range");
+  }
   if (control === target) throw new Error("addTwoQutritGate: control and target must differ");
   const step: QutritGateStep = { kind: "two", gate, control, target };
   return { ...state, steps: [...state.steps, step] };

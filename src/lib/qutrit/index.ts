@@ -9,3 +9,5 @@ export * from "./fidelity.ts";
 export * from "./noisy-circuit.ts";
 export * from "./research.ts";
 export * from "./serialization.ts";
+export * from "./phase.ts";
+export * from "./math-derivation.ts";

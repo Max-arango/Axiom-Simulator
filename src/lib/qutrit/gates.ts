@@ -13,11 +13,16 @@ import {
   identity,
   matMul,
   matSub,
-  matVec,
   type Complex,
   type Matrix,
   type Vector,
 } from "./complex.ts";
+import {
+  dimForNumQutrits,
+  numQutritsForDim,
+  type NumQutrits,
+  type QutritIndex,
+} from "./state.ts";
 
 const INV_SQRT3 = 1 / Math.sqrt(3);
 
@@ -117,70 +122,122 @@ function assertGateDim(gate: Matrix, dim: number, name: string): void {
   }
 }
 
-function assertTarget(target: number, name: string): void {
-  if (target !== 0 && target !== 1) {
-    throw new Error(`${name}: target/control must be 0 or 1, got ${target}`);
+function assertTargetIndex(
+  target: number,
+  numQutrits: NumQutrits,
+  name: string,
+  label = "target",
+): void {
+  if (!Number.isInteger(target) || target < 0 || target >= numQutrits) {
+    throw new Error(
+      `${name}: ${label} must be in 0..${numQutrits - 1} for ${numQutrits} qutrit(s), got ${target}`,
+    );
   }
+}
+
+function digitAt(index: number, stride: number): number {
+  return Math.floor(index / stride) % 3;
 }
 
 export function applySingleQutritGate(
   state: Vector,
   gate: Matrix,
-  targetQutrit: 0 | 1,
-  numQutrits: 1 | 2,
+  targetQutrit: QutritIndex,
+  numQutrits: NumQutrits,
 ): Vector {
   assertGateDim(gate, 3, "applySingleQutritGate");
-  if (numQutrits !== 1 && numQutrits !== 2) {
-    throw new Error(`applySingleQutritGate: numQutrits must be 1 or 2, got ${numQutrits}`);
-  }
-  const dim = numQutrits === 1 ? 3 : 9;
+  const dim = dimForNumQutrits(numQutrits);
   if (state.length !== dim) {
     throw new Error(`applySingleQutritGate: expected state length ${dim}, got ${state.length}`);
   }
-  assertTarget(targetQutrit, "applySingleQutritGate");
+  assertTargetIndex(targetQutrit, numQutrits, "applySingleQutritGate");
   if (numQutrits === 1) {
-    if (targetQutrit !== 0) {
-      throw new Error("applySingleQutritGate: single-qutrit state only has target 0");
-    }
-    return matVec(gate, state);
-  }
-
-  const out: Complex[] = new Array(dim).fill(C_ZERO);
-  for (let a = 0; a < 3; a++) {
-    for (let b = 0; b < 3; b++) {
+    const out: Complex[] = new Array(dim).fill(C_ZERO);
+    for (let i = 0; i < 3; i++) {
       let sum = C_ZERO;
       for (let level = 0; level < 3; level++) {
-        if (targetQutrit === 0) {
-          sum = cAdd(sum, cMul(gate[a][level], state[3 * level + b]));
-        } else {
-          sum = cAdd(sum, cMul(gate[b][level], state[3 * a + level]));
-        }
+        sum = cAdd(sum, cMul(gate[i][level], state[level]));
       }
-      out[3 * a + b] = sum;
+      out[i] = sum;
+    }
+    return out;
+  }
+
+  const stride = 3 ** (numQutrits - 1 - targetQutrit);
+  const blockSize = stride * 3;
+  const out: Complex[] = new Array(dim).fill(C_ZERO);
+  for (let block = 0; block < dim; block += blockSize) {
+    for (let offset = 0; offset < stride; offset++) {
+      const base = block + offset;
+      for (let outLevel = 0; outLevel < 3; outLevel++) {
+        let sum = C_ZERO;
+        for (let inLevel = 0; inLevel < 3; inLevel++) {
+          sum = cAdd(
+            sum,
+            cMul(gate[outLevel][inLevel], state[base + inLevel * stride]),
+          );
+        }
+        out[base + outLevel * stride] = sum;
+      }
     }
   }
   return out;
 }
 
+function pairOffset(pairIndex: number, controlStride: number, targetStride: number): number {
+  const c = Math.floor(pairIndex / 3);
+  const t = pairIndex % 3;
+  return c * controlStride + t * targetStride;
+}
+
 export function applyTwoQutritGate(
   state: Vector,
   gate: Matrix,
-  control: 0 | 1,
-  target: 0 | 1,
+  control: QutritIndex,
+  target: QutritIndex,
+  numQutrits?: 2 | 3,
 ): Vector {
   assertGateDim(gate, 9, "applyTwoQutritGate");
-  if (state.length !== 9) {
-    throw new Error(`applyTwoQutritGate: expected a 2-qutrit state of length 9, got ${state.length}`);
+  const n: NumQutrits = numQutrits ?? numQutritsForDim(state.length);
+  if (n !== 2 && n !== 3) {
+    throw new Error(`applyTwoQutritGate: numQutrits must be 2 or 3, got ${n}`);
   }
-  assertTarget(control, "applyTwoQutritGate");
-  assertTarget(target, "applyTwoQutritGate");
+  const dim = dimForNumQutrits(n);
+  if (state.length !== dim) {
+    throw new Error(
+      `applyTwoQutritGate: expected state length ${dim}, got ${state.length}`,
+    );
+  }
+  assertTargetIndex(control, n, "applyTwoQutritGate", "control");
+  assertTargetIndex(target, n, "applyTwoQutritGate", "target");
   if (control === target) {
     throw new Error("applyTwoQutritGate: control and target must be distinct");
   }
-  if (control === 0 && target === 1) return matVec(gate, state);
 
-  const swapped = matVec(SWAP3, state);
-  return matVec(SWAP3, matVec(gate, swapped));
+  const controlStride = 3 ** (n - 1 - control);
+  const targetStride = 3 ** (n - 1 - target);
+  const offsets: number[] = [];
+  for (let pair = 0; pair < 9; pair++) {
+    offsets.push(pairOffset(pair, controlStride, targetStride));
+  }
+  const out: Complex[] = new Array(dim).fill(C_ZERO);
+  for (let index = 0; index < dim; index++) {
+    if (
+      digitAt(index, controlStride) !== 0 ||
+      digitAt(index, targetStride) !== 0
+    ) {
+      continue;
+    }
+    const base = index;
+    for (let outPair = 0; outPair < 9; outPair++) {
+      let sum = C_ZERO;
+      for (let inPair = 0; inPair < 9; inPair++) {
+        sum = cAdd(sum, cMul(gate[outPair][inPair], state[base + offsets[inPair]]));
+      }
+      out[base + offsets[outPair]] = sum;
+    }
+  }
+  return out;
 }
 
 export interface UnitarityCheck {

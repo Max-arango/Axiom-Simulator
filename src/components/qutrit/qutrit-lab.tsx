@@ -35,8 +35,10 @@ import {
   addSingleGate,
   addTwoQutritGate,
   clearGates,
+  documentToLabState,
   EMPTY_QUTRIT_STATE,
   emptyQutritState,
+  labStateToDocument,
   loadPreset,
   removeGate,
   runQutritState,
@@ -193,14 +195,7 @@ function getQutritHashState() {
   });
 
   if (res.ok) {
-    const doc = res.data;
-    const inferredTwo = doc.steps.some((step) => step.kind === "two" || step.target === 1);
-    const initialState: QutritLabState = {
-      mode: doc.mode ?? (inferredTwo ? 2 : 1),
-      initial: doc.initial,
-      steps: [...doc.steps],
-      noise: doc.noise ?? { channel: "none", p: 0 },
-    };
+    const initialState = documentToLabState(res.data);
     cachedQutritState = {
       state: initialState,
       notice: "Shared circuit loaded",
@@ -439,24 +434,11 @@ export function QutritLab() {
     commit((current) => setNoiseP(current, p));
   };
 
-  const buildDocument = (name: string): QutritCircuitDocument => ({
-    schemaVersion: 1,
-    name,
-    initial: state.initial,
-    mode: state.mode,
-    steps: [...state.steps],
-    noise: state.noise.channel !== "none" ? state.noise : undefined,
-  });
+  const buildDocument = (name: string): QutritCircuitDocument =>
+    labStateToDocument(state, name);
 
   const applyDocument = (doc: QutritCircuitDocument) => {
-    const inferredTwo = doc.steps.some((step) => step.kind === "two" || step.target === 1);
-    commit(() => ({
-      mode: doc.mode ?? (inferredTwo ? 2 : 1),
-      initial: doc.initial,
-      steps: [...doc.steps],
-      // Documents without a noise field (P4.1 or saved with channel "none") load noiseless.
-      noise: doc.noise ?? { channel: "none", p: 0 },
-    }));
+    commit(() => documentToLabState(doc));
     setActiveStep(null);
     setCollapsed(null);
     setError(null);
@@ -590,6 +572,10 @@ export function QutritLab() {
         );
     }
   };
+
+  const modeLabel = (mode: QutritMode): string =>
+    mode === 1 ? t("oneQutrit") : mode === 2 ? t("twoQutrit") : t("threeQutrit");
+  const modeOptions: readonly QutritMode[] = state.mode === 3 ? [1, 2, 3] : [1, 2];
 
   return (
     <div
@@ -744,7 +730,7 @@ export function QutritLab() {
               aria-label={t("countAria")}
               className="inline-flex overflow-hidden rounded-lg border border-line bg-void-soft/80 p-0.5 shadow-inner"
             >
-              {([1, 2] as const).map((mode) => (
+              {modeOptions.map((mode) => (
                 <button
                   key={mode}
                   type="button"
@@ -756,7 +742,7 @@ export function QutritLab() {
                       : "text-graphite hover:bg-white/5 hover:text-ink"
                   }`}
                 >
-                  {mode === 1 ? t("oneQutrit") : t("twoQutrit")}
+                  {modeLabel(mode)}
                 </button>
               ))}
             </div>
@@ -767,7 +753,7 @@ export function QutritLab() {
               <span className="size-1.5 animate-pulse rounded-full bg-teal-400" aria-hidden="true" />
               {t("live")}
               <span className="text-graphite/60">·</span>
-              {state.mode === 1 ? t("oneQutrit") : t("twoQutrit")}
+              {modeLabel(state.mode)}
             </span>
           </div>
         </div>
@@ -959,7 +945,7 @@ export function QutritLab() {
                   </span>
                 </div>
                 <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-graphite/70">
-                  {t("stepWord")} {stepIndex} / {maxStep} · {state.mode === 1 ? "ℂ³" : "ℂ⁹"}
+                  {t("stepWord")} {stepIndex} / {maxStep} · {state.mode === 1 ? "ℂ³" : state.mode === 2 ? "ℂ⁹" : "ℂ²⁷"}
                 </span>
               </div>
               {runSelectedTab()}

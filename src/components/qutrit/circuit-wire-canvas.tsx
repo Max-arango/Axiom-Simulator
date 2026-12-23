@@ -25,9 +25,11 @@ export interface QutritCircuitWireCanvasProps {
   readonly onClear: () => void;
 }
 
+type WireIndex = 0 | 1 | 2;
+
 interface DropHover {
   readonly slot: number;
-  readonly wire: 0 | 1;
+  readonly wire: WireIndex;
 }
 
 function MeterBadge() {
@@ -70,10 +72,12 @@ export function QutritCircuitWireCanvas({
   const { t } = useQutritText();
   const [hover, setHover] = useState<DropHover | null>(null);
 
-  const wireFromEvent = (event: DragEvent<HTMLElement>): 0 | 1 => {
+  const wireFromEvent = (event: DragEvent<HTMLElement>): WireIndex => {
     if (numWires === 1) return 0;
     const rect = event.currentTarget.getBoundingClientRect();
-    return event.clientY - rect.top < rect.height / 2 ? 0 : 1;
+    const raw = Math.floor(((event.clientY - rect.top) / rect.height) * numWires);
+    const row = Math.max(0, Math.min(numWires - 1, raw));
+    return row === 2 ? 2 : row === 1 ? 1 : 0;
   };
 
   const handleDragOver = (slot: number) => (event: DragEvent<HTMLElement>) => {
@@ -112,13 +116,14 @@ export function QutritCircuitWireCanvas({
     onDrop: handleDrop(slot),
   });
 
-  const laneHighlight = (slot: number, wire: 0 | 1): string =>
+  const laneHighlight = (slot: number, wire: WireIndex): string =>
     hover && hover.slot === slot && hover.wire === wire
       ? "bg-vermilion-500/25 ring-2 ring-inset ring-vermilion-400/80"
       : "";
 
-  const wires: readonly (0 | 1)[] = numWires === 2 ? [0, 1] : [0];
-  const wireName = (wire: 0 | 1) => (wire === 0 ? "q₀" : "q₁");
+  const wires: readonly WireIndex[] =
+    numWires === 1 ? [0] : numWires === 2 ? [0, 1] : [0, 1, 2];
+  const wireName = (wire: WireIndex) => (wire === 0 ? "q₀" : wire === 1 ? "q₁" : "q₂");
 
   const renderDropLanes = (slot: number, position: "before" | "end" | "empty") => (
     <div
@@ -177,20 +182,14 @@ export function QutritCircuitWireCanvas({
           <div className="flex flex-col py-2 pr-2">
             <div className="mb-1 h-[19px]" aria-hidden="true" />
             <div className="flex flex-col justify-around" style={{ height: `${numWires * 56}px` }}>
-              <div className="flex h-14 items-center gap-2 font-mono text-xs text-graphite">
-                <span className="font-semibold text-ink">q₀</span>
-                <span className="rounded border border-line bg-void px-1.5 py-0.5 text-[11px] text-ink">
-                  {basisLabel(initial, 1)}
-                </span>
-              </div>
-              {numWires === 2 && (
-                <div className="flex h-14 items-center gap-2 font-mono text-xs text-graphite">
-                  <span className="font-semibold text-ink">q₁</span>
+              {wires.map((wire) => (
+                <div key={wire} className="flex h-14 items-center gap-2 font-mono text-xs text-graphite">
+                  <span className="font-semibold text-ink">{wireName(wire)}</span>
                   <span className="rounded border border-line bg-void px-1.5 py-0.5 text-[11px] text-ink">
-                    |0⟩
+                    {wire === 0 ? basisLabel(initial, 1) : "|0⟩"}
                   </span>
                 </div>
-              )}
+              ))}
             </div>
           </div>
 
@@ -201,9 +200,10 @@ export function QutritCircuitWireCanvas({
                 data-testid="qutrit-drop-slot-0"
                 data-drop-active={hover ? "true" : "false"}
                 {...dropProps(0)}
-                className={`relative flex h-28 w-60 items-center justify-center rounded-lg border border-dashed px-4 py-4 text-center font-mono text-xs leading-relaxed text-graphite transition sm:w-[28rem] ${
+                className={`relative flex w-60 items-center justify-center rounded-lg border border-dashed px-4 py-4 text-center font-mono text-xs leading-relaxed text-graphite transition sm:w-[28rem] ${
                   hover ? "border-vermilion-400/80 bg-vermilion-500/10" : "border-line bg-void/50"
                 }`}
+                style={{ height: `${Math.max(112, numWires * 56)}px` }}
               >
                 {renderDropLanes(0, "empty")}
                 <span className="relative z-10">{t("emptyCircuit")}</span>
@@ -214,6 +214,52 @@ export function QutritCircuitWireCanvas({
                 const isPlayhead = i + 1 === stepIndex;
                 const visual = getGateVisual(step.kind === "single" ? step.gate : step.gate);
                 const slotActive = hover !== null && hover.slot === i;
+
+                const renderRowContent = (wire: WireIndex) => {
+                  if (step.kind === "single") {
+                    if (step.target !== wire) return null;
+                    return (
+                      <div
+                        className={`flex flex-col items-center justify-center rounded border px-2 py-1 shadow-sm transition ${visual.tileClass}`}
+                        title={visual.description}
+                      >
+                        <span className="font-mono text-xs font-semibold">{visual.shortSymbol}</span>
+                        {step.theta !== undefined && (
+                          <span className="font-mono text-[9px] opacity-80">{formatAngle(step.theta)}</span>
+                        )}
+                        {step.phi !== undefined && (
+                          <span className="font-mono text-[9px] opacity-80">{formatAngle(step.phi)}</span>
+                        )}
+                      </div>
+                    );
+                  }
+                  if (step.gate === "SWAP3") {
+                    if (step.control !== wire && step.target !== wire) return null;
+                    return (
+                      <div className="flex h-6 w-6 items-center justify-center rounded border border-rose-400/80 bg-rose-500/10 font-mono text-sm font-semibold text-rose-300 shadow-sm">
+                        ×
+                      </div>
+                    );
+                  }
+                  if (step.control === wire) {
+                    return (
+                      <div className="flex h-6 w-6 items-center justify-center rounded-full bg-ink text-void font-bold text-xs shadow">
+                        ●
+                      </div>
+                    );
+                  }
+                  if (step.target === wire) {
+                    return (
+                      <div
+                        className={`flex flex-col items-center justify-center rounded border px-2 py-1 shadow-sm transition ${visual.tileClass}`}
+                        title={visual.description}
+                      >
+                        <span className="font-mono text-xs font-semibold">{visual.shortSymbol}</span>
+                      </div>
+                    );
+                  }
+                  return null;
+                };
 
                 return (
                   <div
@@ -243,97 +289,30 @@ export function QutritCircuitWireCanvas({
 
                     {/* Wire rows wrapper (height = mode * 56px) */}
                     <div className="relative flex w-full flex-col justify-around" style={{ height: `${numWires * 56}px` }}>
-                      {/* Continuous horizontal wire behind q0 */}
-                      <div
-                        className={`absolute left-0 right-0 top-[28px] h-px -translate-y-1/2 transition-colors ${
-                          isExecuted ? "bg-vermilion-400/60" : "bg-line"
-                        }`}
-                      />
-                      {/* Continuous horizontal wire behind q1 if mode === 2 */}
-                      {numWires === 2 && (
+                      {wires.map((wire) => (
                         <div
-                          className={`absolute left-0 right-0 top-[84px] h-px -translate-y-1/2 transition-colors ${
+                          key={wire}
+                          className={`absolute left-0 right-0 h-px -translate-y-1/2 transition-colors ${
                             isExecuted ? "bg-vermilion-400/60" : "bg-line"
                           }`}
+                          style={{ top: `${wire * 56 + 28}px` }}
                         />
-                      )}
+                      ))}
 
-                      {/* Row 0 (q0) */}
-                      <div className="relative z-10 flex h-14 items-center justify-center">
-                        {step.kind === "single" ? (
-                          step.target === 0 ? (
-                            <div
-                              className={`flex flex-col items-center justify-center rounded border px-2 py-1 shadow-sm transition ${visual.tileClass}`}
-                              title={visual.description}
-                            >
-                              <span className="font-mono text-xs font-semibold">{visual.shortSymbol}</span>
-                              {step.theta !== undefined && (
-                                <span className="font-mono text-[9px] opacity-80">{formatAngle(step.theta)}</span>
-                              )}
-                              {step.phi !== undefined && (
-                                <span className="font-mono text-[9px] opacity-80">{formatAngle(step.phi)}</span>
-                              )}
-                            </div>
-                          ) : null
-                        ) : step.gate === "SWAP3" ? (
-                          <div className="flex h-6 w-6 items-center justify-center rounded border border-rose-400/80 bg-rose-500/10 font-mono text-sm font-semibold text-rose-300 shadow-sm">
-                            ×
-                          </div>
-                        ) : step.control === 0 ? (
-                          <div className="flex h-6 w-6 items-center justify-center rounded-full bg-ink text-void font-bold text-xs shadow">
-                            ●
-                          </div>
-                        ) : step.target === 0 ? (
-                          <div
-                            className={`flex flex-col items-center justify-center rounded border px-2 py-1 shadow-sm transition ${visual.tileClass}`}
-                            title={visual.description}
-                          >
-                            <span className="font-mono text-xs font-semibold">{visual.shortSymbol}</span>
-                          </div>
-                        ) : null}
-                      </div>
-
-                      {/* Row 1 (q1) if mode === 2 */}
-                      {numWires === 2 && (
-                        <div className="relative z-10 flex h-14 items-center justify-center">
-                          {step.kind === "single" ? (
-                            step.target === 1 ? (
-                              <div
-                                className={`flex flex-col items-center justify-center rounded border px-2 py-1 shadow-sm transition ${visual.tileClass}`}
-                                title={visual.description}
-                              >
-                                <span className="font-mono text-xs font-semibold">{visual.shortSymbol}</span>
-                                {step.theta !== undefined && (
-                                  <span className="font-mono text-[9px] opacity-80">{formatAngle(step.theta)}</span>
-                                )}
-                                {step.phi !== undefined && (
-                                  <span className="font-mono text-[9px] opacity-80">{formatAngle(step.phi)}</span>
-                                )}
-                              </div>
-                            ) : null
-                          ) : step.gate === "SWAP3" ? (
-                            <div className="flex h-6 w-6 items-center justify-center rounded border border-rose-400/80 bg-rose-500/10 font-mono text-sm font-semibold text-rose-300 shadow-sm">
-                              ×
-                            </div>
-                          ) : step.control === 1 ? (
-                            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-ink text-void font-bold text-xs shadow">
-                              ●
-                            </div>
-                          ) : step.target === 1 ? (
-                            <div
-                              className={`flex flex-col items-center justify-center rounded border px-2 py-1 shadow-sm transition ${visual.tileClass}`}
-                              title={visual.description}
-                            >
-                              <span className="font-mono text-xs font-semibold">{visual.shortSymbol}</span>
-                            </div>
-                          ) : null}
+                      {wires.map((wire) => (
+                        <div key={wire} className="relative z-10 flex h-14 items-center justify-center">
+                          {renderRowContent(wire)}
                         </div>
-                      )}
+                      ))}
 
                       {/* Vertical connector line for two-qutrit gates */}
-                      {step.kind === "two" && numWires === 2 && (
+                      {step.kind === "two" && numWires >= 2 && (
                         <div
-                          className="absolute left-1/2 top-[28px] bottom-[28px] w-0.5 -translate-x-1/2 bg-rose-400/80 pointer-events-none z-0"
+                          className="absolute left-1/2 w-0.5 -translate-x-1/2 bg-rose-400/80 pointer-events-none z-0"
+                          style={{
+                            top: `${Math.min(step.control, step.target) * 56 + 28}px`,
+                            bottom: `${(numWires - 1 - Math.max(step.control, step.target)) * 56 + 28}px`,
+                          }}
                         />
                       )}
 
@@ -413,10 +392,13 @@ export function QutritCircuitWireCanvas({
               >
                 <div className="mb-1 h-[15px] font-mono text-[10px] text-graphite/70">+</div>
                 <div className="relative flex w-full flex-col justify-around" style={{ height: `${numWires * 56}px` }}>
-                  <div className="absolute left-0 right-0 top-[28px] h-px -translate-y-1/2 bg-line" />
-                  {numWires === 2 && (
-                    <div className="absolute left-0 right-0 top-[84px] h-px -translate-y-1/2 bg-line" />
-                  )}
+                  {wires.map((wire) => (
+                    <div
+                      key={wire}
+                      className="absolute left-0 right-0 h-px -translate-y-1/2 bg-line"
+                      style={{ top: `${wire * 56 + 28}px` }}
+                    />
+                  ))}
                   {renderDropLanes(steps.length, "end")}
                 </div>
               </div>
@@ -426,14 +408,11 @@ export function QutritCircuitWireCanvas({
             <div className="flex flex-col py-2 pl-2">
               <div className="mb-1 h-[19px]" aria-hidden="true" />
               <div className="flex flex-col justify-around" style={{ height: `${numWires * 56}px` }}>
-                <div className="flex h-14 items-center">
-                  <MeterBadge />
-                </div>
-                {numWires === 2 && (
-                  <div className="flex h-14 items-center">
+                {wires.map((wire) => (
+                  <div key={wire} className="flex h-14 items-center">
                     <MeterBadge />
                   </div>
-                )}
+                ))}
               </div>
             </div>
           </div>

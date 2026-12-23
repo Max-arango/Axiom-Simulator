@@ -1,7 +1,8 @@
 // Noisy qutrit circuit simulation under Kraus noise channels and measurement sampling.
 
-import { matMul, type Matrix } from "./complex.ts";
+import type { Matrix } from "./complex.ts";
 import {
+  initialStateForCircuit,
   sampleQutritMeasurements,
   singleGateMatrix,
   simulateQutritCircuit,
@@ -9,11 +10,13 @@ import {
   type QutritCircuit,
   type QutritMeasurementSample,
 } from "./circuit.ts";
-import { embedOperator, evolveUnitary, fromStatevector, purity } from "./density.ts";
+import {
+  applyTwoQutritUnitaryToDensity,
+  fromStatevector,
+  purity,
+} from "./density.ts";
 import { fidelityPure } from "./fidelity.ts";
-import { SWAP3 } from "./gates.ts";
 import { applyChannel, krausFor, type NoiseChannel } from "./noise.ts";
-import { basisState } from "./state.ts";
 
 export interface NoisyCircuitSnapshot {
   readonly stepIndex: number;
@@ -42,14 +45,16 @@ export function simulateNoisyCircuit(
   circuit: QutritCircuit,
   noise: { channel: NoiseChannel; p: number },
 ): NoisyCircuitResult {
-  if (circuit.numQutrits !== 1 && circuit.numQutrits !== 2) {
-    throw new Error(`simulateNoisyCircuit: numQutrits must be 1 or 2, got ${circuit.numQutrits}`);
+  if (circuit.numQutrits !== 1 && circuit.numQutrits !== 2 && circuit.numQutrits !== 3) {
+    throw new Error(
+      `simulateNoisyCircuit: numQutrits must be 1, 2, or 3, got ${circuit.numQutrits}`,
+    );
   }
 
   const idealResult = simulateQutritCircuit(circuit);
   const kraus = krausFor(noise.channel, noise.p);
 
-  const initialPsi = basisState(circuit.initial ?? 0, circuit.numQutrits);
+  const initialPsi = initialStateForCircuit(circuit);
   let rho = fromStatevector(initialPsi);
 
   const getProbabilities = (m: Matrix): number[] =>
@@ -71,20 +76,22 @@ export function simulateNoisyCircuit(
   ];
 
   circuit.steps.forEach((step, idx) => {
-    let U: Matrix;
     if (step.kind === "single") {
-      const gMat = singleGateMatrix(step);
-      U = embedOperator(gMat, step.target, circuit.numQutrits);
+      rho = applyChannel(rho, [singleGateMatrix(step)], step.target, circuit.numQutrits);
     } else {
-      const gMat = twoQutritGateMatrix(step.gate);
-      if (step.control === 0 && step.target === 1) {
-        U = gMat;
-      } else {
-        U = matMul(SWAP3, matMul(gMat, SWAP3));
+      if (circuit.numQutrits === 1) {
+        throw new Error(
+          `simulateNoisyCircuit: two-qutrit gate ${step.gate} requires at least 2 qutrits`,
+        );
       }
+      rho = applyTwoQutritUnitaryToDensity(
+        rho,
+        twoQutritGateMatrix(step.gate),
+        step.control,
+        step.target,
+        circuit.numQutrits,
+      );
     }
-
-    rho = evolveUnitary(rho, U);
 
     if (noise.channel !== "none" && noise.p > 0) {
       if (step.kind === "single") {

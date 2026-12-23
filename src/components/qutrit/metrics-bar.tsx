@@ -65,7 +65,7 @@ export function QutritMetricsBar({
     >
       <Metric
         label="Dimension"
-        value={mode === 1 ? "ℂ³" : "ℂ⁹"}
+        value={mode === 1 ? "ℂ³" : mode === 2 ? "ℂ⁹" : "ℂ²⁷"}
         testId="qutrit-dimension"
         dotColor="teal"
       />

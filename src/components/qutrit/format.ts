@@ -1,4 +1,4 @@
-import type { Complex, QutritGateStep } from "@/lib/qutrit";
+import { formatKet, type Complex, type NumQutrits, type QutritGateStep } from "@/lib/qutrit";
 
 const ZERO_EPSILON = 5e-4;
 
@@ -46,9 +46,8 @@ export function formatAngle(radians: number): string {
   return `${radians.toFixed(2)} rad`;
 }
 
-export function basisLabel(index: number, numQutrits: 1 | 2): string {
-  if (numQutrits === 1) return `|${index}⟩`;
-  return `|${Math.floor(index / 3)}${index % 3}⟩`;
+export function basisLabel(index: number, numQutrits: NumQutrits): string {
+  return formatKet(index, numQutrits);
 }
 
 export function gateStepLabel(step: QutritGateStep): string {

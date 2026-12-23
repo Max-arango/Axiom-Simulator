@@ -1,11 +1,15 @@
-// Density-matrix operations for 1 qutrit (3x3) and 2 qutrits (9x9).
+// Density-matrix operations for 1, 2, or 3 qutrits (3x3, 9x9, 27x27).
 
 import {
   C_ONE,
+  C_ZERO,
   cAbs,
+  cAdd,
   cConj,
+  cMul,
   cSub,
   dagger,
+  identity,
   kron,
   matMul,
   trace,
@@ -13,8 +17,13 @@ import {
   type Matrix,
   type Vector,
 } from "./complex.ts";
-import { I3 } from "./gates.ts";
-import { densityMatrix, purity } from "./state.ts";
+import {
+  densityMatrix,
+  dimForNumQutrits,
+  purity,
+  type NumQutrits,
+  type QutritIndex,
+} from "./state.ts";
 export { purity } from "./state.ts";
 
 /** Build density matrix rho = |psi><psi| from statevector psi. */
@@ -33,12 +42,96 @@ export function evolveUnitary(rho: Matrix, U: Matrix): Matrix {
 }
 
 /**
- * Validate density matrix: square dimension (3 or 9), Hermitian, Tr(rho) ≈ 1,
+ * Evolve rho by a 9x9 two-qutrit unitary acting on the selected (control, target)
+ * qutrit pair in 2- or 3-qutrit space, using base-3 stride indexing.
+ */
+export function applyTwoQutritUnitaryToDensity(
+  rho: Matrix,
+  gate: Matrix,
+  control: QutritIndex,
+  target: QutritIndex,
+  numQutrits: 2 | 3,
+): Matrix {
+  const dim = dimForNumQutrits(numQutrits);
+  if (rho.length !== dim) {
+    throw new Error(
+      `applyTwoQutritUnitaryToDensity: expected ${dim}x${dim} density matrix, got ${rho.length}x${rho.length}`,
+    );
+  }
+  if (gate.length !== 9 || gate.some((row) => row.length !== 9)) {
+    throw new Error(
+      `applyTwoQutritUnitaryToDensity: expected 9x9 gate, got ${gate.length}x${gate.length}`,
+    );
+  }
+  if (
+    !Number.isInteger(control) ||
+    !Number.isInteger(target) ||
+    control < 0 ||
+    control >= numQutrits ||
+    target < 0 ||
+    target >= numQutrits ||
+    control === target
+  ) {
+    throw new Error(
+      `applyTwoQutritUnitaryToDensity: invalid control=${control}, target=${target} for ${numQutrits} qutrit(s)`,
+    );
+  }
+  const controlStride = 3 ** (numQutrits - 1 - control);
+  const targetStride = 3 ** (numQutrits - 1 - target);
+  const offsets: number[] = [];
+  for (let pair = 0; pair < 9; pair++) {
+    offsets.push(Math.floor(pair / 3) * controlStride + (pair % 3) * targetStride);
+  }
+  const controlDigit = (index: number): number => Math.floor(index / controlStride) % 3;
+  const targetDigit = (index: number): number => Math.floor(index / targetStride) % 3;
+  const pairBase = (index: number): number =>
+    index - controlDigit(index) * controlStride - targetDigit(index) * targetStride;
+
+  const left: Complex[][] = Array.from({ length: dim }, () =>
+    Array.from({ length: dim }, () => C_ZERO),
+  );
+  for (let i = 0; i < dim; i++) {
+    const outPair = controlDigit(i) * 3 + targetDigit(i);
+    const base = pairBase(i);
+    for (let j = 0; j < dim; j++) {
+      let sum = C_ZERO;
+      for (let inPair = 0; inPair < 9; inPair++) {
+        sum = cAdd(
+          sum,
+          cMul(gate[outPair][inPair], rho[offsets[inPair] + base][j]),
+        );
+      }
+      left[i][j] = sum;
+    }
+  }
+
+  const out: Complex[][] = Array.from({ length: dim }, () =>
+    Array.from({ length: dim }, () => C_ZERO),
+  );
+  for (let i = 0; i < dim; i++) {
+    for (let j = 0; j < dim; j++) {
+      const outPair = controlDigit(j) * 3 + targetDigit(j);
+      const base = pairBase(j);
+      let sum = C_ZERO;
+      for (let inPair = 0; inPair < 9; inPair++) {
+        sum = cAdd(
+          sum,
+          cMul(left[i][offsets[inPair] + base], cConj(gate[outPair][inPair])),
+        );
+      }
+      out[i][j] = sum;
+    }
+  }
+  return out;
+}
+
+/**
+ * Validate density matrix: square dimension (3, 9, or 27), Hermitian, Tr(rho) ≈ 1,
  * and diagonal elements >= -tol.
  */
 export function isValidDensityMatrix(rho: Matrix, tol = 1e-6): boolean {
   const dim = rho.length;
-  if (dim !== 3 && dim !== 9) return false;
+  if (dim !== 3 && dim !== 9 && dim !== 27) return false;
   for (let i = 0; i < dim; i++) {
     if (rho[i].length !== dim) return false;
   }
@@ -61,13 +154,14 @@ export function isValidDensityMatrix(rho: Matrix, tol = 1e-6): boolean {
 }
 
 /**
- * Embed single-qutrit operator on target qutrit into 2-qutrit space (9x9) via Kronecker product,
- * matching index convention |a,b> = 3*a + b (q0 = A, q1 = B).
+ * Embed a 3x3 operator on target qutrit into n-qutrit space via Kronecker product,
+ * matching index convention |a,b,c> = 9*a + 3*b + c (q0 most significant).
+ * An operator already sized 3^n is returned unchanged.
  */
 export function embedOperator(
   op: Matrix,
-  target: 0 | 1 = 0,
-  numQutrits: 1 | 2 = 1,
+  target: QutritIndex = 0,
+  numQutrits: NumQutrits = 1,
 ): Matrix {
   if (numQutrits === 1) {
     if (target !== 0) {
@@ -75,14 +169,18 @@ export function embedOperator(
     }
     return op;
   }
-  if (target !== 0 && target !== 1) {
-    throw new Error(`embedOperator: target must be 0 or 1, got ${target}`);
+  const dim = dimForNumQutrits(numQutrits);
+  if (!Number.isInteger(target) || target < 0 || target >= numQutrits) {
+    throw new Error(
+      `embedOperator: target must be in 0..${numQutrits - 1} for ${numQutrits} qutrit(s), got ${target}`,
+    );
   }
-  if (op.length === 9) return op;
+  if (op.length === dim) return op;
   if (op.length !== 3) {
-    throw new Error(`embedOperator: expected 3x3 or 9x9 operator, got ${op.length}x${op.length}`);
+    throw new Error(`embedOperator: expected 3x3 or ${dim}x${dim} operator, got ${op.length}x${op.length}`);
   }
-  return target === 0 ? kron(op, I3) : kron(I3, op);
+  const left = kron(identity(3 ** target), op);
+  return kron(left, identity(3 ** (numQutrits - 1 - target)));
 }
 
 /** Partial trace over qutrit A (0), returning 3x3 reduced density matrix for qutrit B (1). */

@@ -6,19 +6,25 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
-import { QUTRIT_PRESETS } from "@/lib/qutrit";
+import { QUTRIT_PRESETS, type QutritCircuitDocument } from "@/lib/qutrit";
 import { QutritLab } from "./qutrit-lab";
 import { QutritMetricsBar } from "./metrics-bar";
+import { DensityPanel } from "./density-panel";
+import { QutritCircuitWireCanvas } from "./circuit-wire-canvas";
 import { GellMannPanel } from "./gellmann-panel";
 import { formatEntropyTrits } from "./format";
 import {
   addSingleGate,
   clearGates,
+  documentToLabState,
   emptyQutritState,
+  inferQutritMode,
+  labStateToDocument,
   loadPreset,
   moveStep,
   insertStep,
   setInitialState,
+  toQutritCircuit,
   runQutritState,
   runNoisyQutritState,
   setNoiseChannel,
@@ -148,6 +154,60 @@ describe("Qutrit lab circuit model", () => {
     expect(first.counts.reduce((sum, count) => sum + count, 0)).toBe(1024);
     expect(different.counts).not.toEqual(first.counts);
   });
+
+  it("infers the qutrit mode from documents", () => {
+    const base = { schemaVersion: 1 as const, name: "infer", initial: 0 as const, steps: [] };
+    const cases: readonly [QutritCircuitDocument, 1 | 2 | 3][] = [
+      [{ ...base, mode: 1 }, 1],
+      [{ ...base, mode: 2 }, 2],
+      [{ ...base, mode: 3 }, 3],
+      [base, 1],
+      [{ ...base, steps: [{ kind: "single", gate: "X3", target: 1 }] }, 2],
+      [{ ...base, steps: [{ kind: "single", gate: "X3", target: 2 }] }, 3],
+      [{ ...base, steps: [{ kind: "two", gate: "CSUM", control: 1, target: 0 }] }, 2],
+      [{ ...base, steps: [{ kind: "two", gate: "CSUM", control: 2, target: 0 }] }, 3],
+      [{ ...base, initialQutrits: ["+", "w"] }, 2],
+      [{ ...base, initialQutrits: ["+", "w", "0+1"] }, 3],
+      [{ ...base, mode: 1, steps: [{ kind: "single", gate: "X3", target: 2 }] }, 1],
+    ];
+    for (const [doc, expected] of cases) {
+      expect(inferQutritMode(doc), JSON.stringify(doc)).toBe(expected);
+    }
+  });
+
+  it("round-trips mode-3 initialQutrits and omits mismatched lengths", () => {
+    const doc: QutritCircuitDocument = {
+      schemaVersion: 1,
+      name: "Three",
+      initial: 0,
+      mode: 3,
+      initialQutrits: ["+", "w", "0+1"],
+      steps: [
+        { kind: "single", gate: "H3", target: 2 },
+        { kind: "two", gate: "CSUM", control: 0, target: 2 },
+      ],
+    };
+    const state = documentToLabState(doc);
+    expect(state.mode).toBe(3);
+    expect(state.initialQutrits).toEqual(["+", "w", "0+1"]);
+    expect(toQutritCircuit(state).initialQutrits).toEqual(["+", "w", "0+1"]);
+    const round = labStateToDocument(state, "Three");
+    expect(round.initialQutrits).toEqual(["+", "w", "0+1"]);
+    const parsed = parseCircuitDocument(serializeCircuit(round));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.document.initialQutrits).toEqual(["+", "w", "0+1"]);
+
+    const mismatchedCircuit = toQutritCircuit({
+      ...emptyQutritState(3),
+      initialQutrits: ["+", "w"],
+    });
+    expect(mismatchedCircuit.initialQutrits).toBeUndefined();
+    const mismatchedDoc = labStateToDocument(
+      { ...emptyQutritState(2), initialQutrits: ["+", "w", "0+1"] },
+      "Mismatch",
+    );
+    expect(mismatchedDoc.initialQutrits).toBeUndefined();
+  });
 });
 
 describe("Qutrit lab render", () => {
@@ -203,6 +263,45 @@ describe("Qutrit lab render", () => {
   it("renders the share button", () => {
     const html = renderToString(<QutritLab />);
     expect(html).toContain('data-testid="qutrit-share"');
+  });
+
+  it("renders mode-3 wires, summaries, and ρ_C labels without the matrix card", () => {
+    const state = documentToLabState({
+      schemaVersion: 1,
+      name: "Three",
+      initial: 0,
+      mode: 3,
+      initialQutrits: ["0", "1", "2"],
+      steps: [{ kind: "single", gate: "H3", target: 2 }],
+    });
+    const result = runQutritState(state);
+    const snapshot = snapshotAt(result, result.snapshots.length - 1);
+    const canvas = renderToString(
+      <QutritCircuitWireCanvas
+        mode={3}
+        initial={0}
+        steps={state.steps}
+        stepIndex={1}
+        maxStep={1}
+        onStepChange={() => {}}
+        onMoveStep={() => {}}
+        onInsertStep={() => {}}
+        onRemove={() => {}}
+        onClear={() => {}}
+      />,
+    );
+    expect(canvas).toContain("q₀");
+    expect(canvas).toContain("q₁");
+    expect(canvas).toContain("q₂");
+    expect(canvas).toContain('data-testid="qutrit-step"');
+
+    const density = renderToString(<DensityPanel mode={3} snapshot={snapshot} />);
+    expect(density).toContain("27 × 27");
+    expect(density).toContain("ρ_C");
+    expect(density).not.toContain("qutrit-density-cell");
+
+    const gellmann = renderToString(<GellMannPanel mode={3} snapshot={snapshot} />);
+    expect(gellmann).toContain("Qutrit C");
   });
 });
 

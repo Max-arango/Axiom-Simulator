@@ -1,4 +1,5 @@
 import type { SafeParseResult, SafeParseSchema } from "../share-url";
+import type { NumQutrits, QutritIndex, QutritInitialState } from "./state.ts";
 
 const SINGLE_GATE_NAMES = new Set<string>([
   "I3",
@@ -32,6 +33,16 @@ const NOISE_CHANNELS = new Set<string>([
   "amplitude-damping",
 ]);
 
+const INITIAL_QUTRIT_STATES = new Set<string>([
+  "0",
+  "1",
+  "2",
+  "+",
+  "w",
+  "w2",
+  "0+1",
+]);
+
 const ISO_DATETIME_RE =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
@@ -58,15 +69,15 @@ type QutritStep =
   | {
       kind: "single";
       gate: SingleGateName;
-      target: 0 | 1;
+      target: QutritIndex;
       theta?: number;
       phi?: number;
     }
   | {
       kind: "two";
       gate: TwoQutritGateName;
-      control: 0 | 1;
-      target: 0 | 1;
+      control: QutritIndex;
+      target: QutritIndex;
     };
 
 type NoiseChannel =
@@ -79,8 +90,10 @@ export interface QutritCircuitDocument {
   schemaVersion: 1;
   name: string;
   initial: 0 | 1 | 2;
+  /** Optional per-qutrit initial states; length must match the effective mode. */
+  initialQutrits?: QutritInitialState[];
   /** Optional qutrit count; older documents without it are inferred from their steps. */
-  mode?: 1 | 2;
+  mode?: NumQutrits;
   steps: QutritStep[];
   noise?: {
     channel: NoiseChannel;
@@ -153,8 +166,8 @@ function parseStep(input: unknown): SafeParseResult<QutritStep> {
     if (typeof input.gate !== "string" || !SINGLE_GATE_NAMES.has(input.gate)) {
       return fail("Invalid single-qutrit gate");
     }
-    if (input.target !== 0 && input.target !== 1) {
-      return fail("Step target must be 0 or 1");
+    if (input.target !== 0 && input.target !== 1 && input.target !== 2) {
+      return fail("Step target must be 0, 1, or 2");
     }
     if (input.theta !== undefined && !isFiniteNumber(input.theta)) {
       return fail("Step theta must be a number");
@@ -175,11 +188,11 @@ function parseStep(input: unknown): SafeParseResult<QutritStep> {
     if (typeof input.gate !== "string" || !TWO_QUTRIT_GATE_NAMES.has(input.gate)) {
       return fail("Invalid two-qutrit gate");
     }
-    if (input.control !== 0 && input.control !== 1) {
-      return fail("Step control must be 0 or 1");
+    if (input.control !== 0 && input.control !== 1 && input.control !== 2) {
+      return fail("Step control must be 0, 1, or 2");
     }
-    if (input.target !== 0 && input.target !== 1) {
-      return fail("Step target must be 0 or 1");
+    if (input.target !== 0 && input.target !== 1 && input.target !== 2) {
+      return fail("Step target must be 0, 1, or 2");
     }
     return {
       success: true,
@@ -202,8 +215,13 @@ export const QutritCircuitDocumentSchema: SafeParseSchema<QutritCircuitDocument>
     if (input.initial !== 0 && input.initial !== 1 && input.initial !== 2) {
       return fail("initial must be 0, 1, or 2");
     }
-    if (input.mode !== undefined && input.mode !== 1 && input.mode !== 2) {
-      return fail("mode must be 1 or 2");
+    if (
+      input.mode !== undefined &&
+      input.mode !== 1 &&
+      input.mode !== 2 &&
+      input.mode !== 3
+    ) {
+      return fail("mode must be 1, 2, or 3");
     }
     if (!Array.isArray(input.steps)) return fail("steps must be an array");
     const steps: QutritStep[] = [];
@@ -211,6 +229,64 @@ export const QutritCircuitDocumentSchema: SafeParseSchema<QutritCircuitDocument>
       const stepRes = parseStep(input.steps[i]);
       if (!stepRes.success) return fail(`steps[${i}]: ${stepRes.error.message}`);
       steps.push(stepRes.data);
+    }
+
+    let effectiveMode: NumQutrits;
+    if (input.mode === 1 || input.mode === 2 || input.mode === 3) {
+      effectiveMode = input.mode;
+    } else {
+      let inferred: NumQutrits = 1;
+      for (const step of steps) {
+        if (step.kind === "single") {
+          if (step.target === 2) inferred = 3;
+          else if (step.target === 1 && inferred < 2) inferred = 2;
+        } else {
+          if (step.control === 2 || step.target === 2) inferred = 3;
+          else if (inferred < 2) inferred = 2;
+        }
+      }
+      effectiveMode = inferred;
+    }
+
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
+      if (step.kind === "single") {
+        if (step.target >= effectiveMode) {
+          return fail(
+            `steps[${i}]: target ${step.target} out of range for ${effectiveMode} qutrit(s)`,
+          );
+        }
+      } else {
+        if (step.control >= effectiveMode || step.target >= effectiveMode) {
+          return fail(
+            `steps[${i}]: control/target out of range for ${effectiveMode} qutrit(s)`,
+          );
+        }
+        if (step.control === step.target) {
+          return fail(`steps[${i}]: control and target must be distinct`);
+        }
+      }
+    }
+
+    let initialQutrits: QutritInitialState[] | undefined;
+    if (input.initialQutrits !== undefined) {
+      if (!Array.isArray(input.initialQutrits)) {
+        return fail("initialQutrits must be an array");
+      }
+      const parsed: QutritInitialState[] = [];
+      for (let i = 0; i < input.initialQutrits.length; i++) {
+        const value = input.initialQutrits[i];
+        if (typeof value !== "string" || !INITIAL_QUTRIT_STATES.has(value)) {
+          return fail(`initialQutrits[${i}] is invalid`);
+        }
+        parsed.push(value as QutritInitialState);
+      }
+      if (parsed.length !== effectiveMode) {
+        return fail(
+          `initialQutrits must have length ${effectiveMode}, got ${parsed.length}`,
+        );
+      }
+      initialQutrits = parsed;
     }
 
     let noise: QutritCircuitDocument["noise"];
@@ -232,7 +308,8 @@ export const QutritCircuitDocumentSchema: SafeParseSchema<QutritCircuitDocument>
       initial: input.initial,
       steps,
     };
-    if (input.mode !== undefined) doc.mode = input.mode;
+    if (initialQutrits !== undefined) doc.initialQutrits = initialQutrits;
+    if (input.mode !== undefined) doc.mode = input.mode as NumQutrits;
     if (noise !== undefined) doc.noise = noise;
     if (input.createdAt !== undefined) doc.createdAt = input.createdAt;
     return { success: true, data: doc };
