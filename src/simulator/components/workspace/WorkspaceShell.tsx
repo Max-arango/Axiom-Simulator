@@ -94,11 +94,12 @@ export function WorkspaceShell({
 
           {panelOpen && (
             <div
-              className="absolute inset-x-3 bottom-3 z-20 max-h-[45%] md:inset-x-auto md:left-3 md:top-[68px] md:max-h-none md:w-[var(--panel-w)] md:h-full"
+              data-testid="workspace-panel"
+              className="absolute inset-x-3 bottom-3 z-20 flex max-h-[45%] min-h-0 flex-col overflow-hidden md:inset-x-auto md:left-3 md:top-[68px] md:max-h-none md:w-[var(--panel-w)]"
               style={{ "--panel-w": `${panelWidth}px` } as CSSProperties}
             >
-              <div className="flex max-h-full flex-col overflow-hidden rounded-2xl border border-line bg-void-soft/85 shadow-2xl backdrop-blur-xl md:h-full">
-                <div className="scroll-thin flex-1 overflow-y-auto">{panel}</div>
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-void-soft/85 shadow-2xl backdrop-blur-xl">
+                <div data-testid="workspace-panel-scroll" className="scroll-thin min-h-0 flex-1 overflow-y-auto">{panel}</div>
               </div>
             </div>
           )}

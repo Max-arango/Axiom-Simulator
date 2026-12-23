@@ -81,3 +81,59 @@ for (const route of ["bloch", "fractal"]) {
     await expect(fallback.getByRole("button", { name: "Reload" })).toBeVisible();
   });
 }
+
+for (const route of ["topology", "fractal"]) {
+  test(`/simulator/${route} requests preserveDrawingBuffer`, async ({ page }) => {
+    await page.goto(`/simulator/${route}`);
+    const canvas =
+      route === "topology" ? page.getByTestId("topo-surface") : page.locator("canvas").first();
+    await expect(canvas).toBeVisible();
+    await page.waitForTimeout(1000);
+    const attrs = await canvas.evaluate((c: HTMLCanvasElement) => {
+      const gl = c.getContext("webgl");
+      return gl ? gl.getContextAttributes() : null;
+    });
+    expect(attrs?.preserveDrawingBuffer).toBe(true);
+  });
+}
+
+test("WorkspaceShell mobile panel stays inside viewport and scrolls at 360px", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/simulator/bloch");
+  const panel = page.getByTestId("workspace-panel");
+  await expect(panel).toBeVisible();
+  const metrics = await page.evaluate(() => {
+    const outer = document.querySelector('[data-testid="workspace-panel"]') as HTMLElement;
+    const card = outer.firstElementChild as HTMLElement;
+    const scroll = document.querySelector('[data-testid="workspace-panel-scroll"]') as HTMLElement;
+    const o = outer.getBoundingClientRect();
+    const c = card.getBoundingClientRect();
+    scroll.scrollTop = scroll.scrollHeight;
+    return {
+      viewportHeight: window.innerHeight,
+      outerBottom: o.bottom,
+      outerTop: o.top,
+      cardBottom: c.bottom,
+      cardTop: c.top,
+      scrollClientHeight: scroll.clientHeight,
+      scrollHeight: scroll.scrollHeight,
+      scrollTop: scroll.scrollTop,
+    };
+  });
+  expect(metrics.outerBottom).toBeLessThanOrEqual(metrics.viewportHeight);
+  expect(metrics.cardBottom).toBeLessThanOrEqual(metrics.outerBottom + 1);
+  expect(metrics.cardTop).toBeGreaterThanOrEqual(metrics.outerTop - 1);
+  expect(metrics.scrollHeight).toBeGreaterThan(metrics.scrollClientHeight);
+  expect(metrics.scrollTop).toBeGreaterThan(0);
+});
+
+test("WorkspaceShell desktop panel stays within viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/simulator/bloch");
+  const panel = page.getByTestId("workspace-panel");
+  await expect(panel).toBeVisible();
+  const box = await panel.boundingBox();
+  if (!box) throw new Error("Workspace panel has no bounding box");
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(800);
+});

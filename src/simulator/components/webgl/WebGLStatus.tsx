@@ -14,30 +14,17 @@ export function useWebGLStatus(ref: RefObject<HTMLCanvasElement | null>): {
 
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas) {
-      queueMicrotask(() => setStatus("unavailable"));
-      return;
-    }
-
-    try {
-      const gl1 = canvas.getContext("webgl");
-      const gl2 = gl1 ? null : canvas.getContext("webgl2");
-      if (!gl1 && !gl2) {
-        queueMicrotask(() => setStatus("unavailable"));
-        return;
-      }
-    } catch {
-      queueMicrotask(() => setStatus("unavailable"));
-      return;
-    }
+    if (!canvas) return;
 
     const handleContextLost = (e: Event) => {
       e.preventDefault();
       setStatus("lost");
     };
 
+    // WebGL programs/buffers/extensions are invalid after restore; reload like
+    // the overlay's Reload button so each component rebuilds its resources.
     const handleContextRestored = () => {
-      setStatus("ok");
+      window.location.reload();
     };
 
     canvas.addEventListener("webglcontextlost", handleContextLost as EventListener);
