@@ -71,11 +71,11 @@ export function LifeView() {
   }, []);
 
   return (
-    <div className="flex h-full min-h-0 flex-1 bg-void text-ink">
-      <aside className="scroll-thin w-[300px] shrink-0 overflow-y-auto border-r border-line bg-void-soft/40">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto bg-void text-ink md:flex-row md:overflow-hidden">
+      <aside className="scroll-thin order-2 w-full shrink-0 border-t border-line bg-void-soft/40 md:order-1 md:w-[300px] md:overflow-y-auto md:border-r md:border-t-0">
         <LifePanel />
       </aside>
-      <main className="relative flex-1 overflow-hidden">
+      <main className="relative order-1 min-h-[320px] w-full flex-1 overflow-hidden md:min-h-0" data-testid="life-canvas-area">
         <LifeCanvas />
       </main>
     </div>

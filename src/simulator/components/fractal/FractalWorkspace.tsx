@@ -62,7 +62,7 @@ export function FractalWorkspace() {
           />
 
           {panelOpen && (
-            <div className="absolute bottom-3 left-3 top-[68px] z-20 w-[300px]">
+            <div className="absolute inset-x-3 bottom-3 z-20 flex flex-col max-h-[45%] md:inset-x-auto md:bottom-3 md:left-3 md:top-[68px] md:max-h-none md:w-[300px]">
               <FractalPanel />
             </div>
           )}

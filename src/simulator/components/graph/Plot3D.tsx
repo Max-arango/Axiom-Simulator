@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useWebGLStatus, WebGLStatusOverlay } from "../webgl/WebGLStatus.tsx";
 import { compile2, compile3 } from "../../mathlab/core/eval.ts";
 import { derivative } from "../../mathlab/calculus/derivative.ts";
 import { print } from "../../mathlab/core/print.ts";
@@ -125,6 +126,8 @@ export function Plot3D({ scene }: { scene: Scene }) {
 
   const body = scene.plots[0]?.body ?? null;
 
+  const { status, markUnavailable } = useWebGLStatus(ref);
+
   // Probe evaluation: z and partial derivatives at (probe.x, probe.y).
   const probeInfo = useMemo(() => {
     if (!body) return null;
@@ -144,7 +147,10 @@ export function Plot3D({ scene }: { scene: Scene }) {
   useEffect(() => {
     const canvas = ref.current!;
     const gl = canvas.getContext("webgl", { antialias: true });
-    if (!gl) return;
+    if (!gl) {
+      queueMicrotask(() => markUnavailable());
+      return;
+    }
     const surf = program(gl, SURF_VS, SURF_FS);
     const ln = program(gl, LINE_VS, LINE_FS);
     gl.enable(gl.DEPTH_TEST);
@@ -367,6 +373,7 @@ export function Plot3D({ scene }: { scene: Scene }) {
       <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/60 px-3 py-1.5 font-mono text-[11px] text-stone-400">
         <span className="text-[#f26b6b]">■</span> X&nbsp; <span className="text-[#73e58c]">■</span> Y&nbsp; <span className="text-[#809eff]">■</span> Z&nbsp;·&nbsp;z = f(x,y) or F(x,y,z) = 0 · drag rotate · wheel zoom
       </div>
+      <WebGLStatusOverlay status={status} label="The 3D plot" />
     </>
   );
 }

@@ -21,7 +21,7 @@ function Connector({ label }: { label?: string }) {
         <path d="M0 0 L4 6 L8 0" fill="none" stroke="#c8c5b8" strokeWidth="1.5" />
       </svg>
       {label ? (
-        <span className="mono-label absolute left-1/2 top-1/2 ml-3 -translate-y-1/2 whitespace-nowrap text-graphite/60 [font-size:9px]">
+        <span className="mono-label absolute left-1/2 right-0 top-1/2 ml-3 -translate-y-1/2 break-words text-graphite/60 [font-size:9px]">
           {label}
         </span>
       ) : null}

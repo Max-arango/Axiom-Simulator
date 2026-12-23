@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type CSSProperties } from "react";
 import { LogoMark } from "../Logo.tsx";
 
 const EYE = (
@@ -70,7 +70,7 @@ export function WorkspaceShell({
         </button>
       ) : (
         <>
-          <div className="absolute inset-x-3 top-3 z-20 flex h-12 items-center gap-3 rounded-xl border border-line bg-void-soft/80 px-2.5 shadow-lg backdrop-blur-xl">
+          <div className="absolute inset-x-3 top-3 z-20 flex h-12 items-center gap-3 rounded-xl border border-line bg-void-soft/80 px-2.5 shadow-lg backdrop-blur-xl min-w-0">
             <button
               onClick={() => setPanelOpen((o) => !o)}
               className={iconBtn}
@@ -83,8 +83,8 @@ export function WorkspaceShell({
               <LogoMark className="size-5" />
             </span>
             <span className="h-5 w-px bg-line" aria-hidden />
-            <span className="font-display text-lg leading-none tracking-tight text-ink">{title}</span>
-            <div className="ml-auto flex items-center gap-1">
+            <span className="font-display text-lg leading-none tracking-tight text-ink truncate">{title}</span>
+            <div className="ml-auto flex items-center gap-1 shrink-0">
               {toolbarActions}
               <button className={iconBtn} onClick={() => setUiHidden(true)} title="Hide UI (H)" aria-label="Hide UI">
                 {EYE_OFF}
@@ -93,9 +93,13 @@ export function WorkspaceShell({
           </div>
 
           {panelOpen && (
-            <div className="absolute bottom-3 left-3 top-[68px] z-20" style={{ width: panelWidth }}>
-              <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-void-soft/85 shadow-2xl backdrop-blur-xl">
-                <div className="scroll-thin flex-1 overflow-y-auto">{panel}</div>
+            <div
+              data-testid="workspace-panel"
+              className="absolute inset-x-3 bottom-3 z-20 flex max-h-[45%] min-h-0 flex-col overflow-hidden md:inset-x-auto md:left-3 md:top-[68px] md:max-h-none md:w-[var(--panel-w)]"
+              style={{ "--panel-w": `${panelWidth}px` } as CSSProperties}
+            >
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-void-soft/85 shadow-2xl backdrop-blur-xl">
+                <div data-testid="workspace-panel-scroll" className="scroll-thin min-h-0 flex-1 overflow-y-auto">{panel}</div>
               </div>
             </div>
           )}

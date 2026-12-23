@@ -10,6 +10,7 @@
 // with a set height.
 
 import { useEffect, useRef } from "react";
+import { useWebGLStatus, WebGLStatusOverlay } from "../webgl/WebGLStatus.tsx";
 import { perspective, multiply, orbitView, project, type Mat4 } from "../graph/mat4.ts";
 import { qsphereNodes, phaseColor, type QNode } from "../../quantum/qsphere.ts";
 
@@ -82,6 +83,8 @@ export function QSphere({ state, n }: { state: { re: number; im: number }[]; n: 
     wire: WebGLBuffer; wireCount: number; stem: WebGLBuffer; pt: WebGLBuffer;
   } | null>(null);
 
+  const { status, markUnavailable } = useWebGLStatus(canvasRef);
+
   // Latest geometry for the imperative renderer. Recompute per component render;
   // the effect below re-uploads + redraws whenever the state signature changes.
   const nn = Math.max(1, Math.min(6, n));
@@ -94,7 +97,10 @@ export function QSphere({ state, n }: { state: { re: number; im: number }[]; n: 
   useEffect(() => {
     const canvas = canvasRef.current!;
     const gl = canvas.getContext("webgl", { antialias: true });
-    if (!gl) return;
+    if (!gl) {
+      queueMicrotask(() => markUnavailable());
+      return;
+    }
     const prog = gl.createProgram()!;
     gl.attachShader(prog, shader(gl, gl.VERTEX_SHADER, VS));
     gl.attachShader(prog, shader(gl, gl.FRAGMENT_SHADER, FS));
@@ -204,6 +210,7 @@ export function QSphere({ state, n }: { state: { re: number; im: number }[]; n: 
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" style={{ display: "block", cursor: "grab" }}
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} />
       <canvas ref={labelRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+      <WebGLStatusOverlay status={status} label="The Q-sphere" />
     </>
   );
 }

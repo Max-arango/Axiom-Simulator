@@ -1,0 +1,13 @@
+{
+  "name": "AXIOM — Math Simulator, Ternary Lab, Qutrit Lab & Virtual CPU Axiom-T9",
+  "short_name": "AXIOM",
+  "description": "Free, open-source mathematics simulator with interactive workspaces and specialized ternary, qutrit and virtual CPU labs.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0b0c",
+  "theme_color": "#faf9f5",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
