@@ -175,6 +175,7 @@ export type QutritTextKey =
   | "scStep"
   | "scUndo"
   | "scRedo"
+  | "scDelete"
   | "play"
   | "pause"
   | "undo"
@@ -258,6 +259,7 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     scStep: "Move the playhead one step forward / back",
     scUndo: "Undo the last circuit edit",
     scRedo: "Redo the last undone edit",
+    scDelete: "Delete the selected gate",
     play: "Play",
     pause: "Pause",
     undo: "Undo",
@@ -340,6 +342,7 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     scStep: "Mover el cabezal un paso adelante / atrás",
     scUndo: "Deshacer la última edición del circuito",
     scRedo: "Rehacer la última edición deshecha",
+    scDelete: "Eliminar la compuerta seleccionada",
     play: "Reproducir",
     pause: "Pausar",
     undo: "Deshacer",

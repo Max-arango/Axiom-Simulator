@@ -67,6 +67,34 @@ export const TWO_QUTRIT_GATES: readonly TwoQutritGateSpec[] = [
   { name: "SWAP3", label: "SWAP3" },
 ];
 
+export const QUTRIT_INITIAL_STATES: readonly QutritInitialState[] = [
+  "0",
+  "1",
+  "2",
+  "+",
+  "w",
+  "w2",
+  "0+1",
+];
+
+export const QUTRIT_INITIAL_LABELS: Record<QutritInitialState, string> = {
+  "0": "|0⟩",
+  "1": "|1⟩",
+  "2": "|2⟩",
+  "+": "|+⟩",
+  w: "|ω⟩",
+  w2: "|ω²⟩",
+  "0+1": "(|0⟩+|1⟩)/√2",
+};
+
+export function defaultInitialQutrits(
+  initial: 0 | 1 | 2,
+  mode: QutritMode,
+): QutritInitialState[] {
+  const first: QutritInitialState = initial === 1 ? "1" : initial === 2 ? "2" : "0";
+  return Array.from({ length: mode }, (_, wire) => (wire === 0 ? first : "0"));
+}
+
 export const EMPTY_QUTRIT_STATE: QutritLabState = {
   mode: 1,
   initial: 0,
@@ -176,7 +204,49 @@ export function toInitialBasis(value: number): 0 | 1 | 2 {
 }
 
 export function setInitialState(state: QutritLabState, initial: 0 | 1 | 2): QutritLabState {
+  if (state.initialQutrits !== undefined && state.initialQutrits.length === state.mode) {
+    const initialQutrits = [...state.initialQutrits];
+    initialQutrits[0] = initial === 1 ? "1" : initial === 2 ? "2" : "0";
+    return { ...state, initial, initialQutrits };
+  }
   return { ...state, initial };
+}
+
+export function setInitialQutrit(
+  state: QutritLabState,
+  wire: QutritIndex,
+  value: QutritInitialState,
+): QutritLabState {
+  if (wire >= state.mode) return state;
+  const base =
+    state.initialQutrits !== undefined && state.initialQutrits.length === state.mode
+      ? [...state.initialQutrits]
+      : defaultInitialQutrits(state.initial, state.mode);
+  if (base[wire] === value) return state;
+  base[wire] = value;
+  const first = base[0];
+  const initial: 0 | 1 | 2 = first === "1" ? 1 : first === "2" ? 2 : 0;
+  return { ...state, initial, initialQutrits: base };
+}
+
+export function changeQutritMode(state: QutritLabState, mode: QutritMode): QutritLabState {
+  const current =
+    state.initialQutrits !== undefined && state.initialQutrits.length === state.mode
+      ? state.initialQutrits
+      : defaultInitialQutrits(state.initial, state.mode);
+  const initialQutrits = Array.from(
+    { length: mode },
+    (_, wire) => current[wire] ?? "0",
+  );
+  const first = initialQutrits[0];
+  const initial: 0 | 1 | 2 = first === "1" ? 1 : first === "2" ? 2 : 0;
+  return {
+    mode,
+    initial,
+    initialQutrits,
+    steps: [],
+    noise: { channel: "none", p: 0 },
+  };
 }
 
 export function setNoiseChannel(state: QutritLabState, channel: NoiseChannel): QutritLabState {

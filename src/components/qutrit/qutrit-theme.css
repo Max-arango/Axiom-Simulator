@@ -78,3 +78,26 @@
 /* Control dot: bg-ink flips to dark in light mode, so the glyph must be light. */
 [data-qutrit-theme="light"] .text-void { color: #faf9f5; }
 [data-qutrit-theme="light"] .bg-void\/30 { background-color: rgb(255 255 255 / 0.4); }
+
+/* Wave 2A circuit UX: drag-in-progress, drop slots and per-gate delete affordance. */
+.qutrit-step-dragging {
+  opacity: 0.45;
+  outline: 1px dashed #fb7185;
+  outline-offset: 2px;
+}
+.qutrit-drop-slot-active {
+  box-shadow: inset 0 0 0 2px rgb(251 113 133 / 0.85);
+}
+.qutrit-delete-btn {
+  opacity: 0;
+}
+.group:hover .qutrit-delete-btn,
+.group:focus-within .qutrit-delete-btn,
+.qutrit-delete-btn[data-visible="true"] {
+  opacity: 1;
+}
+@media (hover: none), (pointer: coarse) {
+  .qutrit-delete-btn[data-visible="true"] {
+    opacity: 1;
+  }
+}

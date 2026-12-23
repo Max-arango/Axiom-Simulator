@@ -242,3 +242,63 @@ test("qutrit P1 mobile 360px: no horizontal overflow and touch targets >= 40px",
   }
   expect(small, small.join("\n")).toEqual([]);
 });
+
+test("qutrit 2A 3-qutrit canvas: initial states, placed-gate drag, delete and tooltips", async ({ page }) => {
+  await openLab(page);
+  await page.getByRole("group", { name: "Qutrit count" }).getByRole("button", { name: "three qutrits" }).click();
+  await expect(page.getByTestId("qutrit-wire-initial-2")).toBeVisible();
+  await page.getByTestId("qutrit-wire-initial-2").selectOption("w");
+  await page.getByTestId("qutrit-wire-initial-0").selectOption("+");
+
+  await page.getByTestId("qutrit-gate-X3").click();
+  await page.getByTestId("qutrit-gate-H3").click();
+  await expect(page.getByTestId("qutrit-step")).toHaveCount(2);
+  await expect(page.getByTestId("qutrit-step").nth(0)).toContainText("X3");
+
+  // Drag placed X3 to the end of the circuit: order becomes H3, X3.
+  await page.getByTestId("qutrit-step").nth(0).dragTo(page.getByTestId("qutrit-drop-lane-2-0"));
+  await expect(page.getByTestId("qutrit-step")).toHaveCount(2);
+  await expect(page.getByTestId("qutrit-step").nth(0)).toContainText("H3");
+  await expect(page.getByTestId("qutrit-step").nth(1)).toContainText("X3");
+
+  // Move the first (single-qutrit) gate onto wire q2 of the first slot.
+  await page.getByTestId("qutrit-step").nth(1).dragTo(page.getByTestId("qutrit-drop-lane-0-2"));
+  await expect(page.getByTestId("qutrit-step")).toHaveCount(2);
+  await expect(page.getByTestId("qutrit-step").nth(0)).toContainText("X3");
+
+
+  // Tooltip on palette hover and placed gate focus.
+  await page.getByTestId("qutrit-gate-Z3").hover();
+  await expect(page.getByRole("tooltip").first()).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.getByTestId("qutrit-step").nth(0).hover();
+  if (process.env.QUTRIT_2A_SHOT_DIR) {
+    await page.getByTestId("qutrit-circuit-steps").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: process.env.QUTRIT_2A_SHOT_DIR + "/qutrit-2a-3q-canvas.png" });
+  }
+
+  // Delete via the visible x button and via the Delete key.
+  await page.getByTestId("qutrit-step").nth(0).hover();
+  await page.getByTestId("qutrit-remove-0").click();
+  await expect(page.getByTestId("qutrit-step")).toHaveCount(1);
+  await page.getByTestId("qutrit-step").first().click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByTestId("qutrit-step")).toHaveCount(0);
+});
+
+
+test("qutrit 2A mobile 360px three-qutrit mode has no horizontal overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openLab(page);
+  await page.getByRole("group", { name: "Qutrit count" }).getByRole("button", { name: "three qutrits" }).click();
+  await page.getByTestId("qutrit-gate-H3").click();
+  await expect(page.getByTestId("qutrit-wire-initial-2")).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.getByTestId("qutrit-step").first().click();
+  await expect(page.getByTestId("qutrit-remove-0")).toBeVisible();
+  if (process.env.QUTRIT_2A_SHOT_DIR) {
+    await page.getByTestId("qutrit-circuit-steps").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: process.env.QUTRIT_2A_SHOT_DIR + "/qutrit-2a-mobile-360.png" });
+  }
+});
