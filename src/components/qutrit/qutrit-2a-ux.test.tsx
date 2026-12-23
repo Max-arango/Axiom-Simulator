@@ -105,9 +105,9 @@ describe("qutrit 2A circuit UX", () => {
     const group = screen.getByRole("group", { name: "Qutrit count" });
     const buttons = Array.from(group.querySelectorAll("button"));
     expect(buttons).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: /three qutrits/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^3-Qutrit$/ }));
     expect(
-      screen.getByRole("button", { name: /three qutrits/i }).getAttribute("aria-pressed"),
+      screen.getByRole("button", { name: /^3-Qutrit$/ }).getAttribute("aria-pressed"),
     ).toBe("true");
     expect(screen.getByTestId("qutrit-wire-initial-0")).toBeTruthy();
     expect(screen.getByTestId("qutrit-wire-initial-1")).toBeTruthy();
@@ -128,7 +128,7 @@ describe("qutrit 2A circuit UX", () => {
     fireEvent.click(screen.getByTestId("qutrit-preset-ghz3"));
     expect(screen.getAllByTestId("qutrit-step")).toHaveLength(3);
     expect(
-      screen.getByRole("button", { name: /three qutrits/i }).getAttribute("aria-pressed"),
+      screen.getByRole("button", { name: /^3-Qutrit$/ }).getAttribute("aria-pressed"),
     ).toBe("true");
     expect(screen.getAllByTestId("qutrit-connector-0-1")).toHaveLength(1);
     expect(screen.getAllByTestId("qutrit-connector-1-2")).toHaveLength(1);
@@ -144,7 +144,7 @@ describe("qutrit 2A circuit UX", () => {
     fireEvent.click(screen.getByRole("button", { name: "2-Qutrit" }));
     fireEvent.change(screen.getByTestId("qutrit-wire-initial-0"), { target: { value: "+" } });
     fireEvent.change(screen.getByTestId("qutrit-wire-initial-1"), { target: { value: "w" } });
-    fireEvent.click(screen.getByRole("button", { name: /three qutrits/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^3-Qutrit$/ }));
     expect((screen.getByTestId("qutrit-wire-initial-0") as HTMLSelectElement).value).toBe("+");
     expect((screen.getByTestId("qutrit-wire-initial-1") as HTMLSelectElement).value).toBe("w");
     expect((screen.getByTestId("qutrit-wire-initial-2") as HTMLSelectElement).value).toBe("0");

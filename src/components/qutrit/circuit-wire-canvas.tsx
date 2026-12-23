@@ -8,7 +8,7 @@ import {
   type QutritMode,
 } from "./qutrit-model";
 import { formatAngle, gateStepLabel } from "./format";
-import { computeTooltipPosition, getGateVisual } from "./gate-styles";
+import { computeTooltipPosition, getGateVisual, hoverTooltipsEnabled } from "./gate-styles";
 import {
   QUTRIT_GATE_MIME,
   QUTRIT_STEP_MIME,
@@ -39,6 +39,7 @@ export interface QutritCircuitWireCanvasProps {
   readonly onDropStep?: (from: number, slot: number, wire: QutritIndex) => void;
   readonly onInitialQutritChange?: (wire: QutritIndex, value: QutritInitialState) => void;
   readonly onRemove: (index: number) => void;
+  readonly onOpenGateDocs?: (id: QutritGateId) => void;
   readonly onClear: () => void;
 }
 
@@ -103,6 +104,7 @@ export function QutritCircuitWireCanvas({
   onDropStep,
   onInitialQutritChange,
   onRemove,
+  onOpenGateDocs,
   onClear,
 }: QutritCircuitWireCanvasProps) {
   const numWires = mode;
@@ -128,6 +130,7 @@ export function QutritCircuitWireCanvas({
   }, [draggingStep]);
 
   const showStepTip = (index: number, id: QutritGateId, element: HTMLElement) => {
+    if (!hoverTooltipsEnabled()) return;
     const rect = element.getBoundingClientRect();
     const viewport = {
       width: typeof window !== "undefined" ? window.innerWidth : 1024,
@@ -390,7 +393,7 @@ export function QutritCircuitWireCanvas({
                     onBlur={hideStepTip}
                     aria-describedby={tipActive ? tipId : undefined}
                     {...dropProps(i)}
-                    className={`group relative flex min-w-[96px] flex-col items-center rounded-lg border p-2 transition cursor-pointer ${
+                    className={`group relative flex min-w-[120px] flex-col items-center rounded-lg border p-2 transition cursor-pointer ${
                       isDragging ? "qutrit-step-dragging" : ""
                     } ${
                       slotActive
@@ -402,26 +405,42 @@ export function QutritCircuitWireCanvas({
                             : "border-line/60 bg-void/40 hover:border-line hover:bg-void/70"
                     }`}
                   >
-                    <button
-                      type="button"
-                      data-testid={`qutrit-remove-${i}`}
-                      data-visible={isSelected ? "true" : "false"}
-                      aria-label={t("remove")}
-                      title={t("remove")}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onRemove(i);
-                      }}
-                      className="qutrit-delete-btn focusable absolute right-1 top-1 z-30 inline-flex min-h-10 min-w-10 items-center justify-center rounded border border-line bg-void/95 p-1 font-mono text-xs text-graphite shadow-sm transition hover:border-destructive hover:text-destructive sm:min-h-0 sm:min-w-0"
-                    >
-                      ×
-                    </button>
-                    {/* Step index header */}
-                    <div className="mb-1 flex w-full items-center justify-between gap-2 px-1 font-mono text-[10px] text-graphite">
+                    {/* Step header: index, gate label (truncates) and actions never overlap */}
+                    <div className="mb-1 flex h-[18px] w-full min-w-0 items-start gap-1.5 px-0.5 font-mono text-[10px] leading-[18px] text-graphite">
                       <span className="shrink-0">t{i + 1}</span>
-                      <span className="truncate" title={gateStepLabel(step)}>
+                      <span className="min-w-0 flex-1 truncate text-center" title={gateStepLabel(step)}>
                         {gateStepLabel(step)}
                       </span>
+                      {onOpenGateDocs ? (
+                        <button
+                          type="button"
+                          data-testid={`qutrit-step-docs-${i}`}
+                          data-visible={isSelected ? "true" : "false"}
+                          aria-label={`${t("infoAria")}: ${getQutritGateDoc(step.gate).name[lang]}`}
+                          title={t("openGateDocs")}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onOpenGateDocs(step.gate);
+                          }}
+                          className="qutrit-delete-btn focusable hidden size-6 shrink-0 items-center justify-center rounded border border-line bg-void/95 font-mono text-[11px] sm:-mt-0.5 sm:inline-flex text-graphite shadow-sm transition hover:border-vermilion-400/60 hover:text-vermilion-200"
+                        >
+                          ?
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        data-testid={`qutrit-remove-${i}`}
+                        data-visible={isSelected ? "true" : "false"}
+                        aria-label={t("remove")}
+                        title={t("remove")}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onRemove(i);
+                        }}
+                        className="qutrit-delete-btn focusable -mt-2 inline-flex size-10 shrink-0 items-center justify-center rounded border border-line bg-void/95 font-mono text-xs sm:-mt-0.5 sm:size-6 text-graphite shadow-sm transition hover:border-destructive hover:text-destructive"
+                      >
+                        ×
+                      </button>
                     </div>
 
                     {/* Wire rows wrapper (height = mode * 56px) */}

@@ -58,6 +58,7 @@ import {
 } from "./qutrit-model";
 import { moveStep as moveStepsToSlot, moveStepToWire } from "./gate-dnd";
 import { useQutritShortcuts, type QutritTab } from "./use-qutrit-shortcuts";
+import type { QutritGateId } from "./gate-docs";
 import { useQutritLang, useQutritTheme, useQutritText, type QutritTextKey } from "./qutrit-prefs";
 import type { QutritShortcutsDialogProps } from "./shortcuts-dialog";
 import "./qutrit-theme.css";
@@ -105,6 +106,18 @@ const ResearchPanel = dynamic<ComponentProps<typeof import("./research-panel").R
   () => import("./research-panel").then((m) => m.ResearchPanel),
   { loading: loadingPanel },
 );
+const PhasePanel = dynamic<ComponentProps<typeof import("./phase-panel").PhasePanel>>(
+  () => import("./phase-panel").then((m) => m.PhasePanel),
+  { loading: loadingPanel },
+);
+const MathPanel = dynamic<ComponentProps<typeof import("./math-panel").MathPanel>>(
+  () => import("./math-panel").then((m) => m.MathPanel),
+  { loading: loadingPanel },
+);
+const GateDocsPanel = dynamic<ComponentProps<typeof import("./gate-docs-panel").GateDocsPanel>>(
+  () => import("./gate-docs-panel").then((m) => m.GateDocsPanel),
+  { loading: loadingPanel },
+);
 const QutritShortcutsDialog = dynamic<QutritShortcutsDialogProps>(
   () => import("./shortcuts-dialog").then((m) => m.QutritShortcutsDialog),
   { ssr: false },
@@ -115,6 +128,9 @@ const TABS: readonly { id: QutritTab; key: QutritTextKey; label: string }[] = [
   { id: "density", key: "tabDensity", label: "Density Matrix" },
   { id: "gellmann", key: "tabGellmann", label: "Gell-Mann" },
   { id: "research", key: "tabResearch", label: "Research" },
+  { id: "phases", key: "tabPhases", label: "Phases" },
+  { id: "math", key: "tabMath", label: "Math" },
+  { id: "docs", key: "tabDocs", label: "Docs" },
 ];
 
 const PRESET_LABELS: Record<string, string> = {
@@ -251,6 +267,7 @@ export function QutritLab() {
   const [shareUrlFallback, setShareUrlFallback] = useState<string | null>(null);
   const savedNames = useSyncExternalStore(subscribeSaved, readSavedNames, serverSavedNames);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [docsGateId, setDocsGateId] = useState<QutritGateId | undefined>(undefined);
   const [playing, setPlaying] = useState(false);
   const pastRef = useRef<QutritLabState[]>([]);
   const futureRef = useRef<QutritLabState[]>([]);
@@ -271,6 +288,7 @@ export function QutritLab() {
 
   const result = useMemo(() => runQutritState(state), [state]);
   const noisyResult = useMemo(() => runNoisyQutritState(state), [state]);
+  const circuit = useMemo(() => toQutritCircuit(state), [state]);
   const maxStep = result.snapshots.length - 1;
   const stepIndex = activeStep === null ? maxStep : Math.min(activeStep, maxStep);
   const snapshot = result.snapshots[stepIndex];
@@ -332,6 +350,11 @@ export function QutritLab() {
     setSelectedStep(null);
     setPlaying(false);
     setError(null);
+  }, []);
+
+  const openGateDocs = useCallback((id: QutritGateId) => {
+    setDocsGateId(id);
+    setTab("docs");
   }, []);
 
   const toggleHelp = useCallback(() => setHelpOpen((open) => !open), []);
@@ -613,7 +636,20 @@ export function QutritLab() {
       case "gellmann":
         return <GellMannPanel mode={state.mode} snapshot={snapshot} />;
       case "research":
-        return <ResearchPanel circuit={toQutritCircuit(state)} />;
+        return <ResearchPanel circuit={circuit} />;
+      case "phases":
+        return (
+          <PhasePanel
+            state={snapshot.state}
+            numQutrits={state.mode}
+            reducedDensityMatrices={snapshot.reducedDensityMatrices}
+            lang={lang}
+          />
+        );
+      case "math":
+        return <MathPanel circuit={circuit} result={result} lang={lang} />;
+      case "docs":
+        return <GateDocsPanel lang={lang} selectedGateId={docsGateId} onSelectGate={setDocsGateId} />;
       default:
         return (
           <StatevectorPanel
@@ -639,7 +675,7 @@ export function QutritLab() {
       lang={lang}
       className={`${theme === "dark" ? "dark " : ""}flex min-h-screen w-full flex-col bg-void text-ink`}
     >
-      <header className="sticky top-0 z-20 border-b border-line bg-gradient-to-b from-void-soft/95 to-void/90 shadow-sm backdrop-blur">
+      <header className="z-20 border-b lg:sticky lg:top-0 border-line bg-gradient-to-b from-void-soft/95 to-void/90 shadow-sm backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <a
@@ -940,12 +976,14 @@ export function QutritLab() {
           <QutritCircuitBuilder
             mode={state.mode}
             initial={state.initial}
+            initialQutrits={state.initialQutrits}
             noise={state.noise}
             onInitialChange={handleInitialChange}
             onNoiseChannelChange={handleNoiseChannelChange}
             onNoisePChange={handleNoisePChange}
             onAddSingle={addSingle}
             onAddTwo={addTwo}
+            onOpenGateDocs={openGateDocs}
           />
         </div>
 
@@ -968,6 +1006,7 @@ export function QutritLab() {
             playing={playing}
             onTogglePlay={togglePlay}
             onRemove={remove}
+            onOpenGateDocs={openGateDocs}
             onClear={reset}
           />
 
@@ -989,7 +1028,7 @@ export function QutritLab() {
                     aria-controls={`qutrit-panel-${entry.id}`}
                     tabIndex={selected ? 0 : -1}
                     onClick={() => setTab(entry.id)}
-                    className={`focusable min-h-10 rounded-lg px-3.5 py-2 text-[11px] font-medium transition sm:min-h-0 ${
+                    className={`focusable min-h-10 rounded-lg px-3 py-2 text-[11px] font-medium transition sm:min-h-0 ${
                       selected
                         ? "bg-vermilion-500/20 text-vermilion-100 shadow-sm ring-1 ring-vermilion-400/50"
                         : "text-graphite hover:bg-white/5 hover:text-ink"
@@ -999,7 +1038,7 @@ export function QutritLab() {
                   </button>
                 );
               })}
-              <span className="ml-auto px-2 font-mono text-[9px] uppercase tracking-[0.14em] text-graphite/60">
+              <span className="w-full px-2 text-right font-mono text-[9px] sm:ml-auto sm:w-auto uppercase tracking-[0.14em] text-graphite/60">
                 {t("keysHint")}
               </span>
             </div>

@@ -40,7 +40,7 @@ describe("QutritLab mode-3 document loading", () => {
     expect(screen.getAllByText(/ℂ²⁷/).length).toBeGreaterThan(0);
     expect(screen.getAllByTestId("qutrit-step")).toHaveLength(2);
     expect(screen.getByText("q₂")).toBeTruthy();
-    expect(screen.getAllByText("three qutrits").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("3-Qutrit").length).toBeGreaterThan(0);
 
     const row = screen.getByText("|100⟩").parentElement;
     expect(row?.textContent).toContain("1.000 + 0.000i");

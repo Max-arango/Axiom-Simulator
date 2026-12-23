@@ -10,7 +10,7 @@ import {
   type QutritCircuit,
   type QutritCircuitResult,
 } from "@/lib/qutrit";
-import { QutritTex } from "./qutrit-katex";
+import { QutritMathText, QutritTex } from "./qutrit-katex";
 
 type Lang = "en" | "es";
 
@@ -243,7 +243,9 @@ export function MathPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-base text-ink">{copy.title}</h2>
-          <p className="qutrit-panel-lead">{copy.lead}</p>
+          <p className="qutrit-panel-lead">
+            <QutritMathText text={copy.lead} />
+          </p>
         </div>
         <div
           role="group"

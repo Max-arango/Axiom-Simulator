@@ -245,7 +245,7 @@ test("qutrit P1 mobile 360px: no horizontal overflow and touch targets >= 40px",
 
 test("qutrit 2A 3-qutrit canvas: initial states, placed-gate drag, delete and tooltips", async ({ page }) => {
   await openLab(page);
-  await page.getByRole("group", { name: "Qutrit count" }).getByRole("button", { name: "three qutrits" }).click();
+  await page.getByRole("group", { name: "Qutrit count" }).getByRole("button", { name: "3-Qutrit" }).click();
   await expect(page.getByTestId("qutrit-wire-initial-2")).toBeVisible();
   await page.getByTestId("qutrit-wire-initial-2").selectOption("w");
   await page.getByTestId("qutrit-wire-initial-0").selectOption("+");
@@ -290,7 +290,7 @@ test("qutrit 2A 3-qutrit canvas: initial states, placed-gate drag, delete and to
 test("qutrit 2A mobile 360px three-qutrit mode has no horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await openLab(page);
-  await page.getByRole("group", { name: "Qutrit count" }).getByRole("button", { name: "three qutrits" }).click();
+  await page.getByRole("group", { name: "Qutrit count" }).getByRole("button", { name: "3-Qutrit" }).click();
   await page.getByTestId("qutrit-gate-H3").click();
   await expect(page.getByTestId("qutrit-wire-initial-2")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -301,4 +301,175 @@ test("qutrit 2A mobile 360px three-qutrit mode has no horizontal overflow", asyn
     await page.getByTestId("qutrit-circuit-steps").scrollIntoViewIfNeeded();
     await page.screenshot({ path: process.env.QUTRIT_2A_SHOT_DIR + "/qutrit-2a-mobile-360.png" });
   }
+});
+
+function trackErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  page.on("console", (msg) => {
+    // Vercel analytics scripts only exist on Vercel hosting; a standalone server 404s them.
+    if (msg.type() === "error" && !msg.location().url.includes("/_vercel/")) {
+      errors.push(`console: ${msg.text()}`);
+    }
+  });
+  return errors;
+}
+
+async function shoot(page: Page, name: string, target?: string) {
+  const dir = process.env.QUTRIT_2C_SHOT_DIR;
+  if (!dir) return;
+  if (target) await page.getByTestId(target).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${dir}/${name}.png` });
+}
+
+async function shootPanel(page: Page, name: string) {
+  const dir = process.env.QUTRIT_2C_SHOT_DIR;
+  if (!dir) return;
+  await page.getByRole("tabpanel").screenshot({ path: `${dir}/${name}.png` });
+}
+
+test("qutrit 2C 3-Qutrit GHZ3: Phases, Math and Docs tabs render without errors", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await openLab(page);
+  await page.getByRole("group", { name: "Qutrit count" }).getByRole("button", { name: "3-Qutrit" }).click();
+  await expect(page.getByTestId("qutrit-workbench-status")).toContainText("3-Qutrit");
+  await page.getByTestId("qutrit-preset-ghz3").click();
+  await expect(page.getByTestId("qutrit-step").first()).toBeVisible();
+  await shoot(page, "qutrit-2c-3q-ghz-desktop", "qutrit-circuit-steps");
+
+  // Column headers: the gate label never sits under the delete button.
+  const headerOverlap = await page.evaluate(() => {
+    const out: string[] = [];
+    document.querySelectorAll('[data-testid="qutrit-step"]').forEach((step, index) => {
+      const label = step.querySelector("span.truncate");
+      const del = step.querySelector('[data-testid^="qutrit-remove-"]');
+      if (!label || !del) return;
+      const a = label.getBoundingClientRect();
+      const b = del.getBoundingClientRect();
+      const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (overlapX > 0.5 && overlapY > 0.5) out.push(`step ${index}`);
+    });
+    return out;
+  });
+  expect(headerOverlap).toEqual([]);
+
+  // Phases
+  await page.getByRole("tab", { name: "Phases" }).click();
+  await expect(page.getByTestId("qutrit-phase-panel")).toBeVisible();
+  await expect(page.getByTestId("phase-simplex-section").locator("svg").first()).toBeVisible();
+  await expect(page.getByTestId("phase-subspheres-section").locator("svg").first()).toBeVisible();
+  await expect(page.getByTestId("phase-wheel")).toBeVisible();
+  await expect(page.getByTestId("phase-register-section")).toBeVisible();
+  await expect(page.getByTestId("phase-disk-q0-01")).toBeVisible();
+  await expect(page.locator(".katex").first()).toBeVisible();
+  await shootPanel(page, "qutrit-2c-phases-desktop");
+
+  // Math
+  await page.keyboard.press("6");
+  await expect(page.getByTestId("qutrit-math-panel")).toBeVisible();
+  await expect(page.locator('[data-testid="qutrit-math-panel"] .katex').first()).toBeVisible();
+  await expect(page.getByTestId("math-final-state")).toContainText("000");
+  await expect(page.getByTestId("math-final-state")).toContainText("222");
+  await expect(page.getByTestId("math-operator-chain")).toBeVisible();
+  await shootPanel(page, "qutrit-2c-math-desktop");
+
+  // Docs
+  await page.keyboard.press("7");
+  await expect(page.getByTestId("gate-docs-panel")).toBeVisible();
+  await expect(page.locator('[data-testid^="gate-docs-item-"]')).toHaveCount(19);
+  await page.getByTestId("gate-docs-search").fill("fourier");
+  const filtered = await page.locator('[data-testid^="gate-docs-item-"]').count();
+  expect(filtered).toBeGreaterThan(0);
+  expect(filtered).toBeLessThan(19);
+  await page.getByTestId("gate-docs-search").fill("");
+  await expect(page.locator('[data-testid^="gate-docs-item-"]')).toHaveCount(19);
+  await page.getByTestId("gate-docs-item-CSUM").click();
+  await expect(page.getByTestId("gate-docs-detail")).toBeVisible();
+  await expect(page.getByTestId("gate-docs-matrix").locator(".katex").first()).toBeVisible();
+  await shootPanel(page, "qutrit-2c-docs-desktop");
+
+  // EN/ES switch relabels the tabs
+  await page.getByTestId("qutrit-lang-toggle").click();
+  await expect(page.getByRole("tab", { name: "Fases" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Matemática" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Número de qutrits" }).getByRole("button", { name: "3 Qutrits" })).toBeVisible();
+  await expect(page.getByTestId("gate-docs-panel")).toBeVisible();
+  await page.getByRole("tab", { name: "Fases" }).click();
+  await expect(page.getByTestId("qutrit-phase-panel")).toBeVisible();
+  await page.getByTestId("qutrit-lang-toggle").click();
+
+  expect(errors).toEqual([]);
+});
+
+test("qutrit 2C sidebar initial state syncs with per-wire selectors and placed gate opens Docs", async ({ page }) => {
+  const errors = trackErrors(page);
+  await openLab(page);
+  await page.getByRole("group", { name: "Qutrit count" }).getByRole("button", { name: "3-Qutrit" }).click();
+  await page.getByTestId("qutrit-wire-initial-0").selectOption("+");
+  await expect(page.getByTestId("qutrit-initial-hint")).toBeVisible();
+  await page.getByTestId("qutrit-initial-1").click();
+  await expect(page.getByTestId("qutrit-initial-1")).toContainText("|001⟩");
+  await expect(page.getByTestId("qutrit-wire-initial-0")).toHaveValue("0");
+  await expect(page.getByTestId("qutrit-wire-initial-1")).toHaveValue("0");
+  await expect(page.getByTestId("qutrit-wire-initial-2")).toHaveValue("1");
+  await expect(page.getByTestId("qutrit-initial-1")).toHaveClass(/border-vermilion/);
+
+  await page.getByTestId("qutrit-gate-H3").click();
+  await page.getByTestId("qutrit-step").first().click();
+  await page.getByTestId("qutrit-step-docs-0").click();
+  await expect(page.getByTestId("gate-docs-panel")).toBeVisible();
+  await expect(page.getByTestId("gate-docs-item-H3")).toHaveAttribute("aria-pressed", "true");
+  expect(errors).toEqual([]);
+});
+
+test("qutrit 2C mobile 360px: seven tabs wrap, no overflow, no tooltip over metrics", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openLab(page);
+  await page.getByRole("group", { name: "Qutrit count" }).getByRole("button", { name: "3-Qutrit" }).click();
+  await page.getByTestId("qutrit-preset-ghz3").click();
+  const overflow = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  for (const [name, testId] of [
+    ["Phases", "qutrit-phase-panel"],
+    ["Math", "qutrit-math-panel"],
+    ["Docs", "gate-docs-panel"],
+  ] as const) {
+    await page.getByRole("tab", { name }).click();
+    await expect(page.getByTestId(testId)).toBeVisible();
+    expect(await overflow(), name).toBeLessThanOrEqual(0);
+  }
+
+  // Tabs stay inside the viewport (wrap instead of clipping).
+  const tabBoxes = await page.getByRole("tab").evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const r = node.getBoundingClientRect();
+      return { left: r.left, right: r.right };
+    }),
+  );
+  expect(tabBoxes).toHaveLength(7);
+  for (const box of tabBoxes) {
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(360);
+  }
+
+  // Hover tooltips are suppressed on narrow screens.
+  await page.getByTestId("qutrit-gate-Z3").scrollIntoViewIfNeeded();
+  await page.getByTestId("qutrit-gate-Z3").hover();
+  await expect(page.getByTestId("qutrit-gate-tooltip")).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "Statevector" }).click();
+  await page.getByTestId("qutrit-step").first().click();
+  await expect(page.getByTestId("qutrit-remove-0")).toBeVisible();
+  await page.getByTestId("qutrit-circuit-steps").scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    const steps = document.querySelector('[data-testid="qutrit-circuit-steps"]');
+    if (steps) window.scrollBy(0, steps.getBoundingClientRect().top - 90);
+  });
+  await shoot(page, "qutrit-2c-mobile-360");
+  expect(errors).toEqual([]);
 });

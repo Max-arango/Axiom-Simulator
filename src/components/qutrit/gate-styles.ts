@@ -232,6 +232,17 @@ export function getGateVisual(gate: SingleGateName | TwoQutritGateName): GateVis
   };
 }
 
+/**
+ * Hover tooltips only make sense with a real hover-capable pointer on a screen
+ * wide enough that a floating card cannot cover the sticky metrics bar. Touch
+ * and narrow (<640px) viewports rely on the in-card hint and the Docs tab.
+ * SSR / jsdom (no matchMedia) default to enabled.
+ */
+export function hoverTooltipsEnabled(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
+  return window.matchMedia("(min-width: 640px) and (hover: hover)").matches;
+}
+
 export interface TooltipPosition {
   readonly left: number;
   readonly top: number;

@@ -91,8 +91,33 @@ export function defaultInitialQutrits(
   initial: 0 | 1 | 2,
   mode: QutritMode,
 ): QutritInitialState[] {
-  const first: QutritInitialState = initial === 1 ? "1" : initial === 2 ? "2" : "0";
-  return Array.from({ length: mode }, (_, wire) => (wire === 0 ? first : "0"));
+  // Basis index `initial` is |0…0 initial⟩: the last (least significant) wire carries it.
+  const last: QutritInitialState = initial === 1 ? "1" : initial === 2 ? "2" : "0";
+  return Array.from({ length: mode }, (_, wire) => (wire === mode - 1 ? last : "0"));
+}
+
+/** Legacy `initial` field derived from per-wire states: only |0…0 v⟩ basis inputs map to v. */
+export function deriveInitial(wires: readonly QutritInitialState[]): 0 | 1 | 2 {
+  const last = wires[wires.length - 1];
+  const othersZero = wires.slice(0, -1).every((w) => w === "0");
+  if (!othersZero) return 0;
+  return last === "1" ? 1 : last === "2" ? 2 : 0;
+}
+
+/**
+ * Which quick basis button (|0…0 v⟩, v ∈ {0,1,2}) matches the current input,
+ * or null when the per-wire states are anything else.
+ */
+export function matchBasisInitial(
+  initial: 0 | 1 | 2,
+  initialQutrits: readonly QutritInitialState[] | undefined,
+  mode: QutritMode,
+): 0 | 1 | 2 | null {
+  if (initialQutrits === undefined || initialQutrits.length !== mode) return initial;
+  const last = initialQutrits[mode - 1];
+  const othersZero = initialQutrits.slice(0, -1).every((w) => w === "0");
+  if (!othersZero) return null;
+  return last === "0" ? 0 : last === "1" ? 1 : last === "2" ? 2 : null;
 }
 
 export const EMPTY_QUTRIT_STATE: QutritLabState = {
@@ -205,9 +230,7 @@ export function toInitialBasis(value: number): 0 | 1 | 2 {
 
 export function setInitialState(state: QutritLabState, initial: 0 | 1 | 2): QutritLabState {
   if (state.initialQutrits !== undefined && state.initialQutrits.length === state.mode) {
-    const initialQutrits = [...state.initialQutrits];
-    initialQutrits[0] = initial === 1 ? "1" : initial === 2 ? "2" : "0";
-    return { ...state, initial, initialQutrits };
+    return { ...state, initial, initialQutrits: defaultInitialQutrits(initial, state.mode) };
   }
   return { ...state, initial };
 }
@@ -224,9 +247,7 @@ export function setInitialQutrit(
       : defaultInitialQutrits(state.initial, state.mode);
   if (base[wire] === value) return state;
   base[wire] = value;
-  const first = base[0];
-  const initial: 0 | 1 | 2 = first === "1" ? 1 : first === "2" ? 2 : 0;
-  return { ...state, initial, initialQutrits: base };
+  return { ...state, initial: deriveInitial(base), initialQutrits: base };
 }
 
 export function changeQutritMode(state: QutritLabState, mode: QutritMode): QutritLabState {
@@ -238,11 +259,9 @@ export function changeQutritMode(state: QutritLabState, mode: QutritMode): Qutri
     { length: mode },
     (_, wire) => current[wire] ?? "0",
   );
-  const first = initialQutrits[0];
-  const initial: 0 | 1 | 2 = first === "1" ? 1 : first === "2" ? 2 : 0;
   return {
     mode,
-    initial,
+    initial: deriveInitial(initialQutrits),
     initialQutrits,
     steps: [],
     noise: { channel: "none", p: 0 },

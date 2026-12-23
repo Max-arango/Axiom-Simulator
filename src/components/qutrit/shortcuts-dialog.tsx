@@ -29,7 +29,7 @@ export function QutritShortcutsDialog({ open, onClose }: QutritShortcutsDialogPr
     { key: "← / →", desc: t("scStep") },
     { key: "Ctrl/⌘ Z", desc: t("scUndo") },
     { key: "Ctrl/⌘ ⇧ Z", desc: t("scRedo") },
-    { key: "1 – 4", desc: t("scTabs") },
+    { key: "1 – 7", desc: t("scTabs") },
     { key: "Del / ⌫", desc: t("scDelete") },
     { key: "R", desc: t("scReset") },
     { key: "?", desc: t("scHelp") },
