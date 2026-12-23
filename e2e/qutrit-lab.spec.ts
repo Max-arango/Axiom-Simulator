@@ -25,7 +25,7 @@ test("qutrit lab loads, presets, tabs, seeded shots and simulator index", async 
     "href",
     "/simulator",
   );
-  await expect(page.getByRole("tab")).toHaveCount(4);
+  await expect(page.getByRole("tab")).toHaveCount(7);
 
   await page.getByTestId("qutrit-preset-generalized-bell").click();
   await expect(page.getByTestId("qutrit-entropy-trits")).toContainText("1.000");

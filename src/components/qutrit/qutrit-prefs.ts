@@ -146,6 +146,14 @@ export type QutritTextKey =
   | "tabDensity"
   | "tabGellmann"
   | "tabResearch"
+  | "tabPhases"
+  | "tabMath"
+  | "tabDocs"
+  | "openGateDocs"
+  | "gateDocsFor"
+  | "initialHint"
+  | "initialCurrent"
+  | "infoAria"
   | "tabsAria"
   | "view"
   | "shortcutsBtn"
@@ -221,7 +229,7 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     importAria: "Import circuit JSON",
     oneQutrit: "1-Qutrit",
     twoQutrit: "2-Qutrit",
-    threeQutrit: "three qutrits",
+    threeQutrit: "3-Qutrit",
     countAria: "Qutrit count",
     live: "Live",
     presets: "Presets",
@@ -230,12 +238,20 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     tabDensity: "Density Matrix",
     tabGellmann: "Gell-Mann",
     tabResearch: "Research",
+    tabPhases: "Phases",
+    tabMath: "Math",
+    tabDocs: "Docs",
+    openGateDocs: "Open gate documentation",
+    gateDocsFor: "Docs",
+    initialHint: "Quick basis states set the last wire. Use the selectors left of each wire for per-qutrit states.",
+    initialCurrent: "Current input",
+    infoAria: "Open documentation for gate",
     tabsAria: "Qutrit visualizers",
     view: "View",
     shortcutsBtn: "Keyboard shortcuts",
     shortcutsTitle: "Keyboard shortcuts",
     shortcutsClose: "Close",
-    scTabs: "Switch view tabs (Statevector, Density Matrix, Gell-Mann, Research)",
+    scTabs: "Switch view tabs (Statevector, Density Matrix, Gell-Mann, Research, Phases, Math, Docs)",
     scReset: "Clear the circuit",
     scHelp: "Show or hide this shortcuts help",
     scEscape: "Close this dialog",
@@ -289,7 +305,7 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     duplicate: "Duplicate step",
     remove: "Remove step",
     dropOnWire: "Drop on",
-    keysHint: "keys 1 · 2 · 3 · 4 / r / ?",
+    keysHint: "keys 1–7 · r · ?",
     stepWord: "step",
     themeLight: "Light",
     themeDark: "Dark",
@@ -302,9 +318,9 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     share: "Compartir URL",
     import: "Importar",
     importAria: "Importar circuito JSON",
-    oneQutrit: "1 qutrit",
-    twoQutrit: "2 qutrits",
-    threeQutrit: "tres qutrits",
+    oneQutrit: "1 Qutrit",
+    twoQutrit: "2 Qutrits",
+    threeQutrit: "3 Qutrits",
     countAria: "Número de qutrits",
     live: "En vivo",
     presets: "Preajustes",
@@ -313,12 +329,20 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     tabDensity: "Matriz de densidad",
     tabGellmann: "Gell-Mann",
     tabResearch: "Investigación",
+    tabPhases: "Fases",
+    tabMath: "Matemática",
+    tabDocs: "Docs",
+    openGateDocs: "Abrir documentación de la compuerta",
+    gateDocsFor: "Docs",
+    initialHint: "Los estados base rápidos fijan el último cable. Usa los selectores a la izquierda de cada cable para estados por qutrit.",
+    initialCurrent: "Entrada actual",
+    infoAria: "Abrir documentación de la compuerta",
     tabsAria: "Visualizadores de qutrit",
     view: "Vista",
     shortcutsBtn: "Atajos de teclado",
     shortcutsTitle: "Atajos de teclado",
     shortcutsClose: "Cerrar",
-    scTabs: "Cambiar pestaña de vista (Vector de estado, Matriz de densidad, Gell-Mann, Investigación)",
+    scTabs: "Cambiar pestaña de vista (Vector de estado, Matriz de densidad, Gell-Mann, Investigación, Fases, Matemática, Docs)",
     scReset: "Limpiar el circuito",
     scHelp: "Mostrar u ocultar esta ayuda de atajos",
     scEscape: "Cerrar este diálogo",
@@ -372,7 +396,7 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     duplicate: "Duplicar paso",
     remove: "Eliminar paso",
     dropOnWire: "Soltar en",
-    keysHint: "teclas 1 · 2 · 3 · 4 / r / ?",
+    keysHint: "teclas 1–7 · r · ?",
     stepWord: "paso",
     themeLight: "Claro",
     themeDark: "Oscuro",

@@ -1,17 +1,27 @@
 "use client";
 
 import { useState, type DragEvent } from "react";
-import type { SingleGateName, TwoQutritGateName, NoiseChannel, QutritIndex } from "@/lib/qutrit";
+import type {
+  SingleGateName,
+  TwoQutritGateName,
+  NoiseChannel,
+  QutritIndex,
+  QutritInitialState,
+} from "@/lib/qutrit";
 import { basisLabel, formatAngle } from "./format";
 import {
+  QUTRIT_INITIAL_LABELS,
   SINGLE_GATES,
   TWO_QUTRIT_GATES,
+  defaultInitialQutrits,
+  matchBasisInitial,
   type QutritMode,
 } from "./qutrit-model";
 import {
   GATE_CATEGORIES,
   computeTooltipPosition,
   getGateVisual,
+  hoverTooltipsEnabled,
   type GateVisualMetadata,
 } from "./gate-styles";
 import { getQutritGateDoc, type QutritGateId } from "./gate-docs";
@@ -77,21 +87,25 @@ function QutritSelect({
 export function QutritCircuitBuilder({
   mode,
   initial,
+  initialQutrits,
   noise,
   onInitialChange,
   onNoiseChannelChange,
   onNoisePChange,
   onAddSingle,
   onAddTwo,
+  onOpenGateDocs,
 }: {
   mode: QutritMode;
   initial: 0 | 1 | 2;
+  initialQutrits?: readonly QutritInitialState[];
   noise: { readonly channel: NoiseChannel; readonly p: number };
   onInitialChange: (initial: 0 | 1 | 2) => void;
   onNoiseChannelChange: (channel: NoiseChannel) => void;
   onNoisePChange: (p: number) => void;
   onAddSingle: (gate: SingleGateName, target: QutritIndex, angle: number) => void;
   onAddTwo: (gate: TwoQutritGateName, control: QutritIndex, target: QutritIndex) => void;
+  onOpenGateDocs?: (id: QutritGateId) => void;
 }) {
   const [angle, setAngle] = useState(Math.PI / 2);
   const [rawTarget, setTarget] = useState<QutritIndex>(0);
@@ -109,10 +123,15 @@ export function QutritCircuitBuilder({
     readonly top: number;
     readonly placement: "above" | "below";
   } | null>(null);
+  const [lastGateId, setLastGateId] = useState<QutritGateId | null>(null);
   const { t, lang } = useQutritText();
+  const activeBasis = matchBasisInitial(initial, initialQutrits, mode);
+  const wireInitials = initialQutrits?.length === mode ? initialQutrits : defaultInitialQutrits(initial, mode);
 
   const showGateTip = (id: QutritGateId, visual: GateVisualMetadata, element: HTMLElement) => {
     setHoveredGate(visual);
+    setLastGateId(id);
+    if (!hoverTooltipsEnabled()) return;
     const rect = element.getBoundingClientRect();
     const viewport = {
       width: typeof window !== "undefined" ? window.innerWidth : 1024,
@@ -141,7 +160,7 @@ export function QutritCircuitBuilder({
               data-testid={`qutrit-initial-${val}`}
               onClick={() => onInitialChange(val)}
               className={`focusable min-h-10 flex-1 rounded-lg border px-3 py-2 font-mono sm:min-h-0 text-[11px] font-medium transition shadow-xs ${
-                initial === val
+                activeBasis === val
                   ? "border-vermilion-400/50 bg-vermilion-500/20 text-vermilion-100 shadow-sm ring-1 ring-vermilion-400/40"
                   : "border-line bg-void text-graphite hover:text-ink hover:border-line/80"
               }`}
@@ -150,6 +169,21 @@ export function QutritCircuitBuilder({
             </button>
           ))}
         </div>
+        {mode >= 2 ? (
+          <div className="mt-2 flex flex-col gap-1 font-mono text-[10px] leading-snug text-graphite/80">
+            <p data-testid="qutrit-initial-summary" className="break-words">
+              <span className="text-graphite">{t("initialCurrent")}:</span>{" "}
+              {wireInitials.map((value, wire) => (
+                <span key={wire} className="mr-1.5 inline-block whitespace-nowrap text-ink">
+                  q{wire === 0 ? "₀" : wire === 1 ? "₁" : "₂"} {QUTRIT_INITIAL_LABELS[value]}
+                </span>
+              ))}
+            </p>
+            <p data-testid="qutrit-initial-hint" className="text-graphite/70">
+              {t("initialHint")}
+            </p>
+          </div>
+        ) : null}
       </section>
 
       <section className="border-b border-line px-3.5 py-3.5">
@@ -273,6 +307,18 @@ export function QutritCircuitBuilder({
             {hoveredGate ? hoveredGate.name : t("su3Action")}
           </span>
           : {hoveredGate ? hoveredGate.description : t("hoverGate")}
+          {onOpenGateDocs && lastGateId ? (
+            <button
+              type="button"
+              data-testid="qutrit-open-gate-docs"
+              aria-label={`${t("openGateDocs")}: ${getQutritGateDoc(lastGateId).name[lang]}`}
+              onClick={() => onOpenGateDocs(lastGateId)}
+              className="focusable mt-1.5 flex min-h-10 w-full items-center justify-center gap-1 rounded border border-line bg-void px-2 py-1 text-[10px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 sm:min-h-0"
+            >
+              <span aria-hidden="true">?</span>
+              {t("gateDocsFor")}: {getQutritGateDoc(lastGateId).name[lang]}
+            </button>
+          ) : null}
         </div>
       </section>
 

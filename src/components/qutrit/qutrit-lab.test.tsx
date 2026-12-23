@@ -211,14 +211,14 @@ describe("Qutrit lab circuit model", () => {
 });
 
 describe("Qutrit lab render", () => {
-  it("renders the workbench heading, simulator link, metrics, noise controls and four tabs", () => {
+  it("renders the workbench heading, simulator link, metrics, noise controls and seven tabs", () => {
     const html = renderToString(<QutritLab />);
     expect(html).toContain("Qutrit Lab");
     expect(html).toContain('data-testid="qutrit-workbench"');
     expect(html).toContain('data-testid="qutrit-metrics"');
     expect(html).toContain('href="/simulator"');
     expect(html).toContain('role="tablist"');
-    expect((html.match(/role="tab"/g) ?? []).length).toBe(4);
+    expect((html.match(/role="tab"/g) ?? []).length).toBe(7);
     expect(html).toContain("Statevector");
     expect(html).toContain("Density Matrix");
     expect(html).toContain("Gell-Mann");
