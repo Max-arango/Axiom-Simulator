@@ -4,6 +4,258 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## Qutrit Lab interactive 3D Bloch-analog viewer — 2026-12-25
+
+Anchor: [`2c81f31`](https://github.com/Max-arango/Axiom-Simulator/commit/2c81f314f1d5d7fd7bd77013a57a193a6407ffdc) (merge of pull request #54). It adds an interactive 3D Bloch-analog viewer to the /qutrit Phases panel, grounded in three peer-reviewed representations of SU(3) / spin-1 state space, as mathematical state-space geometry only. Package version 0.2.1.
+
+### Added
+
+- **Majorana stars and spin-1 Husimi Q surface** (`2c81f31`, pull request #54). src/lib/qutrit/bloch3d.ts and src/components/qutrit/qutrit-bloch-3d.tsx add the default view: the spin-1 Husimi surface Q(θ,φ) = ⟨n|ρ|n⟩ plus the two Majorana stars (1932) for numerically pure states, with basis mapping |0⟩, |1⟩, |2⟩ ↔ |+1⟩, |0⟩, |−1⟩; mixed states show a stars-undefined badge.
+- **Ω₃ (SU(3)) sections and polarization ellipsoid** (`2c81f31`, pull request #54). The viewer also draws Ω₃ sections (Goyal et al., J. Phys. A 49, 165203, 2016) with the exact det ρ ≥ 0 boundary for (λ₃,λ₈,λ₁), (λ₁,λ₂,λ₈), (λ₁,λ₄,λ₆) and (λ₁,λ₂,λ₃), and the polarization ellipsoid (Kurzyński et al., Phys. Rev. A 93, 062126, 2016) with a = ⟨S⟩ and degenerate det R ≈ 0 handling.
+- **Dependency-free canvas viewer with orbit controls** (`2c81f31`, pull request #54). A DPR-aware canvas renderer with drag-to-orbit and reset, dark and light themes, EN/ES, a 360px layout, and a q₀/q₁/q₂ selector for multi-qutrit registers; the existing SU(2) disks, HSV wheel and Argand clocks stay unchanged.
+
+### Verified
+
+- **3D viewer unit and Playwright coverage** (`2c81f31`, pull request #54). Adds src/lib/qutrit/bloch3d.test.ts, src/components/qutrit/qutrit-bloch-3d.test.tsx and e2e/qutrit-3d-bloch.spec.ts.
+
+## Ternary Lab circuit editor aligned with the wire-schematic design — 2026-12-25
+
+Anchor: [`9a1e95f`](https://github.com/Max-arango/Axiom-Simulator/commit/9a1e95f4adca106ad06e35389cc8c67ab43fda51) (merge of pull request #53). It replaces the card-and-dropdown depth columns of the classical /ternary circuit editor with a wire schematic canvas aligned with the Qutrit Lab and Quantum Lab designs, keeping classical ternary DAG semantics, persistence, share URLs and drag-and-drop. Package version 0.2.1.
+
+### Added
+
+- **Schematic canvas with input rails, gate tiles and output probes** (`9a1e95f`, pull request #53). src/components/ternary/circuit/circuit-canvas.tsx adds a dotted-grid canvas with IN · t1..tk · OUT column headers, left rail-head pills that cycle the trit value on click, category-colored gate tiles (unary, binary, COMPARE) with live trit badges, and right-hand OUT probes.
+- **Orthogonal signal-colored wires and node inspector** (`9a1e95f`, pull request #53). src/components/ternary/circuit/circuit-wires.tsx and circuit-layout.ts route orthogonal SVG wires colored by live trit value, with fan-out junctions and dashed stubs for unwired ports; circuit-inspector.tsx opens a panel below the canvas for port wiring, label/value editing and delete.
+
+### Verified
+
+- **Layout and editor tests for the schematic** (`9a1e95f`, pull request #53). Adds circuit-layout.test.ts and extends circuit-editor.test.tsx and e2e/ternary-lab.spec.ts with schematic, inspector, delete and 360px checks; ADR-008 isolation kept with no cross-lab imports.
+
+## Qutrit Lab lazy Phases, Math and Docs tabs with 3-qutrit UI polish — 2026-12-23
+
+Anchor: [`b549fd2`](https://github.com/Max-arango/Axiom-Simulator/commit/b549fd20acce3e3edfc5bed10c8cfb104700d853) (merge of pull request #52). It wires the Wave 2B panels into /qutrit as lazy Phases, Math and Docs tabs and polishes the 3-qutrit UI. Package version 0.2.1.
+
+### Added
+
+- **Lazy Phases, Math and Docs tabs** (`b549fd2`, pull request #52). src/components/qutrit/qutrit-lab.tsx loads the Phases/Fases (key 5), Math/Matemática (key 6) and Docs (key 7) tabs with next/dynamic, feeds them the live circuit snapshot, and adds click-to-docs buttons on placed gates and under the palette hover card.
+
+### Fixed
+
+- **Sidebar initial-state quick buttons and mobile overlap fixes** (`b549fd2`, pull request #52). Fixes a bug where |001⟩ in 2/3-qutrit mode set wire q0 instead of the last wire; hover tooltips are suppressed below 640px, the page header is sticky only from lg up, the wire column header keeps the delete button clear of the label, and the Math panel intro renders its inline KaTeX.
+
+### Verified
+
+- **Wave 2C component and E2E tests** (`b549fd2`, pull request #52). Adds qutrit-2c-wire.test.tsx and extends e2e/qutrit-p1-ux.spec.ts (GHZ3, Phases/Math/Docs, EN/ES, 360px) and e2e/qutrit-lab.spec.ts (tab count 7).
+
+## Qutrit Lab standalone gate docs, phase and math derivation panels — 2026-12-23
+
+Anchor: [`6ef2390`](https://github.com/Max-arango/Axiom-Simulator/commit/6ef23909189e18e3771f11ddbd501f346bc4d3e8) (merge of pull request #51). It adds three standalone bilingual panels and shared KaTeX helpers under src/components/qutrit, not yet wired into qutrit-lab.tsx. Package version 0.2.1.
+
+### Added
+
+- **GateDocsPanel, PhasePanel and MathPanel** (`6ef2390`, pull request #51). gate-docs-panel.tsx lists all 19 gates with search, category pills and a detail card; phase-panel.tsx draws a probability-simplex triangle per qutrit, SU(2) phase disks, an HSV phase wheel and Argand clocks; math-panel.tsx shows a symbolic/polar derivation with a step timeline.
+- **Shared KaTeX helpers and panel styles** (`6ef2390`, pull request #51). qutrit-katex.tsx adds QutritTex, QutritMathText and renderQutritTex and imports katex.min.css; qutrit-panels.css adds shared tokens aligned with qutrit-theme.css.
+
+## Qutrit Lab circuit UX: drag-reorder, delete, 3-qutrit mode, initial states and tooltips — 2026-12-23
+
+Anchor: [`02d64fe`](https://github.com/Max-arango/Axiom-Simulator/commit/02d64fe6e610ac155f8445cbc1db53c6205cdfd6) (merge of pull request #50). It upgrades the /qutrit circuit editor with placed-gate drag and drop, deletion, a 1 | 2 | 3 mode switcher, per-wire initial states and gate tooltips. Package version 0.2.1.
+
+### Added
+
+- **Placed-gate drag and drop and deletion** (`02d64fe`, pull request #50). Placed gates can be reordered to any slot or moved across wires (moveStep, moveStepToWire in gate-dnd.ts), with Escape or drop-outside cancelling; each placed gate gets an accessible × button and Delete/Backspace removes the selected gate.
+- **3-qutrit mode, per-wire initial states and tooltips** (`02d64fe`, pull request #50). A 1 | 2 | 3 mode switcher shows three wires with connectors across q0..q2 and the QUTRIT_PRESETS_3Q presets; per-wire initial-state selects (|0⟩, |1⟩, |2⟩, |+⟩, |ω⟩, |ω²⟩, (|0⟩+|1⟩)/√2) persist in initialQutrits and #s= share URLs; palette and placed gates show bilingual tooltips.
+
+## Qutrit engine extended to 3 qutrits with phase, math derivation and bilingual gate docs — 2026-12-23
+
+Anchor: [`48c59fb`](https://github.com/Max-arango/Axiom-Simulator/commit/48c59fb363378c8f5d79d0705c81226eba7d3763) (merge of pull request #49). It extends the qutrit simulation engine and data layer to 1, 2 and 3 qutrits (Hilbert space up to C^27) and adds phase, derivation and gate-documentation data. Package version 0.2.1.
+
+### Added
+
+- **1/2/3-qutrit states, gates, noise and serialization** (`48c59fb`, pull request #49). src/lib/qutrit/state.ts, circuit.ts, density.ts, measurement.ts, gates.ts, noise.ts and noisy-circuit.ts support 3 qutrits with stride-based gate and Kraus updates; serialization.ts adds v1/v2 documents with per-qutrit initial states, and QUTRIT_PRESETS_3Q adds ghz3, sum-chain-3 and fourier-entangle-3.
+- **Phase extraction, math derivation and bilingual gate docs** (`48c59fb`, pull request #49). phase.ts extracts per-basis and relative phases, math-derivation.ts builds a step-by-step LaTeX derivation of the circuit, and src/components/qutrit/gate-docs.ts adds EN/ES documentation for each gate; the canvas renders q₀/q₁/q₂ rows in mode 3.
+
+### Verified
+
+- **3-qutrit engine tests** (`48c59fb`, pull request #49). Adds qutrit-3q.test.ts, phase.test.ts, math-derivation.test.ts and gate-docs.test.tsx, plus qutrit-lab-mode3.test.tsx.
+
+## P1 portability: WebGL fallbacks, mobile layouts, landing 320px fix and PWA manifest — 2026-12-23
+
+Anchor: [`0cd4072`](https://github.com/Max-arango/Axiom-Simulator/commit/0cd407225354dfc9eaf646a057d41975d1452784) (merge of pull request #42). It adds WebGL fallbacks and context-loss recovery, mobile layouts at 360px, a landing fix at 320px and a PWA manifest. Package version 0.2.1.
+
+### Added
+
+- **WebGL fallbacks and context-loss recovery** (`0cd4072`, pull request #42). webgl/WebGLStatus.tsx adds useWebGLStatus and WebGLStatusOverlay, wired into Bloch Sphere, Fractal Lab, 4D, Topology, Calculator 3D and Quantum Lab spheres, with a reload on webglcontextrestored.
+- **Mobile layouts and PWA manifest** (`0cd4072`, pull request #42). /simulator/life stacks vertically below md, WorkspaceShell and the Fractal panel turn the control panel into a bottom sheet on mobile, and public/manifest.webmanifest is linked from the root layout metadata.
+
+### Fixed
+
+- **Landing horizontal overflow at 320px** (`0cd4072`, pull request #42). The engine-section connector label and the instrument-frame meta label can wrap or shrink, bringing the landing scrollWidth from 326 to 320.
+
+## SSR shell for /simulator and paused idle or hidden animation loops — 2026-12-22
+
+Anchor: [`bb3a4dd`](https://github.com/Max-arango/Axiom-Simulator/commit/bb3a4ddb79c754e5a4155fe7af64c95ced3b0f4f) (merge of pull request #48). It renders an SSR shell for /simulator and /simulator/[workspace] and pauses idle or hidden requestAnimationFrame loops. Package version 0.2.1.
+
+### Added
+
+- **SSR shell and lazy workspace views** (`bb3a4dd`, pull request #48). src/app/simulator/simulator-shell.tsx and simulator-client.tsx render the launcher or workspace frame in the initial HTML, and src/simulator/App.tsx lazy-loads the heavy workspace views.
+- **Visibility and idle guards for animation loops** (`bb3a4dd`, pull request #48). src/simulator/lib/raf-guard.ts adds createManagedRafLoop, createDemandRaf and subscribeVisibility, wired into App, GraphView, FractalCanvas, LifeCanvas, LifeView, Plot4D, TopoSurface, ThermalWorkspace, DynamicsView and Dynamics3DView.
+
+### Verified
+
+- **rAF guard tests and FCP coverage** (`bb3a4dd`, pull request #48). Adds src/simulator/lib/raf-guard.test.ts and e2e/simulator-p0-fcp-raf.spec.ts.
+
+## Lazy-loaded non-default modules in /ternary and /qutrit — 2026-12-22
+
+Anchor: [`fe5b6b3`](https://github.com/Max-arango/Axiom-Simulator/commit/fe5b6b32183b360ffe83a7d3a9c2f0b230bac68a) (merge of pull request #46). It lazy-loads non-default modules in /ternary and /qutrit with next/dynamic. Package version 0.2.1.
+
+### Added
+
+- **next/dynamic loading for lab modules** (`fe5b6b3`, pull request #46). /ternary keeps the Converter static and loads the other nine modules via next/dynamic with a theme-aware skeleton; /qutrit keeps Statevector and the circuit canvas static and lazy-loads Density Matrix, Gell-Mann, Research and the shortcuts dialog.
+
+## Virtualized 729-row Von Neumann RAM table in /cpu — 2026-12-22
+
+Anchor: [`ea480ef`](https://github.com/Max-arango/Axiom-Simulator/commit/ea480ef0ab66a024561ea9e4e5ece5f6c50a89e3) (merge of pull request #47). It renders only the visible RAM rows in /cpu instead of mounting all 729 rows. Package version 0.2.1.
+
+### Added
+
+- **Windowed RAM list** (`ea480ef`, pull request #47). src/components/cpu/ram-inspector.tsx mounts only the visible window with a fixed 30px row pitch and 8-row overscan inside a spacer of exact height; jumps, the Non-zero filter, PC/SP/Written styling, EN/ES and themes are preserved, and jumped-to rows are highlighted and focused.
+
+### Verified
+
+- **Playwright coverage for RAM windowing** (`ea480ef`, pull request #47). e2e/cpu-lab.spec.ts adds checks for DOM size, scroll windowing, jumps and filtering.
+
+## Bundle trim: deduplicated Inter font, lazy Supabase Auth and no eager Zod in client serialization — 2026-12-22
+
+Anchor: [`59b2b37`](https://github.com/Max-arango/Axiom-Simulator/commit/59b2b376620ff22b4b9c58f8f5dc7422cf3f30d5) (merge of pull request #45). It reduces initial JS and font payloads by deduplicating the Inter font, lazy-loading Supabase Auth and replacing eager Zod in client serialization. Package version 0.2.1.
+
+### Added
+
+- **Deduplicated Inter font and deferred Supabase Auth** (`59b2b37`, pull request #45). src/app/globals.css drops redundant @font-face rules for fonts already self-hosted via next/font/local, and src/components/auth/auth-provider.tsx dynamically imports the Supabase client only when a session, auth callback or auth action needs it.
+- **Zero-dependency validators in client serialization** (`59b2b37`, pull request #45). src/lib/share-url.ts, src/lib/cpu/serialization.ts and src/lib/qutrit/serialization.ts replace runtime zod imports with TypeScript validators behind a SafeParseSchema<T> interface.
+
+## P1 UX upgrades for Qutrit Lab — 2026-12-21
+
+Anchor: [`a50410e`](https://github.com/Max-arango/Axiom-Simulator/commit/a50410eec355c8b8e564631efa5bfd7de533726f) (merge of pull request #44). It adds a theme toggle, EN/ES, keyboard shortcuts with help, undo/redo, drag-and-drop gates and mobile touch targets to /qutrit. Package version 0.2.1.
+
+### Added
+
+- **Theme and language toggles** (`a50410e`, pull request #44). A light/dark toggle scoped to /qutrit is persisted in axiom-qutrit-theme, and an EN/ES toggle synced with axiom-lang translates the header, toolbar, palette, tabs, canvas and shortcuts dialog.
+- **Keyboard shortcuts, undo/redo and drag-and-drop gates** (`a50410e`, pull request #44). use-qutrit-shortcuts.ts and shortcuts-dialog.tsx add playhead, step, undo/redo, clear, tab and ? help shortcuts; palette gates can be dropped onto q₀/q₁ wire lanes and step slots; controls get at least 40px touch targets on mobile.
+
+## P1 UX upgrades for Ternary Lab — 2026-12-21
+
+Anchor: [`cd51507`](https://github.com/Max-arango/Axiom-Simulator/commit/cd51507d9388d2572bcc6af5690d05734afa608a) (merge of pull request #43). It adds a theme toggle, ES/EN, drag-and-drop gates and mobile touch targets to /ternary. Package version 0.2.1.
+
+### Added
+
+- **Theme and language toggles** (`cd51507`, pull request #43). workbench/preferences.tsx adds a dark/light toggle persisted in axiom-ternary-theme and an ES/EN toggle persisted in axiom-lang, both SSR-safe.
+- **Drag-and-drop gates and mobile touch targets** (`cd51507`, pull request #43). Palette chips can be dropped onto the circuit canvas to add a gate, and controls inside the /ternary workbench get at least 40px touch targets below 640px.
+
+## P1 UX upgrades for the Axiom-T9 lab — 2026-12-21
+
+Anchor: [`ad38103`](https://github.com/Max-arango/Axiom-Simulator/commit/ad38103d5df49c661ba74be52694994e99dcaabb) (merge of pull request #41). It adds a theme toggle, keyboard shortcuts with help, ES/EN and mobile touch targets to /cpu. Package version 0.2.1.
+
+### Added
+
+- **Theme, language and shortcuts** (`ad38103`, pull request #41). src/components/cpu/lab-toolbar.tsx and cpu-prefs.ts add a light/dark toggle persisted in axiom-cpu-theme and an EN/ES toggle synced with axiom-lang; shortcuts Space, S, R, Ctrl/Cmd+Enter and ? open a shortcuts dialog.
+
+### Fixed
+
+- **Mobile touch targets and metrics separators** (`ad38103`, pull request #41). Interactive controls are at least 40px tall below sm, and the metrics-bar pipe separators are hidden below sm to remove a dangling separator on 360/390px.
+
+## Ternary Lab UI/UX and circuit editor polish — 2026-12-20
+
+Anchor: [`d6d6bd4`](https://github.com/Max-arango/Axiom-Simulator/commit/d6d6bd494146ac33ac583caed241d4a7288f47dd) (merge of pull request #40). It polishes the /ternary shell, module navigation, circuit editor and module views as a presentation-only change. Package version 0.2.1.
+
+### Added
+
+- **Workbench shell, module navigation and module views** (`d6d6bd4`, pull request #40). ternary-lab.tsx, module-nav.tsx and metrics-bar.tsx restyle the header, metric pills and grouped module navigation; converter, tryte inspector, gate explorer, truth table, arithmetic, multi-trit and waveform views get card layouts.
+- **Circuit editor diagram polish** (`d6d6bd4`, pull request #40). circuit/circuit-editor.tsx groups the toolbar and gate palette and lays out node cards by dependency depth with colored rails, kind badges and live trit values.
+
+## Qutrit Lab UI/UX polish with a Quantum Lab-style wire circuit canvas — 2026-12-20
+
+Anchor: [`8544497`](https://github.com/Max-arango/Axiom-Simulator/commit/8544497a31f3883ccdbd52cb4b2df3331acc214c) (merge of pull request #39). It polishes /qutrit with a wire circuit canvas and restyled panels, limited to src/components/qutrit. Package version 0.2.1.
+
+### Added
+
+- **Wire circuit canvas and grouped gate palette** (`8544497`, pull request #39). circuit-wire-canvas.tsx draws q0/q1 rails, per-step columns, control/target connectors for CSUM/CZ3/SWAP3, a step scrubber and per-step move/duplicate/remove actions; the palette is grouped by family with color-coded chips.
+
+### Fixed
+
+- **Restyled panels and mobile ordering** (`8544497`, pull request #39). Header, metrics, presets, statevector, density, Gell-Mann and research panels are restyled; below lg the circuit and visualizers render before the palette, and the empty-circuit hint wraps instead of clipping.
+
+## Axiom-T9 Virtual CPU UI/UX and visual hierarchy polish — 2026-12-20
+
+Anchor: [`5a2a2ca`](https://github.com/Max-arango/Axiom-Simulator/commit/5a2a2ca0b899c961e537719c3fd8180b460177cb) (merge of pull request #38). It aligns /cpu and its workbench panels with the laboratory design tokens and upgrades the editor, registers, RAM and trace views. Package version 0.2.1.
+
+### Added
+
+- **Editor gutter, ISA guide, registers, RAM and trace** (`5a2a2ca`, pull request #38). The assembly editor gets a line-number gutter with the active PC line, preset descriptions and a collapsible ISA guide; registers, RAM and the execution trace get color-coded balanced ternary trits and change highlights.
+
+### Fixed
+
+- **Laboratory tokens and transport controls** (`5a2a2ca`, pull request #38). The /cpu page and panels use the light/dark laboratory tokens, removing broken vermilion classes and dark-only surfaces; transport controls add timed Play/Pause auto-stepping with a speed selector while keeping Run to HALT.
+
+## URL-shareable circuit links for /ternary and /qutrit — 2026-12-20
+
+Anchor: [`01e8de9`](https://github.com/Max-arango/Axiom-Simulator/commit/01e8de9d0bf0896fd36d2e50caaa5409ffca2427) (merge of pull request #37). It adds Share URL buttons to /ternary and /qutrit that encode the circuit in a #s= fragment, with a JSON download fallback for oversized circuits. Package version 0.2.1.
+
+### Added
+
+- **Lab-agnostic share URL codec** (`01e8de9`, pull request #37). src/lib/share-url.ts encodes a base64url envelope {v:1, lab, data} as #s=v1b.…, with no imports from the ternary, qutrit or cpu modules.
+- **Share buttons and validated restore** (`01e8de9`, pull request #37). /qutrit and /ternary decode and validate a #s= fragment on mount through a hydration-safe snapshot; a corrupt link shows a safe error notice and keeps the defaults.
+
+## Specialized labs landing section, metadata, docs, CONTRIBUTING and brand cleanup — 2026-12-20
+
+Anchor: [`0acf962`](https://github.com/Max-arango/Axiom-Simulator/commit/0acf962e0335d3b3ed15e6047d5cea239587489a) (merge of pull request #36). It adds a data-driven bilingual specialized labs section, updates metadata and docs, adds CONTRIBUTING.md and removes legacy brand references. Package version 0.2.1.
+
+### Added
+
+- **Labs data, landing section and metadata** (`0acf962`, pull request #36). src/data/labs.ts and src/components/landing/labs-section.tsx add the bilingual #labs section for Ternary Lab, Qutrit Lab and Virtual CPU Axiom-T9; root and /ternary metadata name the labs, and /simulator Docs gains a bilingual Specialized Labs section.
+- **CONTRIBUTING guide and brand cleanup** (`0acf962`, pull request #36). CONTRIBUTING.md documents setup, ADR-008 isolation and the quality gate; legacy Mathematics-simulator references are removed from robots.txt, the open-source section, site.ts, layout.tsx and worklog.md, and stale hardcoded counts are replaced with timeless phrasing.
+
+## Bilingual Who We Are / ¿Quiénes somos? landing section — 2026-12-20
+
+Anchor: [`c3c4f2e`](https://github.com/Max-arango/Axiom-Simulator/commit/c3c4f2e8f8bdf967a9dba3928fd6ec563381c7d7) (direct commit on `main`). It adds a bilingual Who We Are / ¿Quiénes somos? section with the author profile to the landing page. Package version 0.2.1.
+
+### Added
+
+- **About section and navbar link** (`c3c4f2e`, direct commit on `main`). src/components/landing/about-section.tsx adds the #quienes-somos section with the author profile and GitHub and LinkedIn links, and navbar.tsx adds an About link to /#quienes-somos.
+
+### Verified
+
+- **Landing About Playwright coverage** (`c3c4f2e`, direct commit on `main`). e2e/landing-about.spec.ts checks that the About section renders, switches language and links to /#quienes-somos.
+
+## Phase 2 — Axiom-T9 Virtual CPU workbench UI (/cpu) and /simulator integration — 2026-12-20
+
+Anchor: [`48a3704`](https://github.com/Max-arango/Axiom-Simulator/commit/48a3704729836f573ede27c4deaeaf7d640d4a41) (merge of pull request #35). It adds the interactive /cpu workbench UI and integrates it into /simulator, the landing catalog and the sitemap. Package version 0.2.1.
+
+### Added
+
+- **/cpu workbench** (`48a3704`, pull request #35). src/app/cpu/page.tsx and src/components/cpu/ add an assembly editor with presets, Step / Run to HALT / Reset controls with a status badge, registers and flags, the 729-word RAM inspector, an execution trace, localStorage persistence and JSON export/import.
+- **/simulator, catalog and sitemap integration** (`48a3704`, pull request #35). /cpu is wired into src/data/workspaces.ts, the /simulator index, HomeView, search, the sitemap and README.
+
+### Verified
+
+- **Component and E2E tests for /cpu** (`48a3704`, pull request #35). Adds cpu-lab.test.tsx, simulator-index-cpu.test.ts and e2e/cpu-lab.spec.ts.
+
+## Phase 1 — Axiom-T9 VirtualCPU ISA, 9-trit Von Neumann engine, assembler and serialization — 2026-12-19
+
+Anchor: [`028918d`](https://github.com/Max-arango/Axiom-Simulator/commit/028918da4c03a21c3821317e862425bbddf3f9bf) (merge of pull request #34). It implements the engine-only Phase 1 of the Axiom-T9 VirtualCPU under src/lib/cpu/, isolated per ADR-008. Package version 0.2.1.
+
+### Added
+
+- **ISA specification, 9-trit words and Von Neumann VM** (`028918d`, pull request #34). docs/cpu/ADR-CPU-ISA.md specifies 9-trit balanced words, registers R0..R8, 729-word RAM and 25 opcodes; trit-word.ts, isa.ts and vm.ts implement balanced ternary arithmetic, the codec and disassembler, and a deterministic VM with cycle traces and traps.
+- **Assembler, presets and serialization** (`028918d`, pull request #34). assembler.ts is a two-pass assembler with labels, directives and source maps; presets.ts adds fibonacci, array-sum, ternary-sign-classifier and recursive-factorial; serialization.ts adds versioned schemas for programs and snapshots.
+
+## Changelog sync for PRs #31–#32 and roadmap update — 2026-12-19
+
+Anchor: [`cd592aa`](https://github.com/Max-arango/Axiom-Simulator/commit/cd592aa71cd99b689ec2661a016646ed1475515f) (merge of pull request #33). It adds bilingual changelog entries for Qutrit Lab P4.1 and P4.2 and updates the roadmap. Package version 0.2.1.
+
+### Added
+
+- **Changelog entries for PRs #31 and #32** (`cd592aa`, pull request #33). src/data/changelog.ts and CHANGELOG.md add entries for PRs #31 and #32, src/simulator/changelog.test.ts and e2e/landing-changelog.spec.ts expect 20 releases, and grokbot/03-progress-and-roadmap.md marks P4.1 and P4.2 as shipped.
+
 ## Phase P4.2 — Noisy simulation, density matrices, and Research workbench — 2026-12-19
 
 Anchor: [`b2c213b`](https://github.com/Max-arango/Axiom-Simulator/commit/b2c213b0e9527706aadf84aa80fe51a2278197a4) (merge of pull request #32). It introduces 1- and 2-qutrit density-matrix simulation, Kraus noise channels (depolarizing, dephasing, amplitude damping), fidelity vs ideal metrics, and the Research tab for seeded noise sweeps with SVG charts and canonical digests.
