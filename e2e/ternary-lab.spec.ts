@@ -328,3 +328,66 @@ test("360x640 mobile: no horizontal overflow and touch targets are at least 40px
   }
   expect(errors).toEqual([]);
 });
+
+test("circuit schematic wires, inspector rewiring, delete, and mobile overflow", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    const text = message.text();
+    if (text.includes("/_vercel") || text.startsWith("Failed to load resource")) return;
+    errors.push(`console: ${text}`);
+  });
+  page.on("response", (response) => {
+    const url = new URL(response.url());
+    if (response.status() >= 400 && !url.pathname.startsWith("/_vercel/")) {
+      errors.push(`response: ${response.status()} ${url.pathname}`);
+    }
+  });
+
+  await page.goto("/ternary");
+  await page.getByRole("tab", { name: "Circuits", exact: true }).click();
+  const canvas = page.getByTestId("ternary-circuit-canvas");
+  await expect(canvas).toBeVisible();
+
+  const headers = canvas.locator('[data-testid="ternary-column-header"]');
+  await expect(headers).toHaveText(["IN", "t1", "OUT"]);
+  const wires = canvas.getByTestId("ternary-circuit-wires");
+  await expect(wires).toBeVisible();
+  expect(await wires.locator("path").count()).toBeGreaterThanOrEqual(6);
+  await expect(canvas.getByTestId("ternary-input-trit-n1")).toBeVisible();
+  await expect(canvas.getByTestId("ternary-input-trit-n2")).toBeVisible();
+
+  const sumTile = canvas.getByTestId("ternary-node-n3");
+  await sumTile.click();
+  const inspector = page.getByTestId("ternary-circuit-inspector");
+  await expect(inspector).toBeVisible();
+  await expect(inspector).toContainText("SUM");
+  const before = await wires.innerHTML();
+  await inspector.getByTestId("ternary-port-select-n3-0").click();
+  await page.getByRole("option", { name: /B · n2/ }).click();
+  await expect(inspector.getByTestId("ternary-port-select-n3-0")).toContainText(
+    "B · n2",
+  );
+  const after = await wires.innerHTML();
+  expect(after).not.toBe(before);
+
+  await sumTile.hover();
+  await sumTile.getByRole("button", { name: "Delete" }).click();
+  await expect(canvas.getByText("SUM(n3)")).toHaveCount(0);
+  await expect(canvas.locator('[data-slot="card"]')).toHaveCount(5);
+
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/ternary");
+  await page.getByRole("tab", { name: "Circuits", exact: true }).click();
+  await expect(page.getByTestId("ternary-circuit-canvas")).toBeVisible();
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(errors, errors.join("\n")).toEqual([]);
+});

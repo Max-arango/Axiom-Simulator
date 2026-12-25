@@ -25,11 +25,7 @@ import {
   type Trit,
 } from "@/lib/ternary";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Select,
   SelectContent,
@@ -37,13 +33,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { TritCell, TritBadge } from "../trit-cell";
 import {
   GATE_CATEGORY_GROUPS,
   GATE_DESCRIPTIONS,
   GateChip,
 } from "../workbench/gate-chip";
 import { useTernaryLang, TERNARY_STRINGS } from "../workbench/preferences";
+import { buildSchematicLayout, routeWires } from "./circuit-layout";
+import { CircuitCanvas } from "./circuit-canvas";
+import { CircuitInspector } from "./circuit-inspector";
 
 /** dataTransfer MIME type for gates dragged from the Ternary Lab palette. */
 const GATE_DRAG_TYPE = "application/x-axiom-ternary-gate";
@@ -53,7 +51,6 @@ function isGateName(value: string): value is GateName {
 }
 
 const GATE_NAMES = Object.keys(GATE_ARITY) as GateName[];
-const NONE = "__none__"; // Radix Select can't hold value="" — sentinel to clear a wire.
 const STORE_PREFIX = "axiom.circuit."; // localStorage key namespace for saved circuits.
 const SYSTEM_SWITCH_NOTICE =
   "This circuit uses SUM/CARRY, whose meaning depends on the number system; switching between balanced and unbalanced is blocked.";
@@ -92,48 +89,6 @@ function notifySaved() {
   for (const listener of savedListeners) listener();
 }
 
-/** Required input ports: input=0, output=1, gate=its arity. */
-function portsOf(n: CircuitNode): number {
-  if (n.kind === "input") return 0;
-  if (n.kind === "output") return 1;
-  return n.gate ? GATE_ARITY[n.gate] : 0;
-}
-
-/** Human label for a node in cards and select options. */
-function nodeName(n: CircuitNode): string {
-  if (n.kind === "gate") return n.gate ?? "gate";
-  return n.label || n.id;
-}
-
-/** Every node's output, COMPARE included, follows the circuit's active system. */
-function outSystemFor(system: System): System {
-  return system;
-}
-
-/** Topological depth per node (inputs = 0). Memoized DFS with a visiting guard
- *  so a cycle in a half-edited circuit lays out (as depth 0) instead of hanging. */
-function computeDepths(c: Circuit): Record<string, number> {
-  const incoming = new Map<string, string[]>();
-  for (const e of c.edges) {
-    let l = incoming.get(e.to);
-    if (!l) incoming.set(e.to, (l = []));
-    l.push(e.from);
-  }
-  const depth: Record<string, number> = {};
-  const visiting = new Set<string>();
-  const calc = (id: string): number => {
-    if (id in depth) return depth[id];
-    if (visiting.has(id)) return 0; // ponytail: cycle guard, breaks recursion at the back-edge
-    visiting.add(id);
-    let d = 0;
-    for (const src of incoming.get(id) ?? []) d = Math.max(d, calc(src) + 1);
-    visiting.delete(id);
-    return (depth[id] = d);
-  };
-  for (const n of c.nodes) calc(n.id);
-  return depth;
-}
-
 /** A correct, non-empty starting circuit: 2 inputs (A,B) → SUM + CARRY → 2 outputs. */
 export function halfAdderSeed(system: System): Circuit {
   return {
@@ -156,12 +111,6 @@ export function halfAdderSeed(system: System): Circuit {
       { from: "n4", to: "n6", port: 0 },
     ],
   };
-}
-
-function kindTagClass(kind: CircuitNode["kind"]): string {
-  if (kind === "input") return "bg-teal-500/15 text-teal-300 border-teal-500/30";
-  if (kind === "output") return "bg-amber-500/15 text-amber-300 border-amber-500/30";
-  return "bg-vermilion-500/15 text-vermilion-300 border-vermilion-500/30";
 }
 
 type StepState = {
@@ -192,6 +141,7 @@ export function CircuitEditor({
   });
   const [step, setStep] = useState<StepState | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   // Which system the current run was computed in. A lab-level system change
   // conjugates the circuit below; stale trit values must not be shown against
   // the new alphabet. A circuit that cannot be retargeted keeps its own system.
@@ -303,6 +253,7 @@ export function CircuitEditor({
       inputs:
         partial.kind === "input" ? { ...c.inputs, [id]: 0 } : c.inputs,
     }));
+    if (partial.kind === "gate") setSelectedId(id);
   }
 
   function deleteNode(id: string) {
@@ -316,6 +267,7 @@ export function CircuitEditor({
         inputs,
       };
     });
+    setSelectedId((current) => (current === id ? null : current));
   }
 
   function setLabel(id: string, label: string) {
@@ -327,6 +279,14 @@ export function CircuitEditor({
 
   function setInputValue(id: string, t: Trit) {
     edit((c) => ({ ...c, inputs: { ...c.inputs, [id]: t } }));
+  }
+
+  function cycleInput(id: string) {
+    const current = aligned.inputs[id] ?? 0;
+    const options = tritValues(aligned.system);
+    const index = options.indexOf(current);
+    const next = options[(index + 1) % options.length];
+    setInputValue(id, next);
   }
 
   // Connect (or clear, from=null) a source to target port, replacing any wire there.
@@ -408,20 +368,20 @@ export function CircuitEditor({
       setCircuit(next);
       setNextId(nextNodeSerial(next.nodes));
       setPersistError(null);
+      setSelectedId(null);
       clearRun();
     } catch {
       setPersistError("Saved circuit could not be opened in this system.");
     }
   }
 
-  const depths = computeDepths(aligned);
-  const maxDepth = aligned.nodes.reduce(
-    (m, n) => Math.max(m, depths[n.id] ?? 0),
-    0,
-  );
-  const columns: CircuitNode[][] = [];
-  for (let d = 0; d <= maxDepth; d++)
-    columns.push(aligned.nodes.filter((n) => (depths[n.id] ?? 0) === d));
+  const layout = buildSchematicLayout(aligned);
+  const routing = routeWires(layout, aligned);
+  const selectedNode = selectedId
+    ? aligned.nodes.find((n) => n.id === selectedId) ?? null
+    : null;
+  const stepComplete =
+    shownStep !== null && shownStep.index === shownStep.frames.length - 1;
 
   const stepLabel = shownStep
     ? `${t.step} ${shownStep.index + 1}/${shownStep.frames.length}`
@@ -475,166 +435,158 @@ export function CircuitEditor({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <p className="text-muted-foreground text-sm">
         Wire a combinational ternary circuit. Nodes are laid out by dependency
         depth; connect each gate/output port to a source, then Run or Step.
         Seeded with a half-adder (A + B → SUM, CARRY).
       </p>
 
-      {/* Toolbar clusters */}
-      <div className="grid gap-4 md:grid-cols-3">
-        {/* Cluster 1: Add nodes */}
-        <div className="rounded-xl border border-line bg-void-soft/50 p-3 space-y-3 shadow-sm">
-          <div className="mono-label text-[10px] uppercase tracking-widest text-graphite">
-            {t.toolbarAddNodes}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={atNodeCap}
-              onClick={() =>
-                addNode({ kind: "input", label: `in${nextId}` })
-              }
-              className="h-8 text-xs font-mono"
-            >
-              {t.addInput}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={atNodeCap}
-              onClick={() => addNode({ kind: "output", label: `out${nextId}` })}
-              className="h-8 text-xs font-mono"
-            >
-              {t.addOutput}
-            </Button>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Select
-              value={gateToAdd}
-              onValueChange={(x) => setGateToAdd(x as GateName)}
-            >
-              <SelectTrigger className="h-8 font-mono text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {GATE_NAMES.map((g) => (
-                  <SelectItem key={g} value={g} className="font-mono">
-                    {g}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={atNodeCap}
-              onClick={() => addNode({ kind: "gate", gate: gateToAdd })}
-              className="h-8 text-xs font-mono whitespace-nowrap"
-            >
-              {t.addGate}
-            </Button>
-          </div>
-          <div className="text-muted-foreground font-mono text-[10px]">
-            {aligned.nodes.length}/{MAX_CIRCUIT_NODES} nodes · {aligned.edges.length}/{MAX_CIRCUIT_EDGES} edges
-          </div>
+      {/* Toolbar strip */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-void-soft/50 p-2.5 shadow-sm">
+        <span className="mono-label text-[10px] uppercase tracking-widest text-graphite">
+          {t.toolbarAddNodes}
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={atNodeCap}
+          onClick={() => addNode({ kind: "input", label: `in${nextId}` })}
+          className="h-8 text-xs font-mono"
+        >
+          {t.addInput}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={atNodeCap}
+          onClick={() => addNode({ kind: "output", label: `out${nextId}` })}
+          className="h-8 text-xs font-mono"
+        >
+          {t.addOutput}
+        </Button>
+        <Select
+          value={gateToAdd}
+          onValueChange={(x) => setGateToAdd(x as GateName)}
+        >
+          <SelectTrigger className="h-8 font-mono text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {GATE_NAMES.map((g) => (
+              <SelectItem key={g} value={g} className="font-mono">
+                {g}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={atNodeCap}
+          onClick={() => addNode({ kind: "gate", gate: gateToAdd })}
+          className="h-8 text-xs font-mono whitespace-nowrap"
+        >
+          {t.addGate}
+        </Button>
+
+        <span className="hidden h-5 w-px bg-line sm:inline-block" aria-hidden="true" />
+
+        <div
+          role="group"
+          aria-label={t.toolbarSimulate}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <Button
+            size="sm"
+            onClick={run}
+            disabled={!v.ok}
+            className="h-8 font-mono text-xs bg-vermilion-500/20 text-vermilion-100 hover:bg-vermilion-500/30 border border-vermilion-400/40"
+          >
+            {t.run}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={stepOnce}
+            disabled={!v.ok}
+            className="h-8 font-mono text-xs"
+          >
+            {stepLabel}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={clearRun}
+            className="h-8 font-mono text-xs"
+          >
+            {t.reset}
+          </Button>
         </div>
 
-        {/* Cluster 2: Simulate */}
-        <div className="rounded-xl border border-line bg-void-soft/50 p-3 space-y-3 shadow-sm">
-          <div className="mono-label text-[10px] uppercase tracking-widest text-graphite">
-            {t.toolbarSimulate}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              onClick={run}
-              disabled={!v.ok}
-              className="h-8 font-mono text-xs bg-vermilion-500/20 text-vermilion-100 hover:bg-vermilion-500/30 border border-vermilion-400/40"
-            >
-              {t.run}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={stepOnce}
-              disabled={!v.ok}
-              className="h-8 font-mono text-xs"
-            >
-              {stepLabel}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={clearRun}
-              className="h-8 font-mono text-xs"
-            >
-              {t.reset}
-            </Button>
-          </div>
-          <div className="text-muted-foreground text-[11px]">
-            {v.ok ? "Circuit valid and ready" : `${v.errors.length} validation error(s)`}
-          </div>
+        <span className="hidden h-5 w-px bg-line sm:inline-block" aria-hidden="true" />
+
+        <div
+          role="group"
+          aria-label={t.toolbarSaveLoadShare}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <Input
+            id="circuit-name"
+            value={saveName}
+            onChange={(e) => setSaveName(e.target.value)}
+            className="h-8 w-28 font-mono text-xs"
+            placeholder={t.namePlaceholder}
+          />
+          <Button size="sm" variant="outline" onClick={save} className="h-8 text-xs font-mono">
+            {t.save}
+          </Button>
+          <Select
+            value={loadName}
+            onValueChange={(x) => setLoadName(x)}
+            disabled={saved.length === 0}
+          >
+            <SelectTrigger className="h-8 w-28 font-mono text-xs">
+              <SelectValue placeholder={t.savedPlaceholder} />
+            </SelectTrigger>
+            <SelectContent>
+              {saved.map((name) => (
+                <SelectItem key={name} value={name} className="font-mono">
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!loadName}
+            onClick={() => load(loadName)}
+            className="h-8 text-xs font-mono"
+          >
+            {t.load}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="ternary-share"
+            onClick={handleShare}
+            className="h-8 text-xs font-mono"
+          >
+            {t.shareUrl}
+          </Button>
         </div>
 
-        {/* Cluster 3: Save · Load · Share */}
-        <div className="rounded-xl border border-line bg-void-soft/50 p-3 space-y-3 shadow-sm">
-          <div className="mono-label text-[10px] uppercase tracking-widest text-graphite">
-            {t.toolbarSaveLoadShare}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1">
-              <Input
-                id="circuit-name"
-                value={saveName}
-                onChange={(e) => setSaveName(e.target.value)}
-                className="h-8 w-28 font-mono text-xs"
-                placeholder={t.namePlaceholder}
-              />
-              <Button size="sm" variant="outline" onClick={save} className="h-8 text-xs font-mono">
-                {t.save}
-              </Button>
-            </div>
-            <div className="flex items-center gap-1">
-              <Select
-                value={loadName}
-                onValueChange={(x) => setLoadName(x)}
-                disabled={saved.length === 0}
-              >
-                <SelectTrigger className="h-8 w-28 font-mono text-xs">
-                  <SelectValue placeholder={t.savedPlaceholder} />
-                </SelectTrigger>
-                <SelectContent>
-                  {saved.map((name) => (
-                    <SelectItem key={name} value={name} className="font-mono">
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!loadName}
-                onClick={() => load(loadName)}
-                className="h-8 text-xs font-mono"
-              >
-                {t.load}
-              </Button>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              data-testid="ternary-share"
-              onClick={handleShare}
-              className="h-8 text-xs font-mono"
-            >
-              {t.shareUrl}
-            </Button>
-          </div>
-        </div>
+        <span className="ml-auto font-mono text-[10px] text-graphite">
+          {aligned.nodes.length}/{MAX_CIRCUIT_NODES} {t.nodes} ·{" "}
+          {aligned.edges.length}/{MAX_CIRCUIT_EDGES} edges
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+        <span>
+          {v.ok ? "Circuit valid and ready" : `${v.errors.length} validation error(s)`}
+        </span>
       </div>
 
       {shareStatus ? (
@@ -731,198 +683,40 @@ export function CircuitEditor({
         </div>
       )}
 
-      {/* Canvas wrapper */}
-      <div
-        data-testid="ternary-circuit-canvas"
-        data-ternary-dropzone=""
-        data-drag-over={dragOver ? "true" : "false"}
+      <CircuitCanvas
+        circuit={aligned}
+        layout={layout}
+        routing={routing}
+        values={shownValues}
+        system={aligned.system}
+        selectedId={selectedId}
+        shownHighlight={shownHighlight}
+        stepComplete={stepComplete}
+        dragOver={dragOver}
+        draggingGate={draggingGate}
+        dropNotice={dropNotice}
+        t={t}
+        onSelect={setSelectedId}
+        onDelete={deleteNode}
+        onCycleInput={cycleInput}
         onDragOver={handleCanvasDragOver}
         onDragEnter={handleCanvasDragOver}
         onDragLeave={handleCanvasDragLeave}
         onDrop={handleCanvasDrop}
-        className={`rounded-xl border bg-[radial-gradient(rgba(240,238,229,0.08)_1px,transparent_1px)] [background-size:16px_16px] bg-void/30 p-4 overflow-x-auto shadow-sm transition ${
-          dragOver
-            ? "border-vermilion-400 ring-2 ring-vermilion-400/70 bg-vermilion-500/10"
-            : draggingGate
-              ? "border-dashed border-vermilion-400/60"
-              : "border-line"
-        }`}
-      >
-        <div
-          data-testid="ternary-drop-hint"
-          aria-live="polite"
-          className={`mb-3 flex min-h-8 items-center justify-center rounded-md border border-dashed px-3 py-1.5 text-center font-mono text-[11px] transition ${
-            dragOver
-              ? "border-vermilion-300 bg-vermilion-500/20 text-vermilion-100"
-              : draggingGate
-                ? "border-vermilion-400/60 text-vermilion-200"
-                : "border-line/70 text-graphite"
-          }`}
-        >
-          {dragOver ? t.dropActive : dropNotice && !draggingGate ? dropNotice : t.dropHint}
-        </div>
-        <div className="flex gap-4 min-w-max pb-2">
-          {columns.map((col, d) => (
-            <div key={d} className="flex w-64 flex-col gap-3">
-              <div className="mono-label rounded-md border border-line bg-void-soft/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest text-graphite shadow-xs inline-flex items-center justify-between">
-                <span>{t.depth} {d}</span>
-                <span className="text-muted-foreground">{col.length} {col.length === 1 ? t.node : t.nodes}</span>
-              </div>
-              {col.map((n) => {
-                const val = shownValues?.[n.id];
-                const ports = portsOf(n);
-                const accentBorder =
-                  n.kind === "input"
-                    ? "border-l-4 border-l-teal-500/80"
-                    : n.kind === "output"
-                    ? "border-l-4 border-l-amber-500/80"
-                    : "border-l-4 border-l-vermilion-500/80";
-                return (
-                  <Card
-                    key={n.id}
-                    className={
-                      shownHighlight === n.id
-                        ? `gap-2 border-line bg-void-soft/70 py-3 shadow-md ring-2 ring-primary ${accentBorder}`
-                        : `gap-2 border-line bg-void-soft/60 py-3 shadow-sm ${accentBorder}`
-                    }
-                  >
-                    <CardHeader className="px-3 py-2">
-                      <CardTitle className="flex items-center justify-between gap-2 text-sm">
-                        <div className="flex items-center gap-2">
-                          <span className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider border ${kindTagClass(n.kind)}`}>
-                            {n.kind}
-                          </span>
-                          <span className="font-mono text-xs font-semibold">
-                            {nodeName(n)}
-                            <span className="text-muted-foreground ml-1 text-[10px] font-normal">
-                              ({n.id})
-                            </span>
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {val !== undefined ? (
-                            <TritCell value={val} system={outSystemFor(aligned.system)} className="h-7 min-w-7 text-xs" />
-                          ) : null}
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-muted-foreground hover:text-destructive h-6 w-6 p-0 text-xs"
-                            onClick={() => deleteNode(n.id)}
-                            title="Delete node"
-                            aria-label="Delete"
-                          >
-                            ×
-                          </Button>
-                        </div>
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-2 px-3 py-1">
-                      {n.kind === "input" && (
-                        <>
-                          <Input
-                            value={n.label ?? ""}
-                            onChange={(e) => setLabel(n.id, e.target.value)}
-                            className="h-7 font-mono text-xs"
-                            aria-label={`label for ${n.id}`}
-                          />
-                          <ToggleGroup
-                            type="single"
-                            variant="outline"
-                            size="sm"
-                            value={String(aligned.inputs[n.id] ?? 0)}
-                            onValueChange={(x) =>
-                              x && setInputValue(n.id, Number(x) as Trit)
-                            }
-                            className="justify-start gap-1"
-                          >
-                            {tritValues(aligned.system).map((t) => (
-                              <ToggleGroupItem
-                                key={t}
-                                value={String(t)}
-                                className="h-7 px-2 font-mono text-xs"
-                              >
-                                {aligned.system === "balanced" && t === 1 ? "+1" : t}
-                              </ToggleGroupItem>
-                            ))}
-                          </ToggleGroup>
-                        </>
-                      )}
+      />
 
-                      {ports > 0 &&
-                        Array.from({ length: ports }, (_, port) => {
-                          const wired = aligned.edges.find(
-                            (e) => e.to === n.id && e.port === port,
-                          );
-                          const sourceVal = wired && shownValues ? shownValues[wired.from] : undefined;
-                          const sourceNode = wired ? aligned.nodes.find((s) => s.id === wired.from) : undefined;
-                          const lineClass = wired
-                            ? sourceVal === undefined
-                              ? "bg-graphite/40"
-                              : sourceVal < 0
-                              ? "bg-destructive"
-                              : aligned.system === "unbalanced" && sourceVal === 1
-                              ? "bg-amber-500"
-                              : sourceVal === 0
-                              ? "bg-graphite/40"
-                              : "bg-teal-500"
-                            : "bg-transparent";
-
-                          return (
-                            <div key={port} className="space-y-1.5 rounded border border-line/50 bg-void-soft/40 p-2">
-                              <div className="flex items-center justify-between text-[10px] font-mono text-graphite">
-                                <span className="flex items-center gap-1.5">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-graphite/70" aria-hidden="true" />
-                                  Port {port}
-                                </span>
-                                {wired ? (
-                                  <span className="flex items-center gap-1">
-                                    <span className="text-foreground">{sourceNode ? nodeName(sourceNode) : wired.from}</span>
-                                    {sourceVal !== undefined ? (
-                                      <TritBadge value={sourceVal} system={aligned.system} className="h-4 min-w-4 px-1 text-[9px]" />
-                                    ) : null}
-                                  </span>
-                                ) : (
-                                  <span className="text-muted-foreground">— unwired</span>
-                                )}
-                              </div>
-                              <div className="flex items-center">
-                                <div className={`h-0.5 flex-1 rounded ${lineClass}`} />
-                              </div>
-                              <Select
-                                value={wired?.from ?? NONE}
-                                onValueChange={(x) =>
-                                  setWire(n.id, port, x === NONE ? null : x)
-                                }
-                              >
-                                <SelectTrigger className="h-7 w-full font-mono text-[11px]">
-                                  <SelectValue placeholder="— select source —" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value={NONE}>—</SelectItem>
-                                  {aligned.nodes
-                                    .filter((s) => s.id !== n.id)
-                                    .map((s) => (
-                                      <SelectItem
-                                        key={s.id}
-                                        value={s.id}
-                                        className="font-mono"
-                                      >
-                                        {nodeName(s)} · {s.id}
-                                      </SelectItem>
-                                    ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          );
-                        })}
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      </div>
+      <CircuitInspector
+        circuit={aligned}
+        selected={selectedNode}
+        values={shownValues}
+        system={aligned.system}
+        t={t}
+        onSetWire={setWire}
+        onSetLabel={setLabel}
+        onSetInputValue={setInputValue}
+        onDelete={deleteNode}
+        onClose={() => setSelectedId(null)}
+      />
     </div>
   );
 }
