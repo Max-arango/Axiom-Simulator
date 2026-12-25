@@ -99,4 +99,30 @@ describe("Circuit editor renders and integrates the engine", () => {
     const html = renderToString(<CircuitEditor system="balanced" />);
     expect(html).toContain('data-testid="ternary-share"');
   });
+
+  it("renders topological column headers IN, t1, OUT", () => {
+    const html = renderToString(<CircuitEditor system="balanced" />);
+    expect(html).toContain('data-testid="ternary-column-header"');
+    expect(html).toContain('data-col="in"');
+    expect(html).toContain('data-col="t1"');
+    expect(html).not.toContain('data-col="t2"');
+    expect(html).toContain('data-col="out"');
+  });
+
+  it("renders the SVG wire overlay", () => {
+    const html = renderToString(<CircuitEditor system="balanced" />);
+    expect(html).toContain('data-testid="ternary-circuit-wires"');
+    expect(html).toContain("<path");
+  });
+
+  it("renders input rail trit buttons", () => {
+    const html = renderToString(<CircuitEditor system="balanced" />);
+    expect(html).toContain('data-testid="ternary-input-trit-n1"');
+    expect(html).toContain('data-testid="ternary-input-trit-n2"');
+  });
+
+  it("renders the inspector hint when nothing is selected", () => {
+    const html = renderToString(<CircuitEditor system="balanced" />);
+    expect(html).toContain("Select a node to wire its ports");
+  });
 });

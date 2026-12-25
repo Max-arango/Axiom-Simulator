@@ -223,6 +223,18 @@ export interface TernaryStrings {
   langToggle: string;
   themeLight: string;
   themeDark: string;
+  circuitTitle: string;
+  selectNodeHint: string;
+  inspectorTitle: string;
+  closeInspector: string;
+  deleteNode: string;
+  inputLabel: string;
+  tritValue: string;
+  feeds: string;
+  noDownstream: string;
+  port: string;
+  unwired: string;
+  gates: string;
 }
 
 export const TERNARY_STRINGS: Record<TernaryLang, TernaryStrings> = {
@@ -325,6 +337,18 @@ export const TERNARY_STRINGS: Record<TernaryLang, TernaryStrings> = {
     langToggle: "Switch language to Spanish",
     themeLight: "Light",
     themeDark: "Dark",
+    circuitTitle: "Ternary Circuit",
+    selectNodeHint: "Select a node to wire its ports",
+    inspectorTitle: "Inspector",
+    closeInspector: "Close",
+    deleteNode: "Delete node",
+    inputLabel: "Label",
+    tritValue: "Trit value",
+    feeds: "Feeds",
+    noDownstream: "No downstream nodes",
+    port: "Port",
+    unwired: "unwired",
+    gates: "gates",
   },
   es: {
     backToSimulator: "Simulador",
@@ -428,6 +452,18 @@ export const TERNARY_STRINGS: Record<TernaryLang, TernaryStrings> = {
     langToggle: "Cambiar idioma a inglés",
     themeLight: "Claro",
     themeDark: "Oscuro",
+    circuitTitle: "Circuito ternario",
+    selectNodeHint: "Selecciona un nodo para cablear sus puertos",
+    inspectorTitle: "Inspector",
+    closeInspector: "Cerrar",
+    deleteNode: "Eliminar nodo",
+    inputLabel: "Etiqueta",
+    tritValue: "Valor trit",
+    feeds: "Alimenta a",
+    noDownstream: "Sin nodos posteriores",
+    port: "Puerto",
+    unwired: "sin cablear",
+    gates: "compuertas",
   },
 };
 
