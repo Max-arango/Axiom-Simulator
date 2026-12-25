@@ -12,6 +12,7 @@ import {
   type Vector,
 } from "@/lib/qutrit";
 import { QutritMathText } from "./qutrit-katex";
+import { QutritBloch3DSection, qutritWireLabel } from "./qutrit-bloch-3d";
 
 type Lang = "en" | "es";
 type StateVector = Vector;
@@ -221,7 +222,7 @@ function SimplexCard({
 }) {
   const dotColor = purityColor(purity);
   const gridLevels = [0.25, 0.5, 0.75];
-  const label = `${copy.qutrit} ${qutrit + 1}`;
+  const label = qutritWireLabel(qutrit);
 
   return (
     <section className="qutrit-panel-card" data-testid={`phase-local-q${qutrit}`}>
@@ -351,7 +352,7 @@ function SubSphereDisk({
         viewBox="-1.2 -1.2 2.4 2.4"
         className={diskClass}
         role="img"
-        aria-label={`${copy.qutrit} ${qutrit + 1} pair ${disk.pair} phase disk`}
+        aria-label={`${qutritWireLabel(qutrit)} pair ${disk.pair} phase disk`}
         data-testid={`phase-disk-q${qutrit}-${disk.pair}`}
         data-defined={disk.defined ? "true" : "false"}
       >
@@ -617,6 +618,8 @@ export function PhasePanel({
         </p>
       </section>
 
+      <QutritBloch3DSection reducedDensityMatrices={reducedDensityMatrices} lang={lang} />
+
       <section className="qutrit-panel-card" data-testid="phase-simplex-section">
         <h2 className="qutrit-panel-title mb-2">{copy.simplexTitle}</h2>
         <div className="qutrit-phase-grid">
@@ -648,7 +651,7 @@ export function PhasePanel({
               data-testid={`phase-subspheres-q${local.qutrit}`}
             >
               <h3 className="mb-2 font-display text-sm text-ink">
-                {copy.qutrit} {local.qutrit + 1}
+                {qutritWireLabel(local.qutrit)}
               </h3>
               <div className="grid grid-cols-3 gap-2">
                 {local.subSpheres.map((disk) => (

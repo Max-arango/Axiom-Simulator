@@ -149,7 +149,7 @@ describe("phase panel SSR markup", () => {
     expect(es).toMatch(/data-testid="phase-phi2-q1">indefinida/);
     expect(en).toContain("Phase geometry");
     expect(es).toContain("Geometría de fase");
-    expect(en).toContain("Qutrit");
+    expect(en).toContain("q₀");
   });
 
   it("dims the substate needle opacity with coherence for a partially coherent state", () => {

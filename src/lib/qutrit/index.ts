@@ -11,3 +11,4 @@ export * from "./research.ts";
 export * from "./serialization.ts";
 export * from "./phase.ts";
 export * from "./math-derivation.ts";
+export * from "./bloch3d.ts";
