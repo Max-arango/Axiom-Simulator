@@ -8,7 +8,7 @@
 // `respondToSolverMessage` is the single pure entry point: the worker and the
 // synchronous fallback in solverClient.ts both call it, so they behave identically.
 
-import { z } from "zod";
+import { z, type Infer } from "@/lib/schema";
 import { heat2dCrankNicolson } from "@/simulator/mathlab/pde/crankNicolson.ts";
 import { InvalidInputError } from "@/simulator/mathlab/core/errors.ts";
 import { compileThermalField, MAX_FIELD_SOURCE_CHARS } from "@/thermal/field.ts";
@@ -43,8 +43,8 @@ const solveParams = z.object({
 
 const request = solveParams.extend({ v: z.literal(SOLVER_PROTOCOL_VERSION), id: z.number().int() });
 
-export type ThermalSolveParamsData = z.infer<typeof solveParams>;
-export type ThermalSolveRequest = z.infer<typeof request>;
+export type ThermalSolveParamsData = Infer<typeof solveParams>;
+export type ThermalSolveRequest = Infer<typeof request>;
 
 /** What the UI needs from a solve; plain data, safe to clone across the worker boundary. */
 export interface ThermalSolution {
@@ -64,26 +64,26 @@ export type SolverResponse =
   | { v: typeof SOLVER_PROTOCOL_VERSION; id: number; ok: true; solution: ThermalSolution }
   | { v: typeof SOLVER_PROTOCOL_VERSION; id: number; ok: false; error: { name: string; message: string } };
 
-function sampler2d(spec: z.infer<typeof fieldSpec>): (x: number, y: number) => number {
+function sampler2d(spec: Infer<typeof fieldSpec>): (x: number, y: number) => number {
   if (spec.kind === "constant") return () => spec.value;
   const field = compileThermalField(spec.source, ["x", "y"]);
   return (x, y) => field.evaluate(x, y);
 }
 
-function sampler3d(spec: z.infer<typeof fieldSpec>): (x: number, y: number, t: number) => number {
+function sampler3d(spec: Infer<typeof fieldSpec>): (x: number, y: number, t: number) => number {
   if (spec.kind === "constant") return () => spec.value;
   const field = compileThermalField(spec.source, ["x", "y", "t"]);
   return (x, y, t) => field.evaluate(x, y, t);
 }
 
-function dirichletValue(side: z.infer<typeof boundarySide>): number {
+function dirichletValue(side: Infer<typeof boundarySide>): number {
   if (side.kind !== "dirichlet") {
     throw new InvalidInputError("Crank–Nicolson supports Dirichlet boundaries only");
   }
   return side.value;
 }
 
-function toBoundarySpec(side: z.infer<typeof boundarySide>): BoundarySpec {
+function toBoundarySpec(side: Infer<typeof boundarySide>): BoundarySpec {
   return side;
 }
 

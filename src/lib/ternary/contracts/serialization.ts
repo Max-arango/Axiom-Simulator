@@ -13,7 +13,7 @@
 // `parseLegacyCircuitPayload`, which upgrades either the historical raw
 // circuit object or the `{ version: 1, circuit }` envelope to schemaVersion 1.
 
-import { z } from "zod";
+import { z, type Infer, type ZodError } from "../../schema.ts";
 import { isTritValueForSystem } from "./policies.ts";
 import {
   executionTraceSchema,
@@ -44,7 +44,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function issuesToMessage(error: z.ZodError): string {
+function issuesToMessage(error: ZodError): string {
   return error.issues
     .map((issue) => {
       const path = issue.path.length > 0 ? issue.path.join(".") : "<root>";
@@ -175,12 +175,12 @@ export const versionedExperimentRecordV1Schema = z.object({
   experiment: experimentRecordSchema,
 });
 
-export type CircuitV1 = z.infer<typeof circuitV1Schema>;
-export type VersionedCircuitV1 = z.infer<typeof versionedCircuitV1Schema>;
-export type VersionedExecutionTraceV1 = z.infer<
+export type CircuitV1 = Infer<typeof circuitV1Schema>;
+export type VersionedCircuitV1 = Infer<typeof versionedCircuitV1Schema>;
+export type VersionedExecutionTraceV1 = Infer<
   typeof versionedExecutionTraceV1Schema
 >;
-export type VersionedExperimentRecordV1 = z.infer<
+export type VersionedExperimentRecordV1 = Infer<
   typeof versionedExperimentRecordV1Schema
 >;
 

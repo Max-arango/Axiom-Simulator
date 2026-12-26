@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ZodError } from "zod";
+import { ZodError } from "@/lib/schema";
 import { db } from "@/lib/db";
 import {
   getSessionUser,

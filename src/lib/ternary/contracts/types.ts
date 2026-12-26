@@ -2,7 +2,7 @@
 //
 // This module defines names, shapes and runtime schemas only. It contains no
 // gate tables, arithmetic, conversion or simulation logic, and it imports only
-// from "zod". Engines (representation, logic, arithmetic, circuit, sequential)
+// from "../../schema.ts". Engines (representation, logic, arithmetic, circuit, sequential)
 // own the math; these contracts are the shared vocabulary they agree on.
 //
 // CANONICAL CONVENTIONS (ADR-001):
@@ -12,7 +12,7 @@
 //   - a Trit only means something together with its TritSystem; conversion is
 //     explicit and never implicit.
 
-import { z } from "zod";
+import { z } from "../../schema.ts";
 
 /** The two canonical digit systems. */
 export type TritSystem = "balanced" | "unbalanced";
