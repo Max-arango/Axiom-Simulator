@@ -15,9 +15,9 @@ function inline(t: string): string {
 
 export function renderMarkdownToHtml(source: string): string {
   return source.split("\n").map((line) => {
-    if (line.startsWith("# ")) return `<h3 class="text-base font-semibold text-stone-100">${inline(line.slice(2))}</h3>`;
-    if (line.startsWith("## ")) return `<h4 class="text-sm font-semibold text-vermilion-200">${inline(line.slice(3))}</h4>`;
+    if (line.startsWith("# ")) return `<h3>${inline(line.slice(2))}</h3>`;
+    if (line.startsWith("## ")) return `<h4>${inline(line.slice(3))}</h4>`;
     if (!line.trim()) return "<div class='h-2'></div>";
-    return `<p class="text-sm text-stone-300">${inline(line)}</p>`;
+    return `<p>${inline(line)}</p>`;
   }).join("");
 }
