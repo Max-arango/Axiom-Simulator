@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { emptyExperiment, newId, type Experiment, type Cell, type CellKind } from "./types.ts";
+import { emptyExperiment, newId, type Experiment, type Cell, type CellKind, type LabCell, type LabId } from "./types.ts";
+import { findLabPreset } from "./labPresets.ts";
 import { serialize, deserialize } from "./serialize.ts";
 import { EXAMPLES } from "./examples.ts";
 
@@ -26,6 +27,11 @@ interface NotebookState {
   lastKey: string | null; // for coalescing rapid edits (slider drags) into one undo step
 
   addCell: (kind: CellKind, at?: number) => void;
+  /** Inserts a lab reference cell, optionally pre-filled from a notebook lab preset. Returns the new cell id. */
+  addLabCell: (lab: LabId, presetId?: string, at?: number) => string;
+  /** Replaces every cell with a starter notebook (text, expression, analysis). */
+  loadStarter: () => void;
+  clearAll: () => void;
   updateCell: (id: string, patch: Partial<Cell>, coalesceKey?: string) => void;
   deleteCell: (id: string) => void;
   moveCell: (id: string, dir: -1 | 1) => void;
@@ -45,7 +51,28 @@ function defaultCell(kind: CellKind): Cell {
     case "parameter": return { id: newId("p"), kind, name: "a", value: 1, min: -5, max: 5, step: 0.1 };
     case "expression": return { id: newId("e"), kind, name: "f", source: "x^2" };
     case "analysis": return { id: newId("a"), kind, targetName: "f" };
+    case "lab": return defaultLabCell("ternary");
   }
+}
+
+const LAB_DEFAULT_TITLES: Record<LabId, string> = { ternary: "Ternary Lab circuit", qutrit: "Qutrit Lab circuit", cpu: "Axiom-T9 program" };
+
+export function defaultLabCell(lab: LabId, presetId?: string): LabCell {
+  const preset = presetId ? findLabPreset(presetId) : undefined;
+  if (preset && preset.lab === lab) {
+    return { id: newId("l"), kind: "lab", lab, title: preset.title.en, notes: preset.description.en, link: preset.link, source: preset.source, qutrits: preset.qutrits };
+  }
+  return { id: newId("l"), kind: "lab", lab, title: LAB_DEFAULT_TITLES[lab], notes: "", link: "", source: "", qutrits: lab === "qutrit" ? 1 : 0 };
+}
+
+export function starterExperiment(): Experiment {
+  const e = emptyExperiment("My notebook");
+  e.cells = [
+    { id: newId("m"), kind: "markdown", source: "# My notebook\n\nWrite notes with $math$ here, then define an expression below." },
+    { id: newId("e"), kind: "expression", name: "f", source: "x^2 - 2" },
+    { id: newId("a"), kind: "analysis", targetName: "f" },
+  ];
+  return e;
 }
 
 export const useNotebook = create<NotebookState>((set) => {
@@ -68,6 +95,16 @@ export const useNotebook = create<NotebookState>((set) => {
       const i = at ?? cells.length;
       return [...cells.slice(0, i), c, ...cells.slice(i)];
     })),
+    addLabCell: (lab, presetId, at) => {
+      const c = defaultLabCell(lab, presetId);
+      set((s) => editCells(s, (cells) => {
+        const i = at ?? cells.length;
+        return [...cells.slice(0, i), c, ...cells.slice(i)];
+      }));
+      return c.id;
+    },
+    loadStarter: () => set((s) => commit(s, starterExperiment())),
+    clearAll: () => set((s) => commit(s, { ...s.exp, cells: [] })),
     updateCell: (id, patch, coalesceKey) => set((s) => editCells(s, (cells) => cells.map((c) => (c.id === id ? { ...c, ...patch } as Cell : c)), coalesceKey)),
     deleteCell: (id) => set((s) => editCells(s, (cells) => cells.filter((c) => c.id !== id))),
     moveCell: (id, dir) => set((s) => editCells(s, (cells) => {

@@ -42,6 +42,7 @@ export function run(exp: Experiment, cellId: string): CellOutput {
 
   switch (cell.kind) {
     case "markdown": return { kind: "none" };
+    case "lab": return { kind: "none" };
     case "parameter": return { kind: "parameter", value: cell.value };
     case "expression": {
       try {

@@ -1,4 +1,5 @@
-import { FORMAT, FORMAT_VERSION, LIMITS, type Experiment, type Cell } from "./types.ts";
+import { FORMAT, FORMAT_VERSION, LAB_IDS, LIMITS, type Experiment, type Cell, type LabId } from "./types.ts";
+import { checkLabLink } from "./labLinks.ts";
 
 // Experiment files / share payloads are UNTRUSTED. Deserialization is purely
 // declarative JSON parsing + schema validation + resource limits. Never eval,
@@ -42,6 +43,29 @@ function validateCell(c: unknown, i: number, errors: string[], exprNames: Set<st
     case "analysis":
       if (!isStr(cell.targetName)) errors.push(`cell ${i}: analysis targetName must be a string`);
       break;
+    case "lab": {
+      const lab = cell.lab;
+      if (!isStr(lab) || !LAB_IDS.some((id) => id === lab)) { errors.push(`cell ${i}: lab must be one of ${LAB_IDS.join(", ")}`); break; }
+      const labId = LAB_IDS.find((id): id is LabId => id === lab);
+      if (!labId) break;
+      const bounded = (key: string, max: number) => {
+        const v = cell[key];
+        if (!isStr(v)) errors.push(`cell ${i}: lab ${key} must be a string`);
+        else if (v.length > max) errors.push(`cell ${i}: lab ${key} too long (> ${max})`);
+      };
+      bounded("title", LIMITS.maxLabTitleLen);
+      bounded("notes", LIMITS.maxLabNotesLen);
+      bounded("source", LIMITS.maxLabSourceLen);
+      if (!isStr(cell.link)) errors.push(`cell ${i}: lab link must be a string`);
+      else if (cell.link.length > LIMITS.maxLabLinkLen) errors.push(`cell ${i}: lab link too long (> ${LIMITS.maxLabLinkLen})`);
+      else {
+        const check = checkLabLink(labId, cell.link);
+        if (!check.ok) errors.push(`cell ${i}: lab link rejected (${check.reason})`);
+      }
+      if (!isFiniteNum(cell.qutrits) || !Number.isInteger(cell.qutrits) || cell.qutrits < 0 || cell.qutrits > LIMITS.maxQutrits)
+        errors.push(`cell ${i}: lab qutrits must be an integer between 0 and ${LIMITS.maxQutrits}`);
+      break;
+    }
     default:
       errors.push(`cell ${i}: unknown kind "${String(cell.kind)}"`);
   }
@@ -103,4 +127,4 @@ export function diff(a: Experiment, b: Experiment): string[] {
   for (const [id, cb] of B) if (!A.has(id)) out.push(`added ${cb.kind} cell${label(cb)}`);
   return out;
 }
-const label = (c: Cell) => ("name" in c ? ` "${c.name}"` : c.kind === "analysis" ? ` → ${c.targetName}` : "");
+const label = (c: Cell) => ("name" in c ? ` "${c.name}"` : c.kind === "analysis" ? ` → ${c.targetName}` : c.kind === "lab" ? ` (${c.lab})` : "");

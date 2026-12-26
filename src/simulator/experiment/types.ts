@@ -13,9 +13,19 @@ export const LIMITS = {
   maxSourceLen: 2000,
   maxParamMagnitude: 1e6,
   maxNameLen: 40,
+  maxLabTitleLen: 120,
+  maxLabNotesLen: 2000,
+  maxLabLinkLen: 8000,
+  maxLabSourceLen: 8000,
+  maxQutrits: 3,
 } as const;
 
-export type CellKind = "markdown" | "parameter" | "expression" | "analysis";
+export type CellKind = "markdown" | "parameter" | "expression" | "analysis" | "lab";
+
+/** Specialized labs that a notebook can reference (ADR-008: referenced by link/metadata only). */
+export type LabId = "ternary" | "qutrit" | "cpu";
+export const LAB_IDS: readonly LabId[] = ["ternary", "qutrit", "cpu"];
+export const LAB_PATHS: Record<LabId, string> = { ternary: "/ternary", qutrit: "/qutrit", cpu: "/cpu" };
 
 export interface MarkdownCell { id: string; kind: "markdown"; source: string }
 export interface ParameterCell { id: string; kind: "parameter"; name: string; value: number; min: number; max: number; step: number }
@@ -24,7 +34,26 @@ export interface ExpressionCell { id: string; kind: "expression"; name: string; 
 /** Inspects an object defined by an ExpressionCell (by its `name`). */
 export interface AnalysisCell { id: string; kind: "analysis"; targetName: string }
 
-export type Cell = MarkdownCell | ParameterCell | ExpressionCell | AnalysisCell;
+/**
+ * Reference to a specialized lab. Stores only plain metadata: an optional
+ * `#s=` share link (ternary / qutrit), an assembly snippet (cpu), a title and
+ * notes. No lab engine is imported, so the notebook stays decoupled.
+ */
+export interface LabCell {
+  id: string;
+  kind: "lab";
+  lab: LabId;
+  title: string;
+  notes: string;
+  /** Share link: "" (lab home) or a path/URL of the same lab with an optional `#s=` fragment. */
+  link: string;
+  /** Assembly source, used by cpu lab cells (empty for other labs). */
+  source: string;
+  /** Qutrit count for qutrit lab cells (0 = unspecified). */
+  qutrits: number;
+}
+
+export type Cell = MarkdownCell | ParameterCell | ExpressionCell | AnalysisCell | LabCell;
 
 export interface ExperimentMetadata {
   title: string;
