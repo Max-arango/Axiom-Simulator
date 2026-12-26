@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore, type DragEvent } from "react";
-import { z } from "zod";
+import { z } from "@/lib/schema";
 import { buildShareUrl } from "@/lib/share-url";
 import {
   GATE_ARITY,

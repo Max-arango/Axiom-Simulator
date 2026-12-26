@@ -5,7 +5,7 @@
 // wrap/saturate/extend or error/zero mean. Keeping the choice explicit prevents
 // silent overflow or division semantics (ADR-004).
 
-import { z } from "zod";
+import { z } from "../../schema.ts";
 import {
   DEFAULT_TRYTE_WIDTH,
   MAX_WORD_WIDTH,

@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useState, useSyncExternalStore } from "react";
-import { z } from "zod";
+import { z } from "@/lib/schema";
 import { readShareFragment, decodeSharePayload } from "@/lib/share-url";
 import { parseCircuit, type System, type Circuit } from "@/lib/ternary";
 import { Converter } from "./converter";
