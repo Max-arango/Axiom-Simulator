@@ -17,6 +17,7 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const ANCHORS: Record<string, { commit: string; date: string; committedAt: string }> = {
+  "labs-qa-p2-stability": { commit: "6993b71", date: "2026-12-29", committedAt: "2026-12-29T22:39:10.000Z" },
   "qutrit-3d-bloch-analog": { commit: "2c81f31", date: "2026-12-25", committedAt: "2026-12-25T10:49:22.000Z" },
   "ternary-wire-schematic": { commit: "9a1e95f", date: "2026-12-25", committedAt: "2026-12-25T10:47:30.000Z" },
   "qutrit-wave-2c-integration": { commit: "b549fd2", date: "2026-12-23", committedAt: "2026-12-23T11:01:44.000Z" },
@@ -71,8 +72,9 @@ function allItems(releases: readonly ChangelogRelease[]): ChangelogItem[] {
 }
 
 describe("changelog milestones", () => {
-  it("lists the forty-three verified releases, newest commit first", () => {
+  it("lists the forty-four verified releases, newest commit first", () => {
     expect(CHANGELOG_RELEASES.map((release) => release.id)).toEqual([
+      "labs-qa-p2-stability",
       "qutrit-3d-bloch-analog",
       "ternary-wire-schematic",
       "qutrit-wave-2c-integration",

@@ -268,7 +268,16 @@ export function TernaryLab() {
               title={theme === "dark" ? t.themeToggleToLight : t.themeToggleToDark}
               className="focusable inline-flex min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 sm:h-8 items-center justify-center gap-1 rounded-lg border border-line bg-void-soft/80 px-2.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 shadow-sm"
             >
-              <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>
+              {theme === "dark" ? (
+                <svg viewBox="0 0 16 16" width="14" height="14" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="8" cy="8" r="3" />
+                  <path d="M8 1v1.8M8 13.2V15M1 8h1.8M13.2 8H15M3.05 3.05l1.27 1.27M11.68 11.68l1.27 1.27M3.05 12.95l1.27-1.27M11.68 4.32l1.27-1.27" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 16 16" width="14" height="14" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3z" />
+                </svg>
+              )}
               <span className="hidden sm:inline">{theme === "dark" ? t.themeLight : t.themeDark}</span>
             </button>
             <button

@@ -66,6 +66,72 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "labs-qa-p2-stability",
+    milestone: "Labs QA P2 stability fixes",
+    title: copy("Stability, accessibility, and performance fixes across Ternary, Qutrit, and CPU labs", "Correcciones de estabilidad, accesibilidad y rendimiento en los laboratorios Ternary, Qutrit y CPU"),
+    summary: copy(
+      "Commit 6993b71 on 2026-12-29. It resolves QA findings and improves usability and resource use in /ternary, /qutrit, and /cpu, with more complete Spanish translations and a document language that follows the selected language.",
+      "Commit 6993b71 del 2026-12-29. Resuelve hallazgos de QA y mejora la usabilidad y el uso de recursos en /ternary, /qutrit y /cpu, con traducciones al español más completas y un idioma del documento que sigue el idioma seleccionado.",
+    ),
+    date: "2026-12-29",
+    committedAt: "2026-12-29T22:39:10.000Z",
+    commit: "6993b71",
+    commitFull: "6993b7182da16a020ff3c2979e57699d5355dedd",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "labs-qa-p2-ternary",
+        category: "fixed",
+        title: copy("Ternary Lab mobile header and Spanish workbench", "Encabezado móvil y entorno en español de Ternary Lab"),
+        detail: copy(
+          "/ternary uses a compact two-row mobile header that shrinks from 371 px to about 105 px at 360 px and scrolls away with the page. Its modules, gate descriptions, validation messages, and sharing errors are available in Spanish. Fixes also cover stale gate tooltips, empty circuits, cyclic shared links, sequential preset inputs, automatic evaluation after input changes, restored circuit names, shortcuts dialog and node accessibility, light-theme output contrast, and mobile tab scrolling hints. Commit: d1abc49.",
+          "/ternary usa un encabezado móvil compacto de dos filas que pasa de 371 px a unos 105 px en pantallas de 360 px y se desplaza junto con la página. Sus módulos, descripciones de compuertas, mensajes de validación y errores al compartir están disponibles en español. También se corrigen las descripciones emergentes de compuertas que quedaban en pantalla, los circuitos vacíos, los enlaces compartidos con ciclos, las entradas de preajustes secuenciales, la evaluación automática al cambiar entradas, la restauración de nombres de circuitos, la accesibilidad del diálogo de atajos y de los nodos, el contraste de las salidas en el tema claro y la indicación de desplazamiento de las pestañas móviles. Commit: d1abc49.",
+        ),
+        commits: ["d1abc49"],
+      },
+      {
+        id: "labs-qa-p2-qutrit",
+        category: "fixed",
+        title: copy("Qutrit Lab bounded imports, shared links, and accessible controls", "Importaciones limitadas, enlaces compartidos y controles accesibles en Qutrit Lab"),
+        detail: copy(
+          "/qutrit rejects imported files over 256 KB and circuits over 512 steps with translated messages while keeping the current circuit. Shared #s= links load in the same tab, and sharing notices are available in English and Spanish. The angle and step sliders expose accessible names and values. Docs and Math render formulas correctly, the 3D viewer supports keyboard rotation and a fallback message, mobile theme and undo/redo buttons use clear SVG icons, metrics and presets are translated, and the Math tab renders only expanded steps to reduce memory and DOM usage. Commit: 17ac80e, 9f1e41a, a64de50, 6993b71.",
+          "/qutrit rechaza archivos importados de más de 256 KB y circuitos de más de 512 pasos con mensajes traducidos, y conserva el circuito actual. Los enlaces compartidos #s= se cargan en la misma pestaña y los avisos al compartir están disponibles en inglés y español. Los controles deslizantes de ángulo y de pasos tienen nombres y valores accesibles. Docs y Matemática muestran correctamente las fórmulas, el visor 3D permite rotar con el teclado y muestra un aviso alternativo, los botones móviles de tema, deshacer y rehacer usan iconos SVG claros, las métricas y los preajustes están traducidos, y la pestaña Matemática solo renderiza los pasos expandidos para reducir la memoria y el DOM. Commit: 17ac80e, 9f1e41a, a64de50, 6993b71.",
+        ),
+        commits: ["17ac80e", "9f1e41a", "a64de50", "6993b71"],
+      },
+      {
+        id: "labs-qa-p2-cpu",
+        category: "fixed",
+        title: copy("Virtual CPU consistent execution, bounded imports, and contrast", "Ejecución coherente, importaciones limitadas y contraste en Virtual CPU"),
+        detail: copy(
+          "/cpu blocks Run, Step, and Play after the source is edited or imported, or when assembly fails, until the program is assembled again. Ctrl/Cmd+Enter assembles from inside the editor, and Play stops at Max Cycles. Imports over 64 KB or 2,000 lines are rejected with clear messages. Both themes meet WCAG AA contrast and show visible keyboard focus. Empty programs are rejected, all assembler errors are reported together, presets and errors are translated into Spanish, and long execution traces render far fewer DOM nodes. Commit: 3b8d8eb.",
+          "/cpu bloquea Run, Step y Play después de editar o importar el código, o cuando falla el ensamblado, hasta que el programa se vuelva a ensamblar. Ctrl/Cmd+Enter ensambla desde el editor y Play se detiene al llegar a Max Cycles. Las importaciones de más de 64 KB o 2.000 líneas se rechazan con mensajes claros. Ambos temas cumplen el contraste WCAG AA y muestran el foco del teclado. Los programas vacíos se rechazan, todos los errores del ensamblador se muestran juntos, los preajustes y los errores están traducidos al español, y las trazas de ejecución largas renderizan muchos menos nodos DOM. Commit: 3b8d8eb.",
+        ),
+        commits: ["3b8d8eb"],
+      },
+      {
+        id: "labs-qa-p2-language",
+        category: "fixed",
+        title: copy("Document language follows lab settings", "El idioma del documento sigue la configuración del laboratorio"),
+        detail: copy(
+          "Each of the three lab pages sets the document language to English or Spanish after hydration, matching the selected language, and restores the previous document language when leaving the lab. Commit: 6993b71.",
+          "Cada una de las tres páginas de laboratorio establece el idioma del documento en inglés o español después de la hidratación, según el idioma seleccionado, y restaura el idioma anterior del documento al salir del laboratorio. Commit: 6993b71.",
+        ),
+        commits: ["6993b71"],
+      },
+      {
+        id: "labs-qa-p2-verified",
+        category: "verified",
+        title: copy("Lab regression and Playwright coverage", "Cobertura de regresión y de Playwright de los laboratorios"),
+        detail: copy(
+          "Adds unit and component regression tests in src/lib/cpu, src/lib/qutrit, src/lib/ternary, src/components/cpu, src/components/qutrit and src/components/ternary, extends e2e/cpu-lab.spec.ts, and adds e2e/qutrit-qa-p2.spec.ts and e2e/ternary-qa-p2.spec.ts. Commit: 6993b71.",
+          "Añade pruebas de regresión unitarias y de componentes en src/lib/cpu, src/lib/qutrit, src/lib/ternary, src/components/cpu, src/components/qutrit y src/components/ternary, amplía e2e/cpu-lab.spec.ts y añade e2e/qutrit-qa-p2.spec.ts y e2e/ternary-qa-p2.spec.ts. Commit: 6993b71.",
+        ),
+        commits: ["6993b71"],
+      },
+    ],
+  },
+  {
     id: "qutrit-3d-bloch-analog",
     milestone: "Qutrit Lab 3D Bloch-analog viewer",
     title: copy("Qutrit Lab interactive 3D Bloch-analog viewer", "Visor 3D interactivo análogo a Bloch en Qutrit Lab"),

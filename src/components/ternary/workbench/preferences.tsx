@@ -550,6 +550,12 @@ export const TERNARY_LIGHT_CSS = TERNARY_CONTRAST_CSS + `
 [data-ternary-theme="light"] [class*="from-void"] {
   --tw-gradient-from: rgba(250, 249, 245, 0.95);
 }
+[data-ternary-theme="light"] [data-testid="ternary-tabs-scroll-left"] {
+  background-image: linear-gradient(to right, #faf9f5, rgba(250, 249, 245, 0.8), transparent);
+}
+[data-ternary-theme="light"] [data-testid="ternary-tabs-scroll-right"] {
+  background-image: linear-gradient(to left, #faf9f5, rgba(250, 249, 245, 0.8), transparent);
+}
 [data-ternary-theme="light"] [class*="to-void"] {
   --tw-gradient-to: rgba(241, 239, 231, 0.9);
 }

@@ -4,6 +4,21 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## Stability, accessibility, and performance fixes across Ternary, Qutrit, and CPU labs — 2026-12-29
+
+Anchor: [`6993b71`](https://github.com/Max-arango/Axiom-Simulator/commit/6993b7182da16a020ff3c2979e57699d5355dedd) (integration commit on `fix/qa-p2-labs`). It resolves QA findings and improves usability and resource use in /ternary, /qutrit, and /cpu, with more complete Spanish translations and a document language that follows the selected language. Package version 0.2.1.
+
+### Fixed
+
+- **Ternary Lab mobile header and Spanish workbench** (`d1abc49`). /ternary uses a compact two-row mobile header that shrinks from 371 px to about 105 px at 360 px and scrolls away with the page. Its modules, gate descriptions, validation messages, and sharing errors are available in Spanish. Fixes also cover stale gate tooltips, empty circuits, cyclic shared links, sequential preset inputs, automatic evaluation after input changes, restored circuit names, shortcuts dialog and node accessibility, light-theme output contrast, and mobile tab scrolling hints.
+- **Qutrit Lab bounded imports, shared links, and accessible controls** (`17ac80e`, `9f1e41a`, `a64de50`, `6993b71`). /qutrit rejects imported files over 256 KB and circuits over 512 steps with translated messages while keeping the current circuit. Shared #s= links load in the same tab, and sharing notices are available in English and Spanish. The angle and step sliders expose accessible names and values. Docs and Math render formulas correctly, the 3D viewer supports keyboard rotation and a fallback message, mobile theme and undo/redo buttons use clear SVG icons, metrics and presets are translated, and the Math tab renders only expanded steps to reduce memory and DOM usage.
+- **Virtual CPU consistent execution, bounded imports, and contrast** (`3b8d8eb`). /cpu blocks Run, Step, and Play after the source is edited or imported, or when assembly fails, until the program is assembled again. Ctrl/Cmd+Enter assembles from inside the editor, and Play stops at Max Cycles. Imports over 64 KB or 2,000 lines are rejected with clear messages. Both themes meet WCAG AA contrast and show visible keyboard focus. Empty programs are rejected, all assembler errors are reported together, presets and errors are translated into Spanish, and long execution traces render far fewer DOM nodes.
+- **Document language follows lab settings** (`6993b71`). Each of the three lab pages sets the document language to English or Spanish after hydration, matching the selected language, and restores the previous document language when leaving the lab.
+
+### Verified
+
+- **Lab regression and Playwright coverage** (`6993b71`). Adds unit and component regression tests in src/lib/cpu, src/lib/qutrit, src/lib/ternary, src/components/cpu, src/components/qutrit and src/components/ternary, extends e2e/cpu-lab.spec.ts, and adds e2e/qutrit-qa-p2.spec.ts and e2e/ternary-qa-p2.spec.ts.
+
 ## Qutrit Lab interactive 3D Bloch-analog viewer — 2026-12-25
 
 Anchor: [`2c81f31`](https://github.com/Max-arango/Axiom-Simulator/commit/2c81f314f1d5d7fd7bd77013a57a193a6407ffdc) (merge of pull request #54). It adds an interactive 3D Bloch-analog viewer to the /qutrit Phases panel, grounded in three peer-reviewed representations of SU(3) / spin-1 state space, as mathematical state-space geometry only. Package version 0.2.1.

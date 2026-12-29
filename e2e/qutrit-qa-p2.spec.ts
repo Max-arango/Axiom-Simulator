@@ -196,6 +196,7 @@ test("qutrit P2: mobile undo/redo icons and bilingual share notices", async ({ p
   }, new URL(shareUrl).hash);
   const notice = page.getByTestId("qutrit-share-notice");
   await expect(notice).toHaveText("Shared circuit loaded");
+  await page.getByTestId("qutrit-share").click();
   await expect(page.getByTestId("qutrit-share-status")).toHaveText("Link copied");
 
   await page.getByTestId("qutrit-lang-toggle").click();
