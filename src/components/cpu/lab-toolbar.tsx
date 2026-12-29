@@ -47,9 +47,9 @@ export function CpuLabToolbar({ theme, onToggleTheme, helpOpen, onToggleHelp }: 
         onClick={() => setCpuLang(lang === "en" ? "es" : "en")}
         className={TOOLBAR_BTN}
       >
-        <span className={lang === "en" ? "font-semibold text-vermilion" : ""}>EN</span>
+        <span className={lang === "en" ? "font-semibold text-vermilion-deep dark:text-vermilion-200" : ""}>EN</span>
         <span aria-hidden="true" className="text-graphite/50">/</span>
-        <span className={lang === "es" ? "font-semibold text-vermilion" : ""}>ES</span>
+        <span className={lang === "es" ? "font-semibold text-vermilion-deep dark:text-vermilion-200" : ""}>ES</span>
       </button>
 
       <button

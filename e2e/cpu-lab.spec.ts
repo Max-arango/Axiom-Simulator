@@ -249,3 +249,79 @@ test("virtual cpu lab P0: virtualized RAM keeps the DOM small and supports jumps
 
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+test("cpu P2: stale program blocked, Ctrl+Enter in editor, Play stops at Max Cycles, import cap", async ({ page }) => {
+  await page.goto("/cpu");
+  const editor = page.getByTestId("cpu-source-editor");
+  await expect(editor).toBeVisible();
+
+  // Edit without assembling: execution is blocked and status says modified.
+  await editor.fill("LDI R0, 7\nHALT");
+  await expect(page.getByTestId("cpu-assembly-status")).toHaveAttribute("data-sync", "modified");
+  await expect(page.getByTestId("cpu-run-btn")).toBeDisabled();
+  await expect(page.getByTestId("cpu-step-btn")).toBeDisabled();
+  await expect(page.getByTestId("cpu-play-btn")).toBeDisabled();
+
+  // Ctrl+Enter inside the editor assembles.
+  await editor.click();
+  await page.keyboard.press("Control+Enter");
+  await expect(page.getByTestId("cpu-assembly-status")).toHaveAttribute("data-sync", "ready");
+  await expect(page.getByTestId("cpu-run-btn")).toBeEnabled();
+  await page.getByTestId("cpu-run-btn").click();
+  await expect(page.getByTestId("cpu-reg-R0")).toContainText("7");
+
+  // Play respects Max Cycles.
+  await editor.fill("loop: JMP loop");
+  await editor.click();
+  await page.keyboard.press("Control+Enter");
+  await expect(page.getByTestId("cpu-assembly-status")).toHaveAttribute("data-sync", "ready");
+  await page.getByTestId("cpu-max-cycles-input").fill("20");
+  await page.getByLabel("Playback speed").selectOption("30");
+  await page.getByTestId("cpu-play-btn").click();
+  await expect(page.getByTestId("cpu-status-badge")).toContainText("MAX_CYCLES", { timeout: 15000 });
+  await expect(page.getByTestId("cpu-cycle-count")).toHaveText("20");
+
+  // Oversized import is rejected and the editor is unchanged.
+  const before = await editor.inputValue();
+  await page.getByTestId("cpu-import-input").setInputFiles({
+    name: "big.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, name: "big", source: "NOP\n".repeat(300000) })),
+  });
+  await expect(page.getByTestId("cpu-error")).toContainText("too large");
+  expect(await editor.inputValue()).toBe(before);
+});
+
+test("cpu re-QA: Play disabled when halted, error banner dismiss/clear, trace label", async ({ page }) => {
+  await page.goto("/cpu");
+  const editor = page.getByTestId("cpu-source-editor");
+  await editor.fill("LDI R0, 7\nHALT");
+  await page.getByTestId("cpu-assemble-btn").click();
+  await page.getByTestId("cpu-run-btn").click();
+  await expect(page.getByTestId("cpu-status-badge")).toContainText("HALTED");
+  await expect(page.getByTestId("cpu-play-btn")).toBeDisabled();
+  await expect(page.getByTestId("cpu-play-btn")).toContainText("Play");
+
+  await page.getByTestId("cpu-reset-btn").click();
+  await expect(page.getByTestId("cpu-play-btn")).toBeEnabled();
+
+  const bad = {
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ schemaVersion: 2, name: "x", source: "HALT" })),
+  };
+  await page.getByTestId("cpu-import-input").setInputFiles(bad);
+  await expect(page.getByTestId("cpu-error")).toContainText("schemaVersion must be 1");
+  await page.getByTestId("cpu-error-dismiss").click();
+  await expect(page.getByTestId("cpu-error")).toHaveCount(0);
+
+  await page.getByTestId("cpu-import-input").setInputFiles(bad);
+  await expect(page.getByTestId("cpu-error")).toBeVisible();
+  await page.getByTestId("cpu-lang-toggle").click();
+  await expect(page.getByTestId("cpu-error")).toHaveCount(0);
+
+  await page.getByTestId("cpu-import-input").setInputFiles(bad);
+  await expect(page.getByTestId("cpu-error")).toContainText("schemaVersion debe ser 1");
+  await editor.fill("NOP\nHALT");
+  await expect(page.getByTestId("cpu-error")).toHaveCount(0);
+});

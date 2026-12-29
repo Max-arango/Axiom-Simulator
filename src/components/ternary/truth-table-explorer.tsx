@@ -25,6 +25,8 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TritCell } from "./trit-cell";
+import { useTernaryLang } from "./workbench/preferences";
+import { TERNARY_MODULE_STRINGS } from "./workbench/module-strings";
 
 type Mode = "gates" | "custom";
 
@@ -88,6 +90,9 @@ export function TruthTableExplorer({
   const [customOutputs, setCustomOutputs] = useState<Record<string, Trit>>({});
   const [outputFilter, setOutputFilter] = useState<string>("all");
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const { lang } = useTernaryLang();
+  const tt = TERNARY_MODULE_STRINGS[lang].truthTable;
+  const docs = TERNARY_MODULE_STRINGS[lang].gateDocs;
 
   const outputValues = tritValues(system);
 
@@ -156,13 +161,13 @@ export function TruthTableExplorer({
   const copyText = async (text: string, what: string) => {
     try {
       if (typeof navigator === "undefined" || !navigator.clipboard) {
-        setCopyStatus("Clipboard unavailable; copy from the preview below.");
+        setCopyStatus(tt.clipboardUnavailable);
         return;
       }
       await navigator.clipboard.writeText(text);
-      setCopyStatus(`${what} copied to the clipboard.`);
+      setCopyStatus(tt.copied(what));
     } catch {
-      setCopyStatus(`Could not copy ${what}; use the preview below.`);
+      setCopyStatus(tt.copyFailed(what));
     }
   };
 
@@ -173,7 +178,7 @@ export function TruthTableExplorer({
         typeof URL === "undefined" ||
         typeof URL.createObjectURL !== "function"
       ) {
-        setCopyStatus("Download unavailable; copy from the preview below.");
+        setCopyStatus(tt.downloadUnavailable);
         return;
       }
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -183,9 +188,9 @@ export function TruthTableExplorer({
       link.download = `axiom-${system}-${source.replace(/[^a-z0-9-]+/gi, "-")}.csv`;
       link.click();
       URL.revokeObjectURL(href);
-      setCopyStatus("CSV download started.");
+      setCopyStatus(tt.downloadStarted);
     } catch {
-      setCopyStatus("Download failed; copy from the preview below.");
+      setCopyStatus(tt.downloadFailed);
     }
   };
 
@@ -195,7 +200,7 @@ export function TruthTableExplorer({
         <div className="flex flex-wrap items-end gap-4">
           <div className="space-y-1.5">
             <span className="text-[10px] font-semibold uppercase tracking-widest text-graphite block">
-              Mode
+              {tt.mode}
             </span>
             <ToggleGroup
               type="single"
@@ -209,10 +214,10 @@ export function TruthTableExplorer({
               }}
             >
               <ToggleGroupItem value="gates" className="px-4 font-mono text-xs">
-                Gate library
+                {tt.gateLibrary}
               </ToggleGroupItem>
               <ToggleGroupItem value="custom" className="px-4 font-mono text-xs">
-                Custom operator
+                {tt.customOperator}
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
@@ -223,11 +228,11 @@ export function TruthTableExplorer({
                 htmlFor="gate-select"
                 className="text-[10px] font-semibold uppercase tracking-widest text-graphite block"
               >
-                Gate
+                {tt.gate}
               </label>
               <select
                 id="gate-select"
-                aria-label="Gate"
+                aria-label={tt.gate}
                 value={gate}
                 onChange={(e) => setGate(e.target.value as GateName)}
                 className="border-input bg-transparent focus-visible:border-ring focus-visible:ring-ring/50 h-9 rounded-md border px-3 font-mono text-sm shadow-xs outline-none focus-visible:ring-[3px]"
@@ -242,7 +247,7 @@ export function TruthTableExplorer({
           ) : (
             <div className="space-y-1.5">
               <span className="text-[10px] font-semibold uppercase tracking-widest text-graphite block">
-                Inputs
+                {tt.inputs}
               </span>
               <ToggleGroup
                 type="single"
@@ -256,10 +261,10 @@ export function TruthTableExplorer({
                 }}
               >
                 <ToggleGroupItem value="1" className="px-3 font-mono text-xs">
-                  1 trit
+                  {tt.oneTrit}
                 </ToggleGroupItem>
                 <ToggleGroupItem value="2" className="px-3 font-mono text-xs">
-                  2 trits
+                  {tt.twoTrits}
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
@@ -267,7 +272,7 @@ export function TruthTableExplorer({
 
           <div className="space-y-1.5">
             <span className="text-[10px] font-semibold uppercase tracking-widest text-graphite block">
-              Output filter
+              {tt.outputFilter}
             </span>
             <ToggleGroup
               type="single"
@@ -278,7 +283,7 @@ export function TruthTableExplorer({
               }}
             >
               <ToggleGroupItem value="all" className="px-3 font-mono text-xs">
-                all
+                {tt.all}
               </ToggleGroupItem>
               {outputValues.map((value) => (
                 <ToggleGroupItem
@@ -296,14 +301,14 @@ export function TruthTableExplorer({
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line/50">
           <Badge variant={closed ? "secondary" : "destructive"}>
             {closed
-              ? `Domain-closed: { ${outputValues.join(", ")} }`
-              : `Out of domain: outputs must lie in { ${outputValues.join(", ")} }`}
+              ? tt.domainClosed(outputValues.join(", "))
+              : tt.outOfDomain(outputValues.join(", "))}
           </Badge>
           <Badge variant="outline" className="font-mono text-xs">
-            {`${rows.length} rows · arity ${arity}`}
+            {tt.rowsArity(rows.length, arity)}
           </Badge>
           {mode === "gates" && (
-            <span className="text-muted-foreground text-sm font-mono">{GATE_DOC[gate]}</span>
+            <span className="text-muted-foreground text-sm font-mono">{docs[gate] ?? GATE_DOC[gate]}</span>
           )}
         </div>
       </div>
@@ -318,7 +323,7 @@ export function TruthTableExplorer({
                 </TableHead>
               ))}
               <TableHead className="font-mono text-center text-xs text-graphite border-l border-line bg-void-soft/30">
-                out
+                {tt.out}
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -347,12 +352,15 @@ export function TruthTableExplorer({
                         <button
                           type="button"
                           onClick={() => cycleCustomOutput(row.inputs)}
-                          aria-label={`Output for ${row.inputs
-                            .map(
-                              (value, i) =>
-                                `${i === 0 ? "a" : "b"}=${tritLabel(value, system)}`,
-                            )
-                            .join(", ")}: ${tritLabel(output, system)}; click to cycle`}
+                          aria-label={tt.outputFor(
+                            row.inputs
+                              .map(
+                                (value, i) =>
+                                  `${i === 0 ? "a" : "b"}=${tritLabel(value, system)}`,
+                              )
+                              .join(", "),
+                            tritLabel(output, system),
+                          )}
                           className="focus-visible:ring-ring focus-visible:ring-offset-background rounded-md outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
                         >
                           <TritCell value={output} system={system} />
@@ -371,13 +379,13 @@ export function TruthTableExplorer({
 
       {visibleRows.length === 0 && (
         <p className="text-muted-foreground text-sm p-4 text-center">
-          No rows match this output filter.
+          {tt.noRows}
         </p>
       )}
 
       <details className="rounded-lg border border-line bg-void/40 p-4 space-y-3">
         <summary className="cursor-pointer text-[10px] font-semibold uppercase tracking-widest text-graphite select-none hover:text-foreground transition-colors">
-          Export & data
+          {tt.exportData}
         </summary>
         <div className="space-y-3 pt-2">
           <div className="flex flex-wrap gap-2">
@@ -389,7 +397,7 @@ export function TruthTableExplorer({
                 void copyText(json, "JSON");
               }}
             >
-              Copy JSON
+              {tt.copyJson}
             </Button>
             <Button
               type="button"
@@ -399,7 +407,7 @@ export function TruthTableExplorer({
                 void copyText(csv, "CSV");
               }}
             >
-              Copy CSV
+              {tt.copyCsv}
             </Button>
             <Button
               type="button"
@@ -407,7 +415,7 @@ export function TruthTableExplorer({
               size="sm"
               onClick={downloadCsv}
             >
-              Download CSV
+              {tt.downloadCsv}
             </Button>
           </div>
           {copyStatus && (
@@ -416,7 +424,7 @@ export function TruthTableExplorer({
             </p>
           )}
           <pre
-            aria-label="Active table JSON preview"
+            aria-label={tt.previewLabel}
             className="bg-muted/50 max-h-48 overflow-auto rounded-md border border-line p-3 font-mono text-xs text-foreground/80"
           >
             {json}

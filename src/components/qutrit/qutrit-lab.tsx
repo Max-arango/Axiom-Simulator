@@ -13,6 +13,7 @@ import {
 import {
   buildShareUrl,
   decodeSharePayload,
+  type DecodeResult,
   readShareFragment,
 } from "@/lib/share-url";
 import {
@@ -22,8 +23,11 @@ import {
   type TwoQutritGateName,
   type QutritGateStep,
   parseCircuitDocument,
+  type CircuitParseErrorCode,
   serializeCircuit,
   QutritCircuitDocumentSchema,
+  MAX_QUTRIT_CIRCUIT_STEPS,
+  MAX_QUTRIT_IMPORT_BYTES,
   type QutritCircuitDocument,
   type QutritCircuitSnapshot,
   type NoiseChannel,
@@ -59,7 +63,13 @@ import {
 import { moveStep as moveStepsToSlot, moveStepToWire } from "./gate-dnd";
 import { useQutritShortcuts, type QutritTab } from "./use-qutrit-shortcuts";
 import type { QutritGateId } from "./gate-docs";
-import { useQutritLang, useQutritTheme, useQutritText, type QutritTextKey } from "./qutrit-prefs";
+import {
+  useQutritLang,
+  useQutritTheme,
+  useQutritText,
+  type QutritLang,
+  type QutritTextKey,
+} from "./qutrit-prefs";
 import type { QutritShortcutsDialogProps } from "./shortcuts-dialog";
 import "./qutrit-theme.css";
 
@@ -133,14 +143,25 @@ const TABS: readonly { id: QutritTab; key: QutritTextKey; label: string }[] = [
   { id: "docs", key: "tabDocs", label: "Docs" },
 ];
 
-const PRESET_LABELS: Record<string, string> = {
+const PRESET_LABELS: Record<QutritLang, Record<string, string>> = {
+  en: {
   "equal-superposition": "Equal 3-Level Superposition H₃|0⟩",
   "generalized-bell": "Generalized 2-Qutrit Bell State (|00⟩+|11⟩+|22⟩)/√3",
   "phase-interference": "Qutrit Phase Interference",
   "weyl-heisenberg": "Weyl-Heisenberg Shift-Clock Commutation",
   ghz3: "3-Qutrit GHZ State (|000⟩+|111⟩+|222⟩)/√3",
   "sum-chain-3": "3-Qutrit Phase Sum Chain",
-  "fourier-entangle-3": "3-Qutrit Fourier Entangle",
+    "fourier-entangle-3": "3-Qutrit Fourier Entangle",
+  },
+  es: {
+    "equal-superposition": "Superposición equitativa de 3 niveles H₃|0⟩",
+    "generalized-bell": "Estado de Bell generalizado de 2 qutrits (|00⟩+|11⟩+|22⟩)/√3",
+    "phase-interference": "Interferencia de fase de qutrit",
+    "weyl-heisenberg": "Conmutación desplazamiento-reloj de Weyl-Heisenberg",
+    ghz3: "Estado GHZ de 3 qutrits (|000⟩+|111⟩+|222⟩)/√3",
+    "sum-chain-3": "Cadena de suma de fases de 3 qutrits",
+    "fourier-entangle-3": "Entrelazamiento de Fourier de 3 qutrits",
+  },
 };
 
 const STORAGE_PREFIX = "axiom.qutrit.";
@@ -183,11 +204,39 @@ function serverSavedNames(): readonly string[] {
   return EMPTY_SAVED;
 }
 
+type ShareErrorReason = Exclude<DecodeResult<unknown>, { ok: true }>["reason"];
+
+const SHARE_ERROR_ES: Record<ShareErrorReason, string> = {
+  malformed: "el enlace está incompleto o dañado.",
+  "unsupported-version": "el formato o la versión del enlace no es compatible.",
+  "lab-mismatch": "el enlace pertenece a otro laboratorio.",
+  schema: "el enlace no contiene un circuito de qutrits válido.",
+  "too-large": "el circuito compartido supera el tamaño máximo permitido.",
+};
+
+const QUTRIT_SHARE_TEXT = {
+  en: {
+    tooLarge: "Circuit too large for URL sharing. Downloading JSON export instead.",
+    buildFailed: "Failed to build share URL.",
+    copied: "Link copied",
+    copyFailed: "Copy failed; use the URL below:",
+  },
+  es: {
+    tooLarge: "El circuito es demasiado grande para compartirlo por URL. Se descarga la exportación JSON.",
+    buildFailed: "No se pudo crear el enlace para compartir.",
+    copied: "Enlace copiado",
+    copyFailed: "No se pudo copiar; usa la URL de abajo:",
+  },
+} as const;
+
+type QutritShareStatus = keyof (typeof QUTRIT_SHARE_TEXT)["en"];
+
 let cachedQutritRawHash: string | null = null;
 let cachedQutritState: {
   state: QutritLabState;
   notice: string | null;
   noticeType: "ok" | "error";
+  errorReason?: ShareErrorReason;
 } | null = null;
 
 function getQutritHashState() {
@@ -230,9 +279,28 @@ function getQutritHashState() {
       state: EMPTY_QUTRIT_STATE,
       notice: `Invalid share link: ${res.error}`,
       noticeType: "error" as const,
+      errorReason: res.reason,
     };
   }
   return cachedQutritState;
+}
+
+function subscribeQutritHash(callback: () => void): () => void {
+  window.addEventListener("hashchange", callback);
+  return () => window.removeEventListener("hashchange", callback);
+}
+
+/**
+ * True when a same-tab hash change should replace the in-memory circuit: the
+ * fragment changed and the new one carries a share payload (`#s=`).
+ */
+export function shouldLoadSharedHash(
+  previousHash: string | null,
+  nextHash: string,
+  nextFragment: string | null,
+): boolean {
+  if (previousHash === null || previousHash === nextHash) return false;
+  return nextFragment !== null && nextFragment.length > 0;
 }
 
 function getQutritServerHashState() {
@@ -243,17 +311,56 @@ function getQutritServerHashState() {
   };
 }
 
+/**
+ * Translated message for a saved circuit document that failed to parse, matching
+ * the import path so saved circuits over the step limit read the same.
+ */
+function describeDocumentErrorFrom(
+  code: CircuitParseErrorCode,
+  detail: string,
+  text: string,
+  t: (key: "importInvalidJson" | "importTooManySteps" | "importInvalidDocument") => string,
+): string {
+  if (code === "invalid-json") return t("importInvalidJson");
+  if (code === "too-many-steps") {
+    let count = "";
+    try {
+      const raw: unknown = JSON.parse(text);
+      if (typeof raw === "object" && raw !== null && "steps" in raw && Array.isArray(raw.steps)) {
+        count = String(raw.steps.length);
+      }
+    } catch {
+      count = "";
+    }
+    return t("importTooManySteps")
+      .replace("{count}", count)
+      .replace("{limit}", String(MAX_QUTRIT_CIRCUIT_STEPS));
+  }
+  return t("importInvalidDocument").replace("{detail}", detail);
+}
+
 export function QutritLab() {
   const shared = useSyncExternalStore(
-    () => () => {},
+    subscribeQutritHash,
     getQutritHashState,
     getQutritServerHashState,
   );
   const [localState, setLocalState] = useState<QutritLabState | null>(null);
-  const state = localState ?? shared.state;
+  // A rejected same-tab share link must not replace the circuit on screen. The
+  // hash snapshot falls back to the empty circuit on decode errors, so while the
+  // notice is an error the last circuit derived from the hash is kept instead.
+  // On the initial load there is no previous circuit, so the default is shown.
+  const [lastSharedGood, setLastSharedGood] = useState<QutritLabState | null>(null);
+  const sharedRejected = shared.noticeType === "error";
+  if (!sharedRejected && lastSharedGood !== shared.state) {
+    // Remember the latest circuit that came from the hash (render-time adjustment).
+    setLastSharedGood(shared.state);
+  }
+  const sharedBase = sharedRejected ? (lastSharedGood ?? shared.state) : shared.state;
+  const state = localState ?? sharedBase;
   const setState = (action: React.SetStateAction<QutritLabState>) => {
     setLocalState((currentLocal) => {
-      const currentState = currentLocal ?? shared.state;
+      const currentState = currentLocal ?? sharedBase;
       return typeof action === "function" ? (action as (prev: QutritLabState) => QutritLabState)(currentState) : action;
     });
   };
@@ -261,8 +368,7 @@ export function QutritLab() {
   const [activeStep, setActiveStep] = useState<number | null>(null);
   const [selectedStep, setSelectedStep] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [shareStatus, setShareStatus] = useState<string | null>(null);
-  const shareNotice = shared.notice;
+  const [shareStatus, setShareStatus] = useState<QutritShareStatus | null>(null);
   const shareNoticeType = shared.noticeType;
   const [shareUrlFallback, setShareUrlFallback] = useState<string | null>(null);
   const savedNames = useSyncExternalStore(subscribeSaved, readSavedNames, serverSavedNames);
@@ -279,11 +385,50 @@ export function QutritLab() {
   const { theme, toggleTheme } = useQutritTheme();
   const { lang, toggleLang } = useQutritLang();
   const { t } = useQutritText();
+  const shareNotice =
+    lang === "es" && shared.notice
+      ? shared.noticeType === "ok"
+        ? "Circuito compartido cargado"
+        : `Enlace compartido no válido: ${SHARE_ERROR_ES[shared.errorReason ?? "malformed"]}`
+      : shared.notice;
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.lang;
+    root.lang = lang;
+    return () => {
+      if (root.lang === lang) root.lang = previous;
+    };
+  }, [lang]);
   const [collapsed, setCollapsed] = useState<{
     snapshot: QutritCircuitSnapshot;
     outcome: number;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const appliedHashRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hash = window.location.hash;
+    const previous = appliedHashRef.current;
+    appliedHashRef.current = hash;
+    if (!shouldLoadSharedHash(previous, hash, readShareFragment(hash))) return;
+    // A rejected link keeps the current circuit (including local edits and undo
+    // history); only the translated rejection notice changes.
+    const rejected = shared.noticeType === "error";
+    if (!rejected) {
+      // Drop local edits so the newly shared circuit shows.
+      pastRef.current = [];
+      futureRef.current = [];
+      stateRef.current = shared.state;
+    }
+    setLocalState((current) => (rejected ? current : null));
+    setHistoryInfo((info) => (rejected ? info : { undo: false, redo: false }));
+    setActiveStep((step) => (rejected ? step : null));
+    setSelectedStep((step) => (rejected ? step : null));
+    setPlaying((value) => (rejected ? value : false));
+    setCollapsed((value) => (rejected ? value : null));
+    setError((value) => (rejected ? value : null));
+    setShareStatus((value) => (rejected ? value : null));
+  }, [shared]);
 
 
   const result = useMemo(() => runQutritState(state), [state]);
@@ -544,7 +689,7 @@ export function QutritLab() {
     if (raw === null) return;
     const res = parseCircuitDocument(raw);
     if (res.ok) applyDocument(res.document);
-    else setError(res.error);
+    else setError(describeDocumentErrorFrom(res.code, res.error, raw, t) + " " + t("importKept"));
   };
 
   const deleteFromStorage = (name: string) => {
@@ -579,10 +724,10 @@ export function QutritLab() {
 
     if (!res.ok) {
       if (res.reason === "too-large") {
-        setShareStatus("Circuit too large for URL sharing. Downloading JSON export instead.");
+        setShareStatus("tooLarge");
         exportJSON();
       } else {
-        setShareStatus("Failed to build share URL.");
+        setShareStatus("buildFailed");
       }
       return;
     }
@@ -591,7 +736,7 @@ export function QutritLab() {
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(res.url);
-          setShareStatus("Link copied");
+          setShareStatus("copied");
         } else {
           const textArea = document.createElement("textarea");
           textArea.value = res.url;
@@ -599,11 +744,11 @@ export function QutritLab() {
           textArea.select();
           document.execCommand("copy");
           document.body.removeChild(textArea);
-          setShareStatus("Link copied");
+          setShareStatus("copied");
         }
       } catch {
         setShareUrlFallback(res.url);
-        setShareStatus("Copy failed; use the URL below:");
+        setShareStatus("copyFailed");
       }
     };
 
@@ -613,20 +758,51 @@ export function QutritLab() {
   const importJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = "";
+    if (file.size > MAX_QUTRIT_IMPORT_BYTES) {
+      const kb = (bytes: number) => String(Math.ceil(bytes / 1024));
+      setError(
+        `${t("importTooLarge")
+          .replace("{size}", kb(file.size))
+          .replace("{limit}", kb(MAX_QUTRIT_IMPORT_BYTES))} ${t("importKept")}`,
+      );
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (event) => {
       const text = event.target?.result;
       if (typeof text !== "string") {
-        setError("Could not read the selected file as text.");
+        setError(`${t("importReadFailed")} ${t("importKept")}`);
         return;
       }
       const res = parseCircuitDocument(text);
-      if (res.ok) applyDocument(res.document);
-      else setError(res.error);
+      if (res.ok) {
+        applyDocument(res.document);
+        return;
+      }
+      let message: string;
+      if (res.code === "invalid-json") {
+        message = t("importInvalidJson");
+      } else if (res.code === "too-many-steps") {
+        let count = "";
+        try {
+          const raw: unknown = JSON.parse(text);
+          if (typeof raw === "object" && raw !== null && "steps" in raw && Array.isArray(raw.steps)) {
+            count = String(raw.steps.length);
+          }
+        } catch {
+          count = "";
+        }
+        message = t("importTooManySteps")
+          .replace("{count}", count)
+          .replace("{limit}", String(MAX_QUTRIT_CIRCUIT_STEPS));
+      } else {
+        message = t("importInvalidDocument").replace("{detail}", res.error);
+      }
+      setError(`${message} ${t("importKept")}`);
     };
-    reader.onerror = () => setError("Could not read the selected file.");
+    reader.onerror = () => setError(`${t("importReadFailed")} ${t("importKept")}`);
     reader.readAsText(file);
-    e.target.value = "";
   };
 
   const runSelectedTab = () => {
@@ -759,7 +935,7 @@ export function QutritLab() {
                 onClick={undo}
                 className="focusable inline-flex min-h-10 min-w-10 items-center justify-center rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-40 sm:min-h-0 sm:min-w-0"
               >
-                ↶
+                <svg viewBox="0 0 16 16" width="14" height="14" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5.5 3 2.5 6l3 3M2.5 6h7a3.5 3.5 0 0 1 0 7H7" /></svg>
               </button>
               <button
                 type="button"
@@ -770,7 +946,7 @@ export function QutritLab() {
                 onClick={redo}
                 className="focusable inline-flex min-h-10 min-w-10 items-center justify-center rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-40 sm:min-h-0 sm:min-w-0"
               >
-                ↷
+                <svg viewBox="0 0 16 16" width="14" height="14" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.5 3l3 3-3 3M13.5 6h-7a3.5 3.5 0 0 0 0 7H9" /></svg>
               </button>
               <button
                 type="button"
@@ -781,7 +957,16 @@ export function QutritLab() {
                 onClick={toggleTheme}
                 className="focusable inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 sm:min-h-0 sm:min-w-0"
               >
-                <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>
+                {theme === "dark" ? (
+                  <svg viewBox="0 0 16 16" width="14" height="14" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="3" />
+                    <path d="M8 1v1.8M8 13.2V15M1 8h1.8M13.2 8H15M3.05 3.05l1.27 1.27M11.68 11.68l1.27 1.27M3.05 12.95l1.27-1.27M11.68 4.32l1.27-1.27" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 16 16" width="14" height="14" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3z" />
+                  </svg>
+                )}
                 <span className="hidden sm:inline">{theme === "dark" ? t("themeLight") : t("themeDark")}</span>
               </button>
               <button
@@ -863,7 +1048,7 @@ export function QutritLab() {
       <div className="border-b border-line bg-void-soft/40 px-4 py-3">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="mono-label mr-1 text-[10px] uppercase tracking-[0.18em] text-graphite/70">{t("presets")}</span>
+            <span className="mono-label mr-1 text-[10px] uppercase tracking-[0.18em] text-graphite">{t("presets")}</span>
             {QUTRIT_PRESETS.map((preset) => (
               <button
                 key={preset.id}
@@ -872,12 +1057,12 @@ export function QutritLab() {
                 onClick={() => choosePreset(preset.id)}
                 className="focusable inline-flex min-h-10 items-center rounded-full border border-line bg-void-soft/60 px-3 py-1 text-left font-mono text-[10px] sm:min-h-0 text-graphite transition hover:border-vermilion-400/50 hover:bg-vermilion-500/10 hover:text-vermilion-200"
               >
-                {PRESET_LABELS[preset.id] ?? preset.name}
+                {PRESET_LABELS[lang][preset.id] ?? preset.name}
               </button>
             ))}
             <span
               data-testid="qutrit-group-3q"
-              className="mono-label ml-1 text-[10px] uppercase tracking-[0.18em] text-graphite/70"
+              className="mono-label ml-1 text-[10px] uppercase tracking-[0.18em] text-graphite"
             >
               3Q
             </span>
@@ -889,14 +1074,14 @@ export function QutritLab() {
                 onClick={() => choosePreset(preset.id)}
                 className="focusable inline-flex min-h-10 items-center rounded-full border border-line bg-void-soft/60 px-3 py-1 text-left font-mono text-[10px] sm:min-h-0 text-graphite transition hover:border-vermilion-400/50 hover:bg-vermilion-500/10 hover:text-vermilion-200"
               >
-                {PRESET_LABELS[preset.id] ?? preset.name}
+                {PRESET_LABELS[lang][preset.id] ?? preset.name}
               </button>
             ))}
           </div>
 
           {savedNames.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line/50">
-              <span className="mono-label mr-1 text-[10px] uppercase tracking-[0.18em] text-graphite/70">{t("saved")}</span>
+              <span className="mono-label mr-1 text-[10px] uppercase tracking-[0.18em] text-graphite">{t("saved")}</span>
               {savedNames.map((name) => (
                 <div key={name} className="flex items-center overflow-hidden rounded-full border border-line bg-void-soft/60 shadow-sm">
                   <button
@@ -936,7 +1121,7 @@ export function QutritLab() {
               role="status"
               className="rounded border border-line bg-void-soft/50 px-3 py-1.5 font-mono text-[10px] text-graphite"
             >
-              {shareStatus}
+              {QUTRIT_SHARE_TEXT[lang][shareStatus]}
             </div>
           )}
 
@@ -1038,7 +1223,7 @@ export function QutritLab() {
                   </button>
                 );
               })}
-              <span className="w-full px-2 text-right font-mono text-[9px] sm:ml-auto sm:w-auto uppercase tracking-[0.14em] text-graphite/60">
+              <span className="w-full px-2 text-right font-mono text-[9px] sm:ml-auto sm:w-auto uppercase tracking-[0.14em] text-graphite">
                 {t("keysHint")}
               </span>
             </div>

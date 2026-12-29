@@ -1,15 +1,19 @@
 "use client";
 
 import { useCpuLang } from "./cpu-prefs";
-import { cpuText } from "./cpu-i18n";
+import { cpuAssemblerMessage, cpuPresetText, cpuText } from "./cpu-i18n";
 
-import { useRef, useState, useSyncExternalStore, useEffect } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, useEffect } from "react";
 import {
   CPU_PRESETS,
   AssemblerError,
   serializeCpuProgram,
   deserializeCpuProgram,
   CpuProgramDocument,
+  CPU_PROGRAM_MAX_FILE_BYTES,
+  CPU_SOURCE_TOO_LARGE,
+  CPU_SOURCE_TOO_MANY_LINES,
+  type CpuAssemblySync,
 } from "@/lib/cpu";
 
 const STORAGE_PREFIX = "axiom.cpu.";
@@ -54,6 +58,74 @@ function serverSavedNames(): readonly string[] {
   return EMPTY_SAVED;
 }
 
+/** Import/load failures are stored as codes so the banner re-renders in the active language. */
+export type CpuIoError =
+  | { code: "fileTooLarge" }
+  | { code: "sourceTooLarge" }
+  | { code: "sourceTooManyLines" }
+  | { code: "invalidJson" }
+  | { code: "invalidProgram"; detail: string }
+  | { code: "readFailed" }
+  | { code: "notText" }
+  | { code: "saveFailed" }
+  | { code: "storageUnavailable" }
+  | { code: "loadFailed"; cause: CpuIoError };
+
+const SCHEMA_DETAIL_ES: ReadonlyArray<readonly [string, string]> = [
+  ["Expected object", "se esperaba un objeto"],
+  ["schemaVersion must be 1", "schemaVersion debe ser 1"],
+  ["name must be a string", "name debe ser texto"],
+  ["description must be a string", "description debe ser texto"],
+  ["source must be a string", "source debe ser texto"],
+  ["createdAt must be a string", "createdAt debe ser texto"],
+];
+
+export function cpuSchemaDetail(detail: string, lang: string): string {
+  if (lang !== "es") return detail;
+  for (const [en, es] of SCHEMA_DETAIL_ES) {
+    if (detail === en) return es;
+  }
+  return detail;
+}
+
+function classifyImportError(error: string): CpuIoError {
+  if (error.startsWith(CPU_SOURCE_TOO_LARGE)) return { code: "sourceTooLarge" };
+  if (error.startsWith(CPU_SOURCE_TOO_MANY_LINES)) return { code: "sourceTooManyLines" };
+  if (/JSON|Unexpected|Expected property|Unterminated/i.test(error) && !/must|schemaVersion/.test(error)) {
+    return { code: "invalidJson" };
+  }
+  return { code: "invalidProgram", detail: error };
+}
+
+export function cpuIoErrorText(error: CpuIoError, lang: string, t: Record<string, string>): string {
+  switch (error.code) {
+    case "fileTooLarge":
+      return t.importFileTooLarge;
+    case "sourceTooLarge":
+      return t.importSourceTooLarge;
+    case "sourceTooManyLines":
+      return t.importSourceTooManyLines;
+    case "invalidJson":
+      return t.importInvalidJson;
+    case "invalidProgram":
+      return t.importInvalidProgram + ": " + cpuSchemaDetail(error.detail, lang);
+    case "readFailed":
+      return t.importReadFailed;
+    case "notText":
+      return t.importNotText;
+    case "saveFailed":
+      return t.saveFailed;
+    case "storageUnavailable":
+      return t.storageUnavailable;
+    case "loadFailed":
+      return `${t.loadFailed}: ${cpuIoErrorText(error.cause, lang, t)}`;
+    default: {
+      const exhaustive: never = error;
+      return exhaustive;
+    }
+  }
+}
+
 interface CpuEditorPanelProps {
   source: string;
   onSourceChange: (newSource: string) => void;
@@ -62,6 +134,9 @@ interface CpuEditorPanelProps {
   selectedPresetId: string | null;
   onSelectPreset: (id: string) => void;
   activeLine?: number | null;
+  assemblySync?: CpuAssemblySync;
+  /** Incremented by the lab on Reset so a stale import/load error is cleared. */
+  errorResetKey?: number;
 }
 
 export function CpuEditorPanel({
@@ -72,11 +147,13 @@ export function CpuEditorPanel({
   selectedPresetId,
   onSelectPreset,
   activeLine,
+  assemblySync = "ready",
+  errorResetKey = 0,
 }: CpuEditorPanelProps) {
 
   const lang = useCpuLang();
   const t = cpuText(lang);
-  const [ioError, setIoError] = useState<string | null>(null);
+  const [ioError, setIoError] = useState<CpuIoError | null>(null);
   const [isIsaOpen, setIsIsaOpen] = useState(false);
   const savedNames = useSyncExternalStore(subscribeSaved, readSavedNames, serverSavedNames);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -85,13 +162,38 @@ export function CpuEditorPanel({
 
   const activePreset = CPU_PRESETS.find((p) => p.id === selectedPresetId);
 
+  // Clear a stale import/load error when the editor content changes (typing,
+  // preset switch, successful import or load) or when the lab resets.
+  const [seenSource, setSeenSource] = useState({ source, errorResetKey, lang });
+  if (
+    seenSource.source !== source ||
+    seenSource.errorResetKey !== errorResetKey ||
+    seenSource.lang !== lang
+  ) {
+    setSeenSource({ source, errorResetKey, lang });
+    if (ioError !== null) setIoError(null);
+  }
+
   const handleScroll = () => {
     if (textareaRef.current && gutterRef.current) {
       gutterRef.current.scrollTop = textareaRef.current.scrollTop;
     }
   };
 
-  const lineNumbers = Array.from({ length: Math.max(source.split("\n").length, 1) }, (_, i) => i + 1);
+  // One text node instead of one element per line: a 5,000-line program used to
+  // mount thousands of gutter nodes and block the main thread for tens of seconds.
+  const lineCount = useMemo(() => {
+    let count = 1;
+    for (let i = 0; i < source.length; i++) {
+      if (source.charCodeAt(i) === 10) count++;
+    }
+    return count;
+  }, [source]);
+  const gutterText = useMemo(() => {
+    const lines = new Array<string>(lineCount);
+    for (let i = 0; i < lineCount; i++) lines[i] = String(i + 1);
+    return lines.join("\n");
+  }, [lineCount]);
 
   const saveToStorage = () => {
     const name = window.prompt(t.savePrompt, activePreset ? activePreset.name : t.myProgram)?.trim();
@@ -107,7 +209,7 @@ export function CpuEditorPanel({
       notifySavedChanged();
       setIoError(null);
     } catch {
-      setIoError("Local storage is unavailable; the program was not saved.");
+      setIoError({ code: "saveFailed" });
     }
   };
 
@@ -124,7 +226,7 @@ export function CpuEditorPanel({
       onSourceChange(res.data.source);
       setIoError(null);
     } else {
-      setIoError(`Failed to parse saved program: ${res.error}`);
+      setIoError({ code: "loadFailed", cause: classifyImportError(res.error) });
     }
   };
 
@@ -133,7 +235,7 @@ export function CpuEditorPanel({
       window.localStorage.removeItem(STORAGE_PREFIX + name);
       notifySavedChanged();
     } catch {
-      setIoError("Local storage is unavailable.");
+      setIoError({ code: "storageUnavailable" });
     }
   };
 
@@ -157,11 +259,16 @@ export function CpuEditorPanel({
   const importJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > CPU_PROGRAM_MAX_FILE_BYTES) {
+      setIoError({ code: "fileTooLarge" });
+      e.target.value = "";
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (event) => {
       const text = event.target?.result;
       if (typeof text !== "string") {
-        setIoError("Could not read file as text.");
+        setIoError({ code: "notText" });
         return;
       }
       const res = deserializeCpuProgram(text);
@@ -169,10 +276,10 @@ export function CpuEditorPanel({
         onSourceChange(res.data.source);
         setIoError(null);
       } else {
-        setIoError(`Invalid JSON: ${res.error}`);
+        setIoError(classifyImportError(res.error));
       }
     };
-    reader.onerror = () => setIoError("Could not read selected file.");
+    reader.onerror = () => setIoError({ code: "readFailed" });
     reader.readAsText(file);
     e.target.value = "";
   };
@@ -181,7 +288,7 @@ export function CpuEditorPanel({
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-card p-4 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
         <div className="flex items-center gap-2">
-          <span className="mono-label text-[10px] text-graphite/70">{t.presets}</span>
+          <span className="mono-label text-[10px] text-graphite">{t.presets}</span>
           <div className="flex flex-wrap items-center gap-1.5">
             {CPU_PRESETS.map((preset) => (
               <button
@@ -191,11 +298,11 @@ export function CpuEditorPanel({
                 onClick={() => onSelectPreset(preset.id)}
                 className={`focusable inline-flex min-h-[40px] items-center rounded border px-2.5 py-1 font-mono text-[10px] transition sm:min-h-0 ${
                   selectedPresetId === preset.id
-                    ? "border-vermilion bg-vermilion/20 text-vermilion"
+                    ? "border-vermilion bg-vermilion/10 text-vermilion-deep dark:text-vermilion-200"
                     : "border-line bg-muted text-graphite hover:border-vermilion/50 hover:text-vermilion"
                 }`}
               >
-                {preset.name}
+                {cpuPresetText(lang, preset).name}
               </button>
             ))}
           </div>
@@ -241,8 +348,8 @@ export function CpuEditorPanel({
       <div className="flex items-center justify-between gap-2">
         {activePreset && (
           <div className="flex-1 rounded border border-line/60 bg-muted/50 p-2.5 font-mono text-[11px]">
-            <p className="text-ink font-semibold">{activePreset.name}</p>
-            <p className="text-graphite text-[10px] mt-0.5">{activePreset.description}</p>
+            <p className="text-ink font-semibold">{cpuPresetText(lang, activePreset).name}</p>
+            <p className="text-graphite text-[10px] mt-0.5">{cpuPresetText(lang, activePreset).description}</p>
           </div>
         )}
         <button
@@ -265,7 +372,7 @@ export function CpuEditorPanel({
 
       {savedNames.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 border-b border-line/50 pb-2">
-          <span className="mono-label text-[10px] text-graphite/70">{t.saved}</span>
+          <span className="mono-label text-[10px] text-graphite">{t.saved}</span>
           {savedNames.map((name) => (
             <div
               key={name}
@@ -296,29 +403,43 @@ export function CpuEditorPanel({
       {ioError && (
         <div
           data-testid="cpu-error"
-          className="rounded border border-vermilion/30 bg-vermilion/10 px-3 py-1.5 font-mono text-[11px] text-vermilion"
+          role="alert"
+          className="flex items-start justify-between gap-2 rounded border border-vermilion/30 bg-vermilion/10 px-3 py-1.5 font-mono text-[11px] text-vermilion"
         >
-          Error: {ioError}
+          <span className="min-w-0 break-words">{cpuIoErrorText(ioError, lang, t)}</span>
+          <button
+            type="button"
+            data-testid="cpu-error-dismiss"
+            aria-label={t.dismissError}
+            title={t.dismissError}
+            onClick={() => setIoError(null)}
+            className="focusable -my-0.5 inline-flex min-h-[24px] min-w-[24px] shrink-0 items-center justify-center rounded px-1 text-[13px] leading-none text-vermilion hover:bg-vermilion/15"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
         </div>
       )}
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="cpu-assembly-editor" className="mono-label text-[10px] text-graphite/80">
-          Assembly Code (Axiom-T9 ISA)
+        <label htmlFor="cpu-assembly-editor" className="mono-label text-[10px] text-graphite">
+          {t.editorHeading}
         </label>
         <div className="flex border border-line rounded bg-card overflow-hidden">
           <div
             ref={gutterRef}
-            className="w-8 shrink-0 bg-muted/30 text-graphite text-[12px] text-right p-3 leading-6 select-none overflow-hidden"
+            className="relative w-12 shrink-0 bg-muted/30 text-graphite text-[12px] text-right p-3 leading-6 select-none overflow-hidden"
           >
-            {lineNumbers.map((n) => (
-              <div
-                key={n}
-                className={activeLine === n ? "text-vermilion font-bold" : ""}
+            <div data-testid="cpu-gutter" className="whitespace-pre">{gutterText}</div>
+            {activeLine !== null && activeLine !== undefined && activeLine >= 1 && activeLine <= lineCount && (
+              <span
+                data-testid="cpu-active-line-marker"
+                aria-hidden="true"
+                className="absolute left-0.5 text-vermilion font-bold"
+                style={{ top: "calc(0.75rem + " + (activeLine - 1) * 1.5 + "rem)" }}
               >
-                {activeLine === n ? "▶" : n}
-              </div>
-            ))}
+                ▶
+              </span>
+            )}
           </div>
           <textarea
             ref={textareaRef}
@@ -339,16 +460,39 @@ export function CpuEditorPanel({
         <button
           type="button"
           data-testid="cpu-assemble-btn"
-          onClick={onAssemble}
+          onClick={() => {
+            setIoError(null);
+            onAssemble();
+          }}
           aria-keyshortcuts="Control+Enter Meta+Enter"
-          className="focusable inline-flex min-h-[40px] items-center rounded border border-vermilion/60 bg-vermilion/20 px-4 py-2 font-mono sm:min-h-0 text-[11px] font-semibold text-vermilion transition hover:bg-vermilion/30"
+          className="focusable inline-flex min-h-[40px] items-center rounded border border-vermilion/60 bg-vermilion/10 px-4 py-2 font-mono sm:min-h-0 text-[11px] font-semibold text-vermilion-deep dark:text-vermilion-200 transition hover:bg-vermilion/20"
         >
           {t.assembleLoad}
         </button>
 
-        {errors.length === 0 && (
-          <span className="font-mono text-[10px] text-teal/90">
+        {errors.length === 0 && assemblySync === "ready" && (
+          <span data-testid="cpu-assembly-status" data-sync="ready" className="font-mono text-[10px] text-teal">
             {t.assemblyReady}
+          </span>
+        )}
+        {errors.length === 0 && assemblySync === "modified" && (
+          <span
+            data-testid="cpu-assembly-status"
+            data-sync="modified"
+            role="status"
+            className="font-mono text-[10px] font-semibold text-vermilion-deep dark:text-vermilion-200"
+          >
+            {t.assemblyModified}
+          </span>
+        )}
+        {errors.length > 0 && (
+          <span
+            data-testid="cpu-assembly-status"
+            data-sync="error"
+            role="status"
+            className="font-mono text-[10px] font-semibold text-vermilion-deep dark:text-vermilion-200"
+          >
+            {t.assemblyFixErrors}
           </span>
         )}
       </div>
@@ -363,7 +507,7 @@ export function CpuEditorPanel({
           </div>
           {errors.map((err, idx) => (
             <div key={idx} className="leading-snug">
-              {t.line} {err.line}: {err.message}
+              {t.line} {err.line}: {cpuAssemblerMessage(lang, err.message)}
             </div>
           ))}
         </div>

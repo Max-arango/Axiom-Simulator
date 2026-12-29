@@ -7,6 +7,8 @@ import { StepForward, FastForward, Play, Pause, RotateCcw, Gauge } from "lucide-
 
 interface CpuControlsPanelProps {
   status: "READY" | "RUNNING" | "HALTED" | "TRAP";
+  /** True when the editor differs from the loaded program or assembly failed. */
+  executionBlocked?: boolean;
   onStep: () => void;
   onRun: () => void;
   onReset: () => void;
@@ -20,6 +22,7 @@ interface CpuControlsPanelProps {
 
 export function CpuControlsPanel({
   status,
+  executionBlocked = false,
   onStep,
   onRun,
   onReset,
@@ -33,7 +36,7 @@ export function CpuControlsPanel({
 
   const lang = useCpuLang();
   const t = cpuText(lang);
-  const isHalted = status === "HALTED" || status === "TRAP";
+  const isHalted = status === "HALTED" || status === "TRAP" || executionBlocked;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-card p-3.5 font-mono text-xs shadow-xs">
@@ -67,6 +70,7 @@ export function CpuControlsPanel({
             onClick={onTogglePlay}
             data-testid="cpu-play-btn"
             aria-keyshortcuts="Space"
+            disabled={(executionBlocked && !isPlaying) || ((status === "HALTED" || status === "TRAP") && !isPlaying)}
             className="flex items-center gap-1.5 rounded-lg border border-line bg-muted/50 min-h-[40px] px-3 py-1.5 font-medium sm:min-h-0 text-ink transition hover:border-teal/30"
           >
             {isPlaying ? <Pause size={14} /> : <Play size={14} />}
@@ -94,7 +98,7 @@ export function CpuControlsPanel({
               value={speedHz}
               onChange={(e) => onSpeedChange(Number(e.target.value))}
               aria-label={t.speed}
-              className="min-h-[40px] rounded-lg border border-line bg-card px-2 py-1 text-ink outline-none sm:min-h-0"
+              className="focusable min-h-[40px] rounded-lg border border-line bg-card px-2 py-1 text-ink sm:min-h-0"
             >
               <option value={1}>1 Hz</option>
               <option value={4}>4 Hz</option>
@@ -120,7 +124,7 @@ export function CpuControlsPanel({
                 onMaxCyclesChange(Math.max(1, Math.min(10000, val)));
               }
             }}
-            className="min-h-[40px] w-20 rounded-lg border border-line bg-card px-2 py-1 text-center text-ink outline-none sm:min-h-0"
+            className="focusable min-h-[40px] w-20 rounded-lg border border-line bg-card px-2 py-1 text-center text-ink sm:min-h-0"
           />
         </div>
       </div>

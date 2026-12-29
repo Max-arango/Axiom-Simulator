@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { QUTRIT_PRESETS, type QutritCircuitDocument } from "@/lib/qutrit";
-import { QutritLab } from "./qutrit-lab";
+import { QutritLab, shouldLoadSharedHash } from "./qutrit-lab";
 import { QutritMetricsBar } from "./metrics-bar";
 import { DensityPanel } from "./density-panel";
 import { QutritCircuitWireCanvas } from "./circuit-wire-canvas";
@@ -320,5 +320,27 @@ describe("Qutrit lab ADR-008 boundary", () => {
       }
       expect(source.includes(BLOCKED_RANDOM), `${file} uses ${BLOCKED_RANDOM}`).toBe(false);
     }
+  });
+});
+
+describe("qutrit same-tab share links (QA P2)", () => {
+  it("loads only when the hash changes to a share fragment", () => {
+    expect(shouldLoadSharedHash(null, "#s=abc", "abc")).toBe(false);
+    expect(shouldLoadSharedHash("", "#s=abc", "abc")).toBe(true);
+    expect(shouldLoadSharedHash("#s=abc", "#s=abc", "abc")).toBe(false);
+    expect(shouldLoadSharedHash("#s=abc", "#s=def", "def")).toBe(true);
+    expect(shouldLoadSharedHash("#s=abc", "", null)).toBe(false);
+    expect(shouldLoadSharedHash("#s=abc", "#docs", null)).toBe(false);
+  });
+
+  it("subscribes to hashchange instead of ignoring it", () => {
+    const source = readFileSync(join(fileURLToPath(new URL(".", import.meta.url)), "qutrit-lab.tsx"), "utf8");
+    expect(source).toContain('window.addEventListener("hashchange", callback)');
+    expect(source).not.toContain("() => () => {}");
+  });
+
+  it("renders accessible names on the angle slider", () => {
+    const html = renderToString(<QutritLab />);
+    expect(html).toMatch(/data-testid="qutrit-angle"[^>]*aria-label="Angle/);
   });
 });

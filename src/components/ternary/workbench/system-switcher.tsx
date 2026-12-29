@@ -2,11 +2,9 @@
 
 import { tritValues, type System } from "@/lib/ternary";
 import { useTernaryLang, TERNARY_STRINGS } from "./preferences";
+import { TERNARY_MODULE_STRINGS } from "./module-strings";
 
 const SYSTEMS: readonly System[] = ["balanced", "unbalanced"];
-
-const systemTitle = (system: System): string =>
-  system === "balanced" ? "Balanced" : "Unbalanced";
 
 const alphabet = (system: System): string =>
   tritValues(system)
@@ -25,8 +23,8 @@ export function SystemSwitcher({
   return (
     <div
       role="group"
-      aria-label="Number system"
-      className="inline-flex items-center rounded-lg border border-line bg-void-soft/80 p-0.5 shadow-sm"
+      aria-label={TERNARY_MODULE_STRINGS[lang].systemSwitcher.group}
+      className="flex w-full items-center rounded-lg border border-line bg-void-soft/80 p-0.5 shadow-sm sm:inline-flex sm:w-auto"
     >
       {SYSTEMS.map((option) => {
         const active = option === system;
@@ -34,10 +32,10 @@ export function SystemSwitcher({
           <button
             key={option}
             type="button"
-            aria-label={systemTitle(option)}
+            aria-label={option === "balanced" ? TERNARY_MODULE_STRINGS[lang].systemSwitcher.balanced : TERNARY_MODULE_STRINGS[lang].systemSwitcher.unbalanced}
             aria-pressed={active}
             onClick={() => onChange(option)}
-            className={`focusable flex flex-col items-start gap-0 rounded-md px-3 py-1.5 text-left transition sm:flex-row sm:items-center sm:gap-2 ${
+            className={`focusable flex flex-1 flex-row items-center justify-center gap-2 rounded-md px-2 py-1 text-left transition sm:flex-none sm:justify-start sm:px-3 sm:py-1.5 ${
               active
                 ? "bg-vermilion-500/15 text-vermilion-100 ring-1 ring-inset ring-vermilion-400/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
                 : "text-graphite hover:bg-white/5 hover:text-ink"
@@ -47,7 +45,7 @@ export function SystemSwitcher({
               {option === "balanced" ? t.balanced : t.unbalanced}
             </span>
             <span
-              className={`whitespace-nowrap font-mono text-[10px] tabular-nums ${
+              className={`hidden whitespace-nowrap font-mono text-[10px] tabular-nums sm:inline ${
                 active ? "text-vermilion-200" : "text-graphite/70"
               }`}
             >

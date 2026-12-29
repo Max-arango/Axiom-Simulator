@@ -70,6 +70,8 @@ export const CpuProgramDocumentSchema: SafeParseSchema<CpuProgramDocument> = {
       return fail('description must be a string');
     }
     if (typeof input.source !== 'string') return fail('source must be a string');
+    const limitError = cpuSourceLimitError(input.source);
+    if (limitError) return fail(limitError);
     if (input.createdAt !== undefined && typeof input.createdAt !== 'string') {
       return fail('createdAt must be a string');
     }
@@ -166,7 +168,31 @@ export function serializeCpuProgram(doc: CpuProgramDocument): string {
   return JSON.stringify(doc, null, 2);
 }
 
+/** Import limits: RAM holds 729 words, so larger programs can never be loaded anyway. */
+export const CPU_PROGRAM_MAX_FILE_BYTES = 64 * 1024;
+export const CPU_PROGRAM_MAX_SOURCE_CHARS = 64 * 1024;
+export const CPU_PROGRAM_MAX_SOURCE_LINES = 2000;
+export const CPU_SOURCE_TOO_LARGE = 'Program source is too large';
+export const CPU_SOURCE_TOO_MANY_LINES = 'Program source has too many lines';
+
+export function cpuSourceLimitError(source: string): string | null {
+  if (source.length > CPU_PROGRAM_MAX_SOURCE_CHARS) {
+    return `${CPU_SOURCE_TOO_LARGE} (${source.length} chars, max ${CPU_PROGRAM_MAX_SOURCE_CHARS})`;
+  }
+  let lines = 1;
+  for (let i = 0; i < source.length; i++) {
+    if (source.charCodeAt(i) === 10) lines++;
+  }
+  if (lines > CPU_PROGRAM_MAX_SOURCE_LINES) {
+    return `${CPU_SOURCE_TOO_MANY_LINES} (${lines} lines, max ${CPU_PROGRAM_MAX_SOURCE_LINES})`;
+  }
+  return null;
+}
+
 export function deserializeCpuProgram(json: string): ProgramParseResult {
+  if (json.length > CPU_PROGRAM_MAX_FILE_BYTES * 2) {
+    return { ok: false, error: `${CPU_SOURCE_TOO_LARGE} (max ${CPU_PROGRAM_MAX_FILE_BYTES} bytes)` };
+  }
   try {
     const raw = JSON.parse(json);
     return parseCpuProgramDocument(raw);

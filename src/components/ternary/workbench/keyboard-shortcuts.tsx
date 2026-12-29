@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MODULES, type ModuleId } from "./modules";
+import { useTernaryLang, useTernaryTheme, TERNARY_STRINGS } from "./preferences";
+import { TERNARY_MODULE_STRINGS } from "./module-strings";
 
 const MODULE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"] as const;
 
@@ -29,6 +32,11 @@ export function TernaryKeyboardShortcuts({
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const wasOpenRef = useRef(false);
   const titleId = useId();
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const { lang } = useTernaryLang();
+  const { theme } = useTernaryTheme();
+  const t = TERNARY_STRINGS[lang];
+  const k = TERNARY_MODULE_STRINGS[lang].shortcuts;
 
   useEffect(() => {
     openRef.current = open;
@@ -39,6 +47,27 @@ export function TernaryKeyboardShortcuts({
     }
     wasOpenRef.current = open;
   }, [open]);
+
+  // Modal behavior: keep Tab focus inside the dialog while it is open.
+  const trapFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab" || !panelRef.current) return;
+    const focusable = Array.from(
+      panelRef.current.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !panelRef.current.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !panelRef.current.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -78,7 +107,7 @@ export function TernaryKeyboardShortcuts({
       <button
         ref={triggerRef}
         type="button"
-        aria-label="Keyboard shortcuts"
+        aria-label={k.open}
         aria-haspopup="dialog"
         aria-expanded={open}
         data-testid="shortcuts-trigger"
@@ -88,25 +117,35 @@ export function TernaryKeyboardShortcuts({
         ?
       </button>
 
-      {open ? (
+      {open && typeof document !== "undefined"
+        ? createPortal(
+        <div data-ternary-theme={theme} className={theme === "dark" ? "dark text-ink" : "text-ink"}>
         <div
+          aria-hidden="true"
+          data-testid="shortcuts-backdrop"
+          onClick={() => setOpen(false)}
+          className="fixed inset-0 z-40 bg-black/40"
+        />
+        <div
+          ref={panelRef}
           role="dialog"
-          aria-modal="false"
+          aria-modal="true"
           aria-labelledby={titleId}
           data-testid="shortcuts-panel"
-          className="absolute right-0 top-full z-50 mt-2 w-72 rounded-lg border border-line bg-void p-3 text-ink shadow-[0_18px_48px_-16px_rgba(0,0,0,0.9)]"
+          onKeyDown={trapFocus}
+          className="fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-72 max-w-[calc(100vw-1.5rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-line bg-void p-3 text-ink shadow-[0_18px_48px_-16px_rgba(0,0,0,0.9)]"
         >
           <div className="mb-2 flex items-center justify-between gap-2 border-b border-line pb-2">
             <h2
               id={titleId}
               className="font-display text-sm leading-tight tracking-tight text-ink"
             >
-              Keyboard shortcuts
+              {k.title}
             </h2>
             <button
               ref={closeRef}
               type="button"
-              aria-label="Close shortcuts"
+              aria-label={k.close}
               onClick={() => setOpen(false)}
               className="focusable inline-flex size-6 items-center justify-center rounded border border-line bg-void-soft/80 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200"
             >
@@ -124,9 +163,9 @@ export function TernaryKeyboardShortcuts({
                   <kbd className="inline-flex min-w-5 items-center justify-center rounded border border-line bg-void-soft px-1.5 py-0.5 text-[10px] text-ink">
                     {MODULE_KEYS[index]}
                   </kbd>
-                  <span className="text-ink">{module.label}</span>
+                  <span className="text-ink">{t.moduleLabels[module.id]}</span>
                 </dt>
-                <dd className="text-graphite/70">Switch module</dd>
+                <dd className="text-graphite/70">{k.switchModule}</dd>
               </div>
             ))}
             <div className="mt-1 flex items-center justify-between gap-3 border-t border-line pt-1.5">
@@ -134,31 +173,34 @@ export function TernaryKeyboardShortcuts({
                 <kbd className="inline-flex min-w-5 items-center justify-center rounded border border-line bg-void-soft px-1.5 py-0.5 text-[10px] text-ink">
                   b
                 </kbd>
-                <span className="text-ink">Toggle system</span>
+                <span className="text-ink">{k.toggleSystem}</span>
               </dt>
-              <dd className="text-graphite/70">Balanced / Unbalanced</dd>
+              <dd className="text-graphite/70">{k.systems}</dd>
             </div>
             <div className="flex items-center justify-between gap-3">
               <dt className="flex items-center gap-2 text-graphite">
                 <kbd className="inline-flex min-w-5 items-center justify-center rounded border border-line bg-void-soft px-1.5 py-0.5 text-[10px] text-ink">
                   ?
                 </kbd>
-                <span className="text-ink">Toggle help</span>
+                <span className="text-ink">{k.toggleHelp}</span>
               </dt>
-              <dd className="text-graphite/70">Show / hide panel</dd>
+              <dd className="text-graphite/70">{k.showHide}</dd>
             </div>
             <div className="flex items-center justify-between gap-3">
               <dt className="flex items-center gap-2 text-graphite">
                 <kbd className="inline-flex min-w-5 items-center justify-center rounded border border-line bg-void-soft px-1.5 py-0.5 text-[10px] text-ink">
                   Esc
                 </kbd>
-                <span className="text-ink">Close help</span>
+                <span className="text-ink">{k.closeHelp}</span>
               </dt>
-              <dd className="text-graphite/70">Dismiss panel</dd>
+              <dd className="text-graphite/70">{k.dismiss}</dd>
             </div>
           </dl>
         </div>
-      ) : null}
+        </div>,
+        document.body,
+      )
+        : null}
     </div>
   );
 }

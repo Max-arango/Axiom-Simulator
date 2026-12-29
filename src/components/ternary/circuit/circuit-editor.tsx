@@ -39,6 +39,7 @@ import {
   GateChip,
 } from "../workbench/gate-chip";
 import { useTernaryLang, TERNARY_STRINGS } from "../workbench/preferences";
+import { TERNARY_MODULE_STRINGS } from "../workbench/module-strings";
 import { buildSchematicLayout, routeWires } from "./circuit-layout";
 import { CircuitCanvas } from "./circuit-canvas";
 import { CircuitInspector } from "./circuit-inspector";
@@ -52,8 +53,6 @@ function isGateName(value: string): value is GateName {
 
 const GATE_NAMES = Object.keys(GATE_ARITY) as GateName[];
 const STORE_PREFIX = "axiom.circuit."; // localStorage key namespace for saved circuits.
-const SYSTEM_SWITCH_NOTICE =
-  "This circuit uses SUM/CARRY, whose meaning depends on the number system; switching between balanced and unbalanced is blocked.";
 const EMPTY_SAVED: string[] = [];
 const savedListeners = new Set<() => void>();
 let savedCache: { key: string; names: string[] } | null = null;
@@ -119,6 +118,22 @@ type StepState = {
   index: number;
 };
 
+/**
+ * Re-evaluate a combinational circuit after an input trit changes.
+ * Returns null when the circuit is empty or invalid so the UI clears stale results
+ * instead of showing values from the previous inputs.
+ */
+export function reevaluateAfterInputChange(
+  circuit: Circuit,
+): Record<string, Trit> | null {
+  if (circuit.nodes.length === 0 || !validate(circuit).ok) return null;
+  try {
+    return simulate(circuit).values;
+  } catch {
+    return null;
+  }
+}
+
 export function CircuitEditor({
   system,
   initialCircuit,
@@ -147,7 +162,8 @@ export function CircuitEditor({
   // the new alphabet. A circuit that cannot be retargeted keeps its own system.
   const [computedFor, setComputedFor] = useState<System>(seed.system);
   // Save/Load: versioned localStorage document. DB persistence stays out of this editor.
-  const [saveName, setSaveName] = useState("my-circuit");
+  const [saveName, setSaveName] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const saved = useSyncExternalStore(subscribeSaved, readSavedNames, () => EMPTY_SAVED);
   const [loadName, setLoadName] = useState<string>("");
   const [persistError, setPersistError] = useState<string | null>(null);
@@ -155,6 +171,11 @@ export function CircuitEditor({
   const [shareUrlFallback, setShareUrlFallback] = useState<string | null>(null);
   const { lang } = useTernaryLang();
   const t = TERNARY_STRINGS[lang];
+  const m = TERNARY_MODULE_STRINGS[lang].circuits;
+  const defaultSaveName = lang === "es" ? "mi-circuito" : "my-circuit";
+  // Until the user types a name, follow the localized default (also on language switch).
+  const circuitName = saveName ?? defaultSaveName;
+  const [persistNotice, setPersistNotice] = useState<string | null>(null);
   const [draggingGate, setDraggingGate] = useState<GateName | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [dropNotice, setDropNotice] = useState<string | null>(null);
@@ -165,7 +186,7 @@ export function CircuitEditor({
     try {
       circuitToShare = canonicalCircuit(aligned);
     } catch {
-      setShareStatus("Failed to process circuit for sharing.");
+      setShareStatus(m.shareProcessFailed);
       return;
     }
     const doc = { version: 1, circuit: circuitToShare };
@@ -179,7 +200,7 @@ export function CircuitEditor({
 
     if (!res.ok) {
       if (res.reason === "too-large") {
-        setShareStatus("Circuit too large for URL sharing. Downloading JSON export instead.");
+        setShareStatus(m.shareTooLarge);
         const blob = new Blob([serializeCircuit(aligned)], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -188,7 +209,7 @@ export function CircuitEditor({
         a.click();
         URL.revokeObjectURL(url);
       } else {
-        setShareStatus("Failed to build share URL.");
+        setShareStatus(m.shareBuildFailed);
       }
       return;
     }
@@ -197,7 +218,7 @@ export function CircuitEditor({
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(res.url);
-          setShareStatus("Link copied");
+          setShareStatus(m.linkCopied);
         } else {
           const textArea = document.createElement("textarea");
           textArea.value = res.url;
@@ -205,11 +226,11 @@ export function CircuitEditor({
           textArea.select();
           document.execCommand("copy");
           document.body.removeChild(textArea);
-          setShareStatus("Link copied");
+          setShareStatus(m.linkCopied);
         }
       } catch {
         setShareUrlFallback(res.url);
-        setShareStatus("Copy failed; use the URL below:");
+        setShareStatus(m.copyFailed);
       }
     };
 
@@ -277,8 +298,53 @@ export function CircuitEditor({
     }));
   }
 
-  function setInputValue(id: string, t: Trit) {
-    edit((c) => ({ ...c, inputs: { ...c.inputs, [id]: t } }));
+  function setInputValue(id: string, value: Trit) {
+    // Combinational circuits are capped at 100 nodes, so re-evaluating on every
+    // input change is cheap and keeps outputs from going blank until Run.
+    const next: Circuit = {
+      ...aligned,
+      inputs: { ...aligned.inputs, [id]: value },
+    };
+    setCircuit(next);
+    setStep(null);
+    setHighlight(null);
+    const evaluated = reevaluateAfterInputChange(next);
+    setValues(evaluated);
+    if (evaluated) setComputedFor(next.system);
+  }
+
+  function requestResetCircuit() {
+    const seedCircuit = halfAdderSeed(system);
+    const signature = (c: Circuit) => {
+      try {
+        return serializeCircuit(canonicalCircuit(c));
+      } catch {
+        return null;
+      }
+    };
+    const current = signature(aligned);
+    if (current !== null && current === signature(seedCircuit)) {
+      resetCircuit();
+      return;
+    }
+    setConfirmReset(true);
+  }
+
+  function resetCircuit() {
+    setConfirmReset(false);
+    const seedCircuit = halfAdderSeed(system);
+    setCircuit(seedCircuit);
+    setNextId(nextNodeSerial(seedCircuit.nodes));
+    setSelectedId(null);
+    setDropNotice(null);
+    try {
+      setValues(simulate(seedCircuit).values);
+    } catch {
+      setValues(null);
+    }
+    setComputedFor(seedCircuit.system);
+    setStep(null);
+    setHighlight(null);
   }
 
   function cycleInput(id: string) {
@@ -336,17 +402,19 @@ export function CircuitEditor({
 
   function save() {
     if (typeof window === "undefined") return;
-    const name = saveName.trim();
+    const name = circuitName.trim();
     if (!isPersistableName(name)) {
-      setPersistError("Choose a name of 1–64 characters, without control characters.");
+      setPersistError(m.saveNameInvalid);
+      setPersistNotice(null);
       return;
     }
     try {
       localStorage.setItem(STORE_PREFIX + name, serializeCircuit(aligned));
       setPersistError(null);
+      setPersistNotice(null);
       notifySaved();
     } catch {
-      setPersistError("Could not save this circuit.");
+      setPersistError(m.saveFailed);
     }
   }
 
@@ -357,10 +425,12 @@ export function CircuitEditor({
     const parsed = deserializeCircuit(raw);
     if (!parsed.ok) {
       setPersistError(parsed.errors.join("; "));
+      setPersistNotice(null);
       return;
     }
     if (!canRetargetCircuit(parsed.circuit, system)) {
-      setPersistError(SYSTEM_SWITCH_NOTICE);
+      setPersistError(m.systemSwitchBlocked(parsed.circuit.system));
+      setPersistNotice(null);
       return;
     }
     try {
@@ -368,10 +438,18 @@ export function CircuitEditor({
       setCircuit(next);
       setNextId(nextNodeSerial(next.nodes));
       setPersistError(null);
+      setPersistNotice(m.loaded(name));
+      setSaveName(name);
       setSelectedId(null);
-      clearRun();
+      setConfirmReset(false);
+      // Evaluate the loaded circuit right away, like the initial circuit and share links.
+      setStep(null);
+      setHighlight(null);
+      const evaluated = reevaluateAfterInputChange(next);
+      setValues(evaluated);
+      if (evaluated) setComputedFor(next.system);
     } catch {
-      setPersistError("Saved circuit could not be opened in this system.");
+      setPersistError(m.loadFailed);
     }
   }
 
@@ -380,6 +458,9 @@ export function CircuitEditor({
   const selectedNode = selectedId
     ? aligned.nodes.find((n) => n.id === selectedId) ?? null
     : null;
+  const isEmpty = aligned.nodes.length === 0;
+  const canSimulate = v.ok && !isEmpty;
+
   const stepComplete =
     shownStep !== null && shownStep.index === shownStep.frames.length - 1;
 
@@ -436,11 +517,7 @@ export function CircuitEditor({
 
   return (
     <div className="space-y-4">
-      <p className="text-muted-foreground text-sm">
-        Wire a combinational ternary circuit. Nodes are laid out by dependency
-        depth; connect each gate/output port to a source, then Run or Step.
-        Seeded with a half-adder (A + B → SUM, CARRY).
-      </p>
+      <p className="text-muted-foreground text-sm">{m.intro}</p>
 
       {/* Toolbar strip */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-void-soft/50 p-2.5 shadow-sm">
@@ -500,7 +577,7 @@ export function CircuitEditor({
           <Button
             size="sm"
             onClick={run}
-            disabled={!v.ok}
+            disabled={!canSimulate}
             className="h-8 font-mono text-xs bg-vermilion-500/20 text-vermilion-100 hover:bg-vermilion-500/30 border border-vermilion-400/40"
           >
             {t.run}
@@ -509,7 +586,7 @@ export function CircuitEditor({
             size="sm"
             variant="secondary"
             onClick={stepOnce}
-            disabled={!v.ok}
+            disabled={!canSimulate}
             className="h-8 font-mono text-xs"
           >
             {stepLabel}
@@ -518,11 +595,61 @@ export function CircuitEditor({
             size="sm"
             variant="outline"
             onClick={clearRun}
+            title={m.clearResultsTitle}
+            data-testid="ternary-clear-results"
             className="h-8 font-mono text-xs"
           >
-            {t.reset}
+            {m.clearResults}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={requestResetCircuit}
+            title={m.resetCircuitTitle}
+            data-testid="ternary-reset-circuit"
+            className="h-8 font-mono text-xs"
+          >
+            {m.resetCircuit}
           </Button>
         </div>
+
+        {confirmReset && (
+          <div
+            role="alertdialog"
+            aria-labelledby="ternary-reset-confirm-text"
+            data-testid="ternary-reset-confirm"
+            className="flex basis-full flex-wrap items-center gap-2 rounded-md border border-vermilion-500/40 bg-vermilion-500/10 px-3 py-2 font-mono text-xs text-ink"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                setConfirmReset(false);
+              }
+            }}
+          >
+            <span id="ternary-reset-confirm-text" className="min-w-0 flex-1">
+              {m.resetConfirmText}
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              autoFocus
+              data-testid="ternary-reset-confirm-yes"
+              onClick={resetCircuit}
+              className="h-8 font-mono text-xs"
+            >
+              {m.resetConfirmYes}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              data-testid="ternary-reset-confirm-no"
+              onClick={() => setConfirmReset(false)}
+              className="h-8 font-mono text-xs"
+            >
+              {m.resetConfirmNo}
+            </Button>
+          </div>
+        )}
 
         <span className="hidden h-5 w-px bg-line sm:inline-block" aria-hidden="true" />
 
@@ -533,7 +660,8 @@ export function CircuitEditor({
         >
           <Input
             id="circuit-name"
-            value={saveName}
+            aria-label={m.circuitNameLabel}
+            value={circuitName}
             onChange={(e) => setSaveName(e.target.value)}
             className="h-8 w-28 font-mono text-xs"
             placeholder={t.namePlaceholder}
@@ -579,13 +707,20 @@ export function CircuitEditor({
 
         <span className="ml-auto font-mono text-[10px] text-graphite">
           {aligned.nodes.length}/{MAX_CIRCUIT_NODES} {t.nodes} ·{" "}
-          {aligned.edges.length}/{MAX_CIRCUIT_EDGES} edges
+          {aligned.edges.length}/{MAX_CIRCUIT_EDGES} {m.edges}
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+      <div
+        data-testid="ternary-circuit-status"
+        className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground"
+      >
         <span>
-          {v.ok ? "Circuit valid and ready" : `${v.errors.length} validation error(s)`}
+          {isEmpty
+            ? m.emptyStatus
+            : v.ok
+              ? m.validReady
+              : m.validationErrors(v.errors.length)}
         </span>
       </div>
 
@@ -609,6 +744,10 @@ export function CircuitEditor({
         <p role="status" className="text-destructive text-xs">
           {persistError}
         </p>
+      ) : persistNotice ? (
+        <p role="status" data-testid="ternary-persist-notice" className="text-muted-foreground text-xs">
+          {persistNotice}
+        </p>
       ) : null}
 
       {/* Gate palette */}
@@ -624,7 +763,7 @@ export function CircuitEditor({
         <div className="flex flex-col gap-2">
           {GATE_CATEGORY_GROUPS.map((group) => (
             <div key={group.category} className="flex flex-wrap items-center gap-1.5">
-              <span className="w-16 shrink-0 font-mono text-[10px] uppercase tracking-[0.14em] text-graphite/70">
+              <span className="w-full shrink-0 font-mono text-[10px] uppercase tracking-[0.14em] text-graphite sm:w-24">
                 {group.category === "unary" ? t.paletteUnary : group.category === "binary" ? t.paletteBinary : t.paletteCompare}
               </span>
               {group.gates.map((gate) => (
@@ -646,7 +785,7 @@ export function CircuitEditor({
         <div className="mt-2 flex items-center gap-2 rounded border border-line/60 bg-void-soft/70 px-3 py-1.5 font-mono text-xs">
           <span className="font-semibold text-vermilion-300">{gateToAdd}</span>
           <span className="text-muted-foreground">—</span>
-          <span className="text-muted-foreground">{GATE_DESCRIPTIONS[gateToAdd] || "Gate operator"}</span>
+          <span className="text-muted-foreground">{TERNARY_MODULE_STRINGS[lang].gateDescriptions[gateToAdd] ?? GATE_DESCRIPTIONS[gateToAdd] ?? m.gateFallback}</span>
         </div>
       </section>
 
@@ -656,14 +795,14 @@ export function CircuitEditor({
           role="status"
           className="rounded-md border border-destructive/30 p-3 text-sm text-destructive"
         >
-          {SYSTEM_SWITCH_NOTICE} It stays in the {circuit.system} system.
+          {m.systemSwitchBlocked(circuit.system)}
         </p>
       )}
 
       {(atNodeCap || atEdgeCap) && (
         <p className="text-destructive text-xs">
-          {atNodeCap && `Node cap (${MAX_CIRCUIT_NODES}) reached. `}
-          {atEdgeCap && `Edge cap (${MAX_CIRCUIT_EDGES}) reached.`}
+          {atNodeCap && `${m.nodeCap(MAX_CIRCUIT_NODES)} `}
+          {atEdgeCap && m.edgeCap(MAX_CIRCUIT_EDGES)}
         </p>
       )}
 
@@ -671,12 +810,12 @@ export function CircuitEditor({
       {!v.ok && (
         <div className="space-y-1 rounded-md border border-destructive/30 p-3">
           <div className="mono-label text-destructive text-xs uppercase">
-            {v.errors.length} error(s)
+            {m.errorsCount(v.errors.length)}
           </div>
           <ul className="text-destructive list-disc space-y-0.5 pl-5 text-sm">
             {v.errors.map((e, i) => (
               <li key={i} className="font-mono">
-                {e}
+                {m.validationError(e)}
               </li>
             ))}
           </ul>
@@ -696,6 +835,9 @@ export function CircuitEditor({
         draggingGate={draggingGate}
         dropNotice={dropNotice}
         t={t}
+        m={m}
+        gateDescriptions={TERNARY_MODULE_STRINGS[lang].gateDescriptions}
+        empty={isEmpty}
         onSelect={setSelectedId}
         onDelete={deleteNode}
         onCycleInput={cycleInput}
@@ -711,6 +853,8 @@ export function CircuitEditor({
         values={shownValues}
         system={aligned.system}
         t={t}
+        m={m}
+        gateDescriptions={TERNARY_MODULE_STRINGS[lang].gateDescriptions}
         onSetWire={setWire}
         onSetLabel={setLabel}
         onSetInputValue={setInputValue}

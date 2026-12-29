@@ -67,6 +67,23 @@ const en = {
   statusRunning: "RUNNING",
   statusHalted: "HALTED",
   statusTrap: "TRAP",
+  editorHeading: "Assembly Code (Axiom-T9 ISA)",
+  assemblyModified: "Modified — assemble again",
+  assemblyFixErrors: "Fix assembly errors before running",
+  importFileTooLarge: "File is too large to import (max 64 KB). The editor was not changed.",
+  importSourceTooLarge: "Program source is too large (max 64 KB). The editor was not changed.",
+  importSourceTooManyLines: "Program source has too many lines (max 2,000). The editor was not changed.",
+  importInvalidJson: "Invalid JSON: the file is not valid JSON. The editor was not changed.",
+  importInvalidProgram: "The file is not a valid CPU program",
+  importReadFailed: "Could not read the selected file.",
+  importNotText: "Could not read file as text.",
+  loadFailed: "Could not open the saved program",
+  storageUnavailable: "Local storage is unavailable.",
+  saveFailed: "Local storage is unavailable; the program was not saved.",
+  traceShowingLatest: "showing latest",
+  traceOf: "of",
+  traceShowAll: "Show all {count} rows",
+  dismissError: "Dismiss error",
 } as const;
 
 export type CpuTextKey = keyof typeof en;
@@ -138,10 +155,97 @@ const es: Record<CpuTextKey, string> = {
   statusRunning: "EJECUTANDO",
   statusHalted: "DETENIDO",
   statusTrap: "TRAMPA",
+  editorHeading: "Código ensamblador (ISA Axiom-T9)",
+  assemblyModified: "Modificado — vuelve a ensamblar",
+  assemblyFixErrors: "Corrige los errores de ensamblado antes de ejecutar",
+  importFileTooLarge: "El archivo es demasiado grande para importarlo (máx. 64 KB). El editor no se modificó.",
+  importSourceTooLarge: "El código fuente es demasiado grande (máx. 64 KB). El editor no se modificó.",
+  importSourceTooManyLines: "El código fuente tiene demasiadas líneas (máx. 2.000). El editor no se modificó.",
+  importInvalidJson: "El archivo no es un JSON válido. El editor no se modificó.",
+  importInvalidProgram: "El archivo no es un programa de CPU válido",
+  importReadFailed: "No se pudo leer el archivo seleccionado.",
+  importNotText: "No se pudo leer el archivo como texto.",
+  loadFailed: "No se pudo abrir el programa guardado",
+  storageUnavailable: "El almacenamiento local no está disponible.",
+  saveFailed: "El almacenamiento local no está disponible; el programa no se guardó.",
+  traceShowingLatest: "mostrando las últimas",
+  traceOf: "de",
+  traceShowAll: "Mostrar las {count} filas",
+  dismissError: "Cerrar error",
 };
 
 const DICTS: Record<CpuLang, Record<CpuTextKey, string>> = { en, es };
 
 export function cpuText(lang: CpuLang): Record<CpuTextKey, string> {
   return DICTS[lang];
+}
+
+const PRESET_ES: Record<string, { name: string; description: string }> = {
+  fibonacci: {
+    name: "Secuencia de Fibonacci",
+    description: "Calcula los números de Fibonacci hasta F(10) = 55 en R0 y guarda la secuencia en RAM.",
+  },
+  "array-sum": {
+    name: "Suma de arreglo ternario balanceado",
+    description:
+      "Suma un arreglo de números ternarios balanceados, negativos y positivos, guardados con .word en RAM; el resultado queda en R0.",
+  },
+  "ternary-sign-classifier": {
+    name: "Clasificador de signo ternario (BR3)",
+    description:
+      "Usa CMP y el salto ternario de 3 vías (BR3) para clasificar números negativos, cero y positivos en contadores.",
+  },
+  "recursive-factorial": {
+    name: "Factorial recursivo",
+    description: "Usa CALL, RET, PUSH y POP para calcular factorial(6) = 720 mediante recursión.",
+  },
+};
+
+export function cpuPresetText(
+  lang: CpuLang,
+  preset: { id: string; name: string; description: string },
+): { name: string; description: string } {
+  if (lang === "es" && PRESET_ES[preset.id]) return PRESET_ES[preset.id];
+  return { name: preset.name, description: preset.description };
+}
+
+const ASSEMBLER_ES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^Program is empty.*$/, "El programa está vacío: añade al menos una instrucción o .word"],
+  [/^Empty value$/, "Valor vacío"],
+  [/^Value (-?\d+) out of range \[(-?\d+), (-?\d+)\]$/, "Valor $1 fuera del rango [$2, $3]"],
+  [/^Invalid balanced ternary literal: (.+)$/, "Literal ternario balanceado no válido: $1"],
+  [/^Undefined label or invalid value: (.+)$/, "Etiqueta no definida o valor no válido: $1"],
+  [/^Invalid register: (.+)$/, "Registro no válido: $1"],
+  [/^Register out of range R0-R8: (.+)$/, "Registro fuera del rango R0-R8: $1"],
+  [/^Duplicate label: (.+)$/, "Etiqueta duplicada: $1"],
+  [/^\.org requires exactly 1 argument$/, ".org requiere exactamente 1 argumento"],
+  [/^Invalid \.org address \(must be 0\.\.728\)$/, "Dirección .org no válida (debe estar en 0..728)"],
+  [/^\.org address (\d+) moves backwards behind PC (\d+)$/, "La dirección .org $1 retrocede por detrás del PC $2"],
+  [/^\.word requires at least 1 value$/, ".word requiere al menos 1 valor"],
+  [/^Unknown directive: (.+)$/, "Directiva desconocida: $1"],
+  [/^Unknown mnemonic: (.+)$/, "Mnemónico desconocido: $1"],
+  [/^(\w+) takes 0 operands$/, "$1 no acepta operandos"],
+  [/^PUSH requires 1 register operand$/, "PUSH requiere 1 registro como operando"],
+  [/^POP requires 1 register operand$/, "POP requiere 1 registro como operando"],
+  [/^(\w+) requires 2 operands \(register, imm4\)$/, "$1 requiere 2 operandos (registro, imm4)"],
+  [/^(\w+) requires 2 operands$/, "$1 requiere 2 operandos"],
+  [/^(\w+) requires 3 operands$/, "$1 requiere 3 operandos"],
+  [/^(\w+) requires 1 target operand$/, "$1 requiere 1 operando de destino"],
+  [/^imm4 (-?\d+) out of range \[(-?\d+), (-?\d+)\]$/, "imm4 $1 fuera del rango [$2, $3]"],
+  [/^imm9 (-?\d+) out of range \[(-?\d+), (-?\d+)\]$/, "imm9 $1 fuera del rango [$2, $3]"],
+  [/^BR3 requires 3 label\/address operands$/, "BR3 requiere 3 operandos de etiqueta/dirección"],
+  [/^Invalid BR3 operand (\d)$/, "Operando $1 de BR3 no válido"],
+  [/^Invalid immediate\/label$/, "Inmediato/etiqueta no válido"],
+  [/^Invalid immediate$/, "Inmediato no válido"],
+  [/^Invalid \.word argument: (.+)$/, "Argumento de .word no válido: $1"],
+  [/^Unsupported Ext4 instruction: (.+)$/, "Instrucción Ext4 no soportada: $1"],
+  [/^Assembly error$/, "Error de ensamblado"],
+];
+
+export function cpuAssemblerMessage(lang: CpuLang, message: string): string {
+  if (lang !== "es") return message;
+  for (const [pattern, replacement] of ASSEMBLER_ES) {
+    if (pattern.test(message)) return message.replace(pattern, replacement);
+  }
+  return message;
 }

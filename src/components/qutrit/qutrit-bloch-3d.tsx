@@ -5,7 +5,15 @@
 // (Goyal et al. 2016) and the spin-1 polarization ellipsoid (Kurzynski et al. 2016).
 // Self-contained inside src/components/qutrit (ADR-008).
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   anglesToDirection,
   blochVectorFromDensity,
@@ -41,6 +49,8 @@ interface Copy {
   readonly qutritAria: string;
   readonly reset: string;
   readonly dragHint: string;
+  readonly keyboardHint: string;
+  readonly noContext: string;
   readonly canvasAria: string;
   readonly purity: string;
   readonly blochRadius: string;
@@ -82,6 +92,8 @@ const COPY: Record<Lang, Copy> = {
     qutritAria: "Choose qutrit",
     reset: "Reset view",
     dragHint: "Drag to orbit · double-click to reset",
+    keyboardHint: "Keyboard: focus the view, then use arrow keys to rotate (Left/Right yaw, Up/Down pitch).",
+    noContext: "3D view unavailable: this browser could not create a 2D canvas context. The numeric readouts beside it are still exact.",
     canvasAria: "Interactive 3D qutrit state-space view",
     purity: "Purity Tr(ρ²)",
     blochRadius: "‖n‖",
@@ -124,6 +136,8 @@ const COPY: Record<Lang, Copy> = {
     qutritAria: "Elegir qutrit",
     reset: "Reiniciar vista",
     dragHint: "Arrastra para orbitar · doble clic para reiniciar",
+    keyboardHint: "Teclado: enfoca la vista y usa las flechas para rotar (izquierda/derecha giran, arriba/abajo inclinan).",
+    noContext: "Vista 3D no disponible: este navegador no pudo crear un contexto de canvas 2D. Los valores numéricos de al lado siguen siendo exactos.",
     canvasAria: "Vista 3D interactiva del espacio de estados del qutrit",
     purity: "Pureza Tr(ρ²)",
     blochRadius: "‖n‖",
@@ -704,6 +718,8 @@ export function QutritBloch3D({
   const [light, setLight] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [noContext, setNoContext] = useState(false);
+  const hintId = useId();
 
   const bloch = useMemo(() => blochVectorFromDensity(rho), [rho]);
   const majorana = useMemo(() => computeMajoranaStars(rho), [rho]);
@@ -767,7 +783,10 @@ export function QutritBloch3D({
         canvas.height = Math.round(h * dpr);
       }
       const ctx = canvas.getContext("2d");
-      if (!ctx) return;
+      if (!ctx) {
+        setNoContext(true);
+        return;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       renderScene(ctx, w, h, scene, wire, camera, palette);
       canvas.dataset.rendered = "true";
@@ -798,6 +817,24 @@ export function QutritBloch3D({
     if (dragRef.current?.id === event.pointerId) dragRef.current = null;
   };
   const resetView = () => setCamera({ yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH });
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLCanvasElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = Math.PI / 18;
+    let dyaw = 0;
+    let dpitch = 0;
+    if (event.key === "ArrowLeft") dyaw = -step;
+    else if (event.key === "ArrowRight") dyaw = step;
+    else if (event.key === "ArrowUp") dpitch = -step;
+    else if (event.key === "ArrowDown") dpitch = step;
+    else return;
+    // Keep the lab-wide arrow shortcuts (playhead) from also firing.
+    event.preventDefault();
+    event.stopPropagation();
+    setCamera((cam) => ({
+      yaw: cam.yaw + dyaw,
+      pitch: Math.max(-1.45, Math.min(1.45, cam.pitch + dpitch)),
+    }));
+  };
 
   const purity = majorana.purity;
   const shapeText =
@@ -879,9 +916,12 @@ export function QutritBloch3D({
         <div className="relative min-w-0">
           <canvas
             ref={canvasRef}
-            className="qutrit-3d-canvas"
+            className="qutrit-3d-canvas focusable"
             role="img"
+            tabIndex={0}
             aria-label={(qutritLabel ? qutritLabel + " · " : "") + copy.canvasAria}
+            aria-describedby={hintId}
+            aria-roledescription={lang === "es" ? "vista 3D rotable" : "rotatable 3D view"}
             data-testid="qutrit-3d-canvas"
             data-model={model}
             data-section={model === "omega3" ? section : undefined}
@@ -890,9 +930,23 @@ export function QutritBloch3D({
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
             onDoubleClick={resetView}
+            onKeyDown={onKeyDown}
           />
-          <span className="pointer-events-none absolute bottom-1.5 left-2 font-mono text-[9px] text-graphite">
+          {noContext ? (
+            <p
+              role="status"
+              data-testid="qutrit-3d-no-context"
+              className="absolute inset-x-3 top-3 rounded-md border border-line bg-void-soft/90 px-3 py-2 font-mono text-[11px] leading-snug text-ink"
+            >
+              {copy.noContext}
+            </p>
+          ) : null}
+          <span
+            id={hintId}
+            className="pointer-events-none absolute bottom-1.5 left-2 font-mono text-[9px] text-graphite"
+          >
             {copy.dragHint}
+            <span className="sr-only"> {copy.keyboardHint}</span>
           </span>
         </div>
 

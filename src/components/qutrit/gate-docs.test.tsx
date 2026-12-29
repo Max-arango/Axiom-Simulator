@@ -6,6 +6,7 @@ import {
   getQutritGateDoc,
   type QutritGateDoc,
 } from "./gate-docs";
+import { splitMathSegments } from "./qutrit-katex";
 
 const EXPECTED_IDS = [
   "I3",
@@ -139,5 +140,62 @@ describe("qutrit gate documentation", () => {
     expect(h3.example.en.toLowerCase()).not.toContain("x3-inverse");
     expect(h3.example.en.toLowerCase()).not.toContain("x3 inverse");
     expect(h3.example.es.toLowerCase()).not.toContain("x3 inverso");
+  });
+});
+
+describe("qutrit docs math rendering (QA P2)", () => {
+  it("wraps the second H3† example expression in math delimiters", () => {
+    for (const lang of ["en", "es"] as const) {
+      const text = QUTRIT_GATE_DOCS.H3_DAG.example[lang];
+      expect((text.match(/\$/g) ?? []).length).toBe(4);
+      const segments = splitMathSegments(text);
+      expect(segments.filter((s) => s.kind === "math")).toHaveLength(2);
+      expect(segments.some((s) => s.kind === "text" && s.value.includes("$"))).toBe(false);
+      expect(segments.some((s) => s.kind === "text" && s.value.includes("\\tfrac"))).toBe(false);
+    }
+  });
+
+  it("leaves no raw TeX superscripts in summaries or geometry", () => {
+    for (const id of QUTRIT_GATE_IDS) {
+      const doc = QUTRIT_GATE_DOCS[id];
+      for (const lang of ["en", "es"] as const) {
+        for (const text of [doc.summary[lang], doc.geometry[lang]]) {
+          for (const segment of splitMathSegments(text)) {
+            if (segment.kind === "text") expect(segment.value, `${id}.${lang}`).not.toContain("^{");
+          }
+        }
+      }
+    }
+  });
+
+  it("renders every gate doc formula through KaTeX without errors or control characters", async () => {
+    const katex = (await import("katex")).default;
+    const control = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
+    for (const id of QUTRIT_GATE_IDS) {
+      const doc = QUTRIT_GATE_DOCS[id];
+      expect(() => katex.renderToString(doc.matrixTex, { throwOnError: true, displayMode: true }), id).not.toThrow();
+      for (const lang of ["en", "es"] as const) {
+        const texts = [
+          doc.summary[lang],
+          doc.example[lang],
+          doc.geometry[lang],
+          doc.shortTooltip[lang],
+          doc.properties.binaryAnalogy[lang],
+          ...doc.effects[lang],
+        ];
+        for (const text of texts) {
+          expect(control.test(text), id + "." + lang + " control char").toBe(false);
+          for (const segment of splitMathSegments(text)) {
+            if (segment.kind !== "math") continue;
+            expect(
+              () => katex.renderToString(segment.value, { throwOnError: true }),
+              id + "." + lang + ": " + segment.value,
+            ).not.toThrow();
+          }
+        }
+        expect(doc.shortTooltip[lang], id).not.toContain("^{");
+      }
+    }
+    expect(QUTRIT_GATE_DOCS.P1.summary.en).toContain("\\varphi");
   });
 });

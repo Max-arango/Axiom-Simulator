@@ -32,7 +32,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { TritCell, TritRow } from "./trit-cell";
+import { TritCell, TritRow, tritLabel } from "./trit-cell";
+import { useTernaryLang } from "./workbench/preferences";
+import { TERNARY_MODULE_STRINGS } from "./workbench/module-strings";
 import { CategoryChip } from "./workbench/gate-chip";
 
 const DEFAULT_PRESET: SequentialPresetId = "mod3-counter";
@@ -50,6 +52,24 @@ export interface SequentialWorkbenchState {
   readonly circuit: SequentialCircuit;
   readonly runner: SequentialRunner;
   readonly revision: number;
+  /** Input values applied on the next clock edge (driven by the input controls). */
+  readonly inputs: Readonly<Record<string, Trit>>;
+}
+
+/** External inputs of a sequential circuit, in declaration order. */
+export function sequentialInputNodes(
+  circuit: SequentialCircuit,
+): readonly { id: string; label: string }[] {
+  return circuit.nodes
+    .filter((node) => node.kind === "input")
+    .map((node) => ({ id: node.id, label: node.label ?? node.id }));
+}
+
+/** Next trit when cycling an input control through the system's alphabet. */
+export function nextSequentialInput(value: Trit, system: System): Trit {
+  const options = tritValues(system);
+  const index = options.indexOf(value);
+  return options[(Math.max(0, index) + 1) % options.length];
 }
 
 /** Build a clean runner for a preset. Callers can pre-run cycles for tests or
@@ -68,13 +88,14 @@ export function createSequentialWorkbenchState(
     circuit,
     runner,
     revision: initialCycles,
+    inputs: { ...circuit.inputs },
   };
 }
 
 export function stepSequentialWorkbench(
   state: SequentialWorkbenchState,
 ): SequentialWorkbenchState {
-  state.runner.step();
+  state.runner.step({ ...state.inputs });
   return { ...state, revision: state.revision + 1 };
 }
 
@@ -82,15 +103,26 @@ export function runSequentialWorkbench(
   state: SequentialWorkbenchState,
   cycles: number = RUN_CYCLES,
 ): SequentialWorkbenchState {
-  state.runner.run(cycles);
+  state.runner.run(
+    cycles,
+    Array.from({ length: Math.max(0, cycles) }, () => ({ ...state.inputs })),
+  );
   return { ...state, revision: state.revision + 1 };
+}
+
+export function setSequentialInput(
+  state: SequentialWorkbenchState,
+  id: string,
+  value: Trit,
+): SequentialWorkbenchState {
+  return { ...state, inputs: { ...state.inputs, [id]: value } };
 }
 
 export function resetSequentialWorkbench(
   state: SequentialWorkbenchState,
 ): SequentialWorkbenchState {
   state.runner.reset();
-  return { ...state, revision: state.revision + 1 };
+  return { ...state, revision: state.revision + 1, inputs: { ...state.circuit.inputs } };
 }
 
 export interface CombinationalDemo {
@@ -250,6 +282,8 @@ function SequentialWorkbenchSession({
   const [state, setState] = useState<SequentialWorkbenchState>(() =>
     createSequentialWorkbenchState(system, initialPreset, initialCycles),
   );
+  const { lang } = useTernaryLang();
+  const s = TERNARY_MODULE_STRINGS[lang].sequential;
 
   const current = state;
 
@@ -287,47 +321,54 @@ function SequentialWorkbenchSession({
     setState((previous) => resetSequentialWorkbench(previous));
   };
 
+  const inputNodes = sequentialInputNodes(current.circuit);
+  const cycleDriveInput = (id: string) => {
+    setState((previous) =>
+      setSequentialInput(
+        previous,
+        id,
+        nextSequentialInput(previous.inputs[id] ?? 0, previous.system),
+      ),
+    );
+  };
+
   return (
     <div className="space-y-6 text-ink">
       <div className="space-y-2 rounded-lg border border-line bg-void-soft/45 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-lg text-ink">Sequential workbench</h3>
+          <h3 className="font-display text-lg text-ink">{s.title}</h3>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[10px] uppercase tracking-[0.14em] text-graphite/70">
-              Sequential state
+              {s.stateLabel}
             </span>
             <CategoryChip label="TRIT_REG" category="sequential" />
             <CategoryChip label="TRYTE_REG" category="sequential" />
             <CategoryChip label="TRIT_MEM" category="sequential" />
           </div>
         </div>
-        <p className="text-muted-foreground text-sm">
-          Clocked trit registers and a small ternary memory bank. Values are
-          strictly classical logical trits; no voltage, physical quantity or
-          hardware state is modelled.
-        </p>
+        <p className="text-muted-foreground text-sm">{s.intro}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge>Classical logical trits</Badge>
+          <Badge>{s.classicalBadge}</Badge>
           <Badge variant="outline" data-testid="seq-validation">
             {validation.ok
-              ? "valid"
-              : `${validation.errors.length} diagnostics`}
+              ? s.valid
+              : s.diagnostics(validation.errors.length)}
           </Badge>
           <span
             className="text-muted-foreground font-mono text-xs"
             data-testid="seq-cycle"
           >
-            {`Cycle ${snapshot.cycle}`}
+            {s.cycle(snapshot.cycle)}
           </span>
           <span className="text-muted-foreground font-mono text-xs">
-            {`${current.system} domain`}
+            {s.domain(current.system)}
           </span>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="mono-label text-muted-foreground text-xs uppercase">
-          Preset
+          {s.preset}
         </span>
         {SEQUENTIAL_PRESETS.map((preset) => (
           <Button
@@ -339,7 +380,7 @@ function SequentialWorkbenchSession({
             data-testid={`seq-preset-${preset.id}`}
             onClick={() => selectPreset(preset.id)}
           >
-            {preset.name}
+            {s.presetNames[preset.id] ?? preset.name}
           </Button>
         ))}
       </div>
@@ -352,7 +393,7 @@ function SequentialWorkbenchSession({
           className="font-mono tracking-wide"
           onClick={step}
         >
-          Step
+          {s.step}
         </Button>
         <Button
           type="button"
@@ -362,7 +403,7 @@ function SequentialWorkbenchSession({
           className="font-mono tracking-wide"
           onClick={run}
         >
-          Run (+4 cycles)
+          {s.run}
         </Button>
         <Button
           type="button"
@@ -372,16 +413,47 @@ function SequentialWorkbenchSession({
           className="font-mono tracking-wide"
           onClick={reset}
         >
-          Reset
+          {s.reset}
         </Button>
         <span className="text-muted-foreground font-mono text-xs">
-          {`${validation.ok ? "graph valid" : "graph has diagnostics"} · ${snapshot.cycle} cycle${snapshot.cycle === 1 ? "" : "s"}`}
+          {`${validation.ok ? s.graphValid : s.graphDiagnostics} · ${s.cycles(snapshot.cycle)}`}
         </span>
       </div>
 
       <p className="text-muted-foreground text-xs">
-        {`${presetInfo.name}: ${presetInfo.description} · ${current.system} system`}
+        {`${s.presetNames[presetInfo.id] ?? presetInfo.name}: ${s.presetDescriptions[presetInfo.id] ?? presetInfo.description} · ${s.domain(current.system)}`}
       </p>
+
+      {inputNodes.length > 0 ? (
+        <section
+          className="space-y-2 rounded-lg border border-line bg-void-soft/40 p-3"
+          data-testid="seq-inputs"
+        >
+          <div className="mono-label text-muted-foreground text-xs uppercase">
+            {s.inputsTitle}
+          </div>
+          <p className="text-muted-foreground text-xs">{s.inputsHint}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {inputNodes.map((input) => {
+              const value = current.inputs[input.id] ?? 0;
+              return (
+                <button
+                  key={input.id}
+                  type="button"
+                  data-testid={`seq-input-${input.id}`}
+                  data-value={String(value)}
+                  aria-label={`${s.cycleInput(input.label)}: ${tritLabel(value, current.system)}`}
+                  onClick={() => cycleDriveInput(input.id)}
+                  className="focusable flex items-center gap-2 rounded-md border border-line bg-void/60 px-2 py-1 transition hover:border-vermilion-400/50"
+                >
+                  <span className="font-mono text-xs">{input.label}</span>
+                  <TritCell value={value} system={current.system} />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       <Separator />
 
@@ -390,11 +462,11 @@ function SequentialWorkbenchSession({
         data-testid="seq-registers"
       >
         <div className="mono-label text-muted-foreground text-xs uppercase">
-          Register state
+          {s.registerState}
         </div>
         {registerNodes.length === 0 ? (
           <p className="text-muted-foreground text-sm">
-            This preset has no register state.
+            {s.noRegisters}
           </p>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2">
@@ -424,11 +496,11 @@ function SequentialWorkbenchSession({
         data-testid="seq-memory"
       >
         <div className="mono-label text-muted-foreground text-xs uppercase">
-          Memory state
+          {s.memoryState}
         </div>
         {memoryNodes.length === 0 ? (
           <p className="text-muted-foreground text-sm">
-            This preset has no ternary memory.
+            {s.noMemory}
           </p>
         ) : (
           memoryNodes.map((node) => {
@@ -449,7 +521,7 @@ function SequentialWorkbenchSession({
                       data-testid={`seq-memory-row-${address}`}
                     >
                       <span className="text-muted-foreground font-mono text-xs">
-                        {`addr ${address}`}
+                        {s.addr(address)}
                       </span>
                       <TritRow trits={[...word]} system={current.system} />
                     </div>
@@ -463,22 +535,22 @@ function SequentialWorkbenchSession({
 
       <section className="space-y-2 rounded-lg border border-line bg-void-soft/40 p-3">
         <div className="mono-label text-muted-foreground text-xs uppercase">
-          Execution trace
+          {s.traceTitle}
         </div>
         <Table data-testid="seq-trace" className="font-mono text-[11px]">
           <TableHeader>
             <TableRow>
-              <TableHead className="font-mono">cycle</TableHead>
-              <TableHead className="font-mono">signals</TableHead>
-              <TableHead className="font-mono">registers</TableHead>
-              <TableHead className="font-mono">changes</TableHead>
+              <TableHead className="font-mono">{s.colCycle}</TableHead>
+              <TableHead className="font-mono">{s.colSignals}</TableHead>
+              <TableHead className="font-mono">{s.colRegisters}</TableHead>
+              <TableHead className="font-mono">{s.colChanges}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {trace.entries.length === 0 ? (
               <TableRow>
                 <TableCell className="text-muted-foreground" colSpan={4}>
-                  No cycles executed yet. Press Step or Run.
+                  {s.noCycles}
                 </TableCell>
               </TableRow>
             ) : (
@@ -529,13 +601,9 @@ function SequentialWorkbenchSession({
       >
         <div className="space-y-1">
           <h4 className="font-display text-base text-ink">
-            Combinational Graph Verification
+            {s.verificationTitle}
           </h4>
-          <p className="text-muted-foreground text-xs">
-            A built-in ternary half adder (A, B → SUM, CARRY) checked with the
-            library graph validator and the 3^n reference evaluator. The expected
-            function calls the same gate table as the simulator.
-          </p>
+          <p className="text-muted-foreground text-xs">{s.verificationIntro}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -544,22 +612,22 @@ function SequentialWorkbenchSession({
             data-testid="combinational-validation"
           >
             {demo.validation.ok
-              ? "valid"
-              : `${demo.validation.diagnostics.length} diagnostics`}
+              ? s.valid
+              : s.diagnostics(demo.validation.diagnostics.length)}
           </Badge>
           <Badge variant="outline">
-            {`${demo.verification.checked} / 3^${demo.verification.inputCount} rows checked`}
+            {s.rowsChecked(demo.verification.checked, demo.verification.inputCount)}
           </Badge>
           <Badge variant="outline" data-testid="combinational-match">
-            {`match ${matchedRows} · mismatch ${mismatchRows}`}
+            {s.match(matchedRows, mismatchRows)}
           </Badge>
           <Badge variant="outline" data-testid="combinational-diagnostics">
-            {`diagnostics ${demo.verification.diagnostics.length}`}
+            {s.diagnosticsLabel(demo.verification.diagnostics.length)}
           </Badge>
         </div>
 
         <p className="text-muted-foreground font-mono text-xs">
-          {`reference evaluator: ${demo.verification.ok ? "all rows match" : "mismatch detected"} · ${current.system} system`}
+          {s.reference(demo.verification.ok, current.system)}
         </p>
       </section>
     </div>
