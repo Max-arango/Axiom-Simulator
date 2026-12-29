@@ -13,6 +13,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TritCell, TritRow } from "./trit-cell";
+import { useTernaryLang } from "./workbench/preferences";
+import { TERNARY_MODULE_STRINGS } from "./workbench/module-strings";
 
 // addTrace is balanced-only (it asserts balanced inputs), so this tab always
 // works in the balanced system regardless of the lab's system toggle.
@@ -24,6 +26,8 @@ function toBalanced(raw: string): { trits?: Trit[]; n?: number } {
 }
 
 export function ArithmeticTrace() {
+  const { lang } = useTernaryLang();
+  const a_ = TERNARY_MODULE_STRINGS[lang].arithmetic;
   const [aRaw, setARaw] = useState("5");
   const [bRaw, setBRaw] = useState("-3");
   const a = toBalanced(aRaw);
@@ -33,9 +37,7 @@ export function ArithmeticTrace() {
 
   return (
     <div className="space-y-4">
-      <p className="text-muted-foreground text-sm">
-        Balanced-ternary addition, digit by digit. Carry propagates low → high.
-      </p>
+      <p className="text-muted-foreground text-sm">{a_.intro}</p>
 
       <div className="flex flex-wrap gap-4 rounded-lg border border-line bg-void/40 p-4">
         <div className="space-y-2">
@@ -74,18 +76,18 @@ export function ArithmeticTrace() {
         <>
           <section className="space-y-2 rounded-lg border border-line bg-void/40 p-4">
             <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
-              Digit-by-digit trace
+              {a_.traceTitle}
             </div>
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="font-mono">place</TableHead>
+                    <TableHead className="font-mono">{a_.place}</TableHead>
                     <TableHead className="font-mono">a</TableHead>
                     <TableHead className="font-mono">b</TableHead>
-                    <TableHead className="font-mono">carryIn</TableHead>
-                    <TableHead className="font-mono">digit</TableHead>
-                    <TableHead className="font-mono">carryOut</TableHead>
+                    <TableHead className="font-mono">{a_.carryIn}</TableHead>
+                    <TableHead className="font-mono">{a_.digit}</TableHead>
+                    <TableHead className="font-mono">{a_.carryOut}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -116,7 +118,7 @@ export function ArithmeticTrace() {
 
           <section className="space-y-2 rounded-lg border border-vermilion-400/30 bg-void-soft/60 p-4 shadow-sm ring-1 ring-vermilion-400/10">
             <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
-              result
+              {a_.result}
             </div>
             <TritRow trits={trace.result} system="balanced" />
             <p className="font-mono text-sm">

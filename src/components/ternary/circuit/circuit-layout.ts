@@ -182,7 +182,10 @@ export function buildSchematicLayout(c: Circuit): SchematicLayout {
     (m, n) => (n.kind === "gate" ? Math.max(m, depths[n.id] ?? 0) : m),
     0,
   );
-  const gateColumns = Math.max(1, maxGateDepth);
+  // A circuit without gates has no t-column at all (an empty circuit used to
+  // show a placeholder "t1").
+  const hasGates = c.nodes.some((n) => n.kind === "gate");
+  const gateColumns = hasGates ? Math.max(1, maxGateDepth) : 0;
 
   const inX = CANVAS_PADDING;
   const gateX = (col: number) =>

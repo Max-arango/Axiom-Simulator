@@ -25,12 +25,17 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TritCell } from "./trit-cell";
+import { useTernaryLang } from "./workbench/preferences";
+import { TERNARY_MODULE_STRINGS } from "./workbench/module-strings";
 
 // Names come straight from the engine's arity record — no separate list to
 // drift out of sync.
 const GATE_NAMES = Object.keys(GATE_ARITY) as GateName[];
 
 export function GateExplorer({ system }: { system: System }) {
+  const { lang } = useTernaryLang();
+  const g = TERNARY_MODULE_STRINGS[lang].gates;
+  const docs = TERNARY_MODULE_STRINGS[lang].gateDocs;
   const [name, setName] = useState<GateName>("AND");
   const arity = GATE_ARITY[name];
   const rows = truthTableFor(system, name);
@@ -49,10 +54,10 @@ export function GateExplorer({ system }: { system: System }) {
               htmlFor="gate-explorer-select"
               className="text-[10px] font-semibold uppercase tracking-widest text-graphite block"
             >
-              Gate
+              {g.gate}
             </label>
             <Select value={name} onValueChange={(v) => setName(v as GateName)}>
-              <SelectTrigger id="gate-explorer-select" aria-label="Gate" className="w-40 font-mono">
+              <SelectTrigger id="gate-explorer-select" aria-label={g.gate} className="w-40 font-mono">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -66,14 +71,14 @@ export function GateExplorer({ system }: { system: System }) {
           </div>
           <div className="flex items-center gap-2 pb-1">
             {axiomDefined ? (
-              <Badge variant="secondary">AXIOM-defined</Badge>
+              <Badge variant="secondary">{g.axiomDefined}</Badge>
             ) : (
-              <Badge variant="outline">standard</Badge>
+              <Badge variant="outline">{g.standard}</Badge>
             )}
           </div>
         </div>
 
-        <p className="text-muted-foreground text-sm">{GATE_DOC[name]}</p>
+        <p className="text-muted-foreground text-sm">{docs[name] ?? GATE_DOC[name]}</p>
       </div>
 
       <div className="rounded-lg border border-line bg-void/40 overflow-hidden shadow-sm">

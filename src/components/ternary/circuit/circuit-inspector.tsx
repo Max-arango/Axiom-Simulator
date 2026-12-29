@@ -20,6 +20,7 @@ import {
 import { TritBadge, tritLabel } from "../trit-cell";
 import { GATE_DESCRIPTIONS } from "../workbench/gate-chip";
 import type { TernaryStrings } from "../workbench/preferences";
+import type { TernaryModuleStrings } from "../workbench/module-strings";
 import { nodeName, portsOf } from "./circuit-layout";
 
 const NONE = "__none__";
@@ -30,6 +31,8 @@ export interface CircuitInspectorProps {
   values: Record<string, Trit> | null;
   system: System;
   t: TernaryStrings;
+  m: TernaryModuleStrings["circuits"];
+  gateDescriptions: Record<string, string>;
   onSetWire: (to: string, port: number, from: string | null) => void;
   onSetLabel: (id: string, label: string) => void;
   onSetInputValue: (id: string, value: Trit) => void;
@@ -43,6 +46,8 @@ export function CircuitInspector({
   values,
   system,
   t,
+  m,
+  gateDescriptions,
   onSetWire,
   onSetLabel,
   onSetInputValue,
@@ -83,7 +88,7 @@ export function CircuitInspector({
           </div>
           {selected.kind === "gate" && selected.gate ? (
             <p className="font-mono text-[11px] text-graphite">
-              {GATE_DESCRIPTIONS[selected.gate] ?? selected.gate}
+              {gateDescriptions[selected.gate] ?? GATE_DESCRIPTIONS[selected.gate] ?? selected.gate}
             </p>
           ) : null}
         </div>
@@ -121,7 +126,7 @@ export function CircuitInspector({
               value={selected.label ?? ""}
               onChange={(event) => onSetLabel(selected.id, event.target.value)}
               className="h-8 w-36 font-mono text-xs"
-              aria-label={`label for ${selected.id}`}
+              aria-label={m.labelFor(selected.id)}
             />
           </div>
           <div className="space-y-1">
@@ -189,7 +194,7 @@ export function CircuitInspector({
                     data-testid={`ternary-port-select-${selected.id}-${port}`}
                     className="h-8 min-w-40 flex-1 font-mono text-[11px]"
                   >
-                    <SelectValue placeholder="— select source —" />
+                    <SelectValue placeholder={m.selectSource} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>—</SelectItem>

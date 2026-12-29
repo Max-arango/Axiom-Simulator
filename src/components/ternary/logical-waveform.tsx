@@ -15,6 +15,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TritCell } from "./trit-cell";
+import { useTernaryLang } from "./workbench/preferences";
+import { TERNARY_MODULE_STRINGS } from "./workbench/module-strings";
 
 export type WaveformPresetId = "half-adder" | "comparator" | "inverter-chain";
 export type StimulusMode = "exhaustive" | "ramp" | "sweep" | "hold";
@@ -189,6 +191,8 @@ interface WaveformState {
 }
 
 export function LogicalWaveform({ system }: { system: System }) {
+  const { lang } = useTernaryLang();
+  const w = TERNARY_MODULE_STRINGS[lang].waveform;
   const [state, setState] = useState<WaveformState>(() => ({
     system,
     preset: "half-adder",
@@ -272,23 +276,19 @@ export function LogicalWaveform({ system }: { system: System }) {
   return (
     <div className="space-y-4">
       <div className="space-y-2 rounded-lg border border-line bg-void-soft/45 p-3">
-        <h3 className="font-display text-lg text-ink">Logical waveform</h3>
-        <p className="text-muted-foreground text-sm">
-          Step trace of a combinational ternary circuit. Traces are sampled from
-          the circuit engine over an ordered stimulus; no physical signal is
-          modelled.
-        </p>
+        <h3 className="font-display text-lg text-ink">{w.title}</h3>
+        <p className="text-muted-foreground text-sm">{w.intro}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge>Logical Levels (non-physical)</Badge>
+          <Badge>{w.badge}</Badge>
           <span className="text-muted-foreground font-mono text-xs">
-            levels: {editableSig}
+            {w.levels}: {editableSig}
           </span>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="mono-label text-muted-foreground text-xs uppercase">
-          Circuit
+          {w.circuit}
         </span>
         {WAVEFORM_PRESETS.map((preset) => (
           <Button
@@ -299,14 +299,14 @@ export function LogicalWaveform({ system }: { system: System }) {
             aria-pressed={current.preset === preset.id}
             onClick={() => selectPreset(preset.id)}
           >
-            {preset.name}
+            {w.presetNames[preset.id] ?? preset.name}
           </Button>
         ))}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="mono-label text-muted-foreground text-xs uppercase">
-          Stimulus
+          {w.stimulus}
         </span>
         {STIMULUS_MODES.map((mode) => (
           <Button
@@ -317,16 +317,16 @@ export function LogicalWaveform({ system }: { system: System }) {
             aria-pressed={current.mode === mode.id}
             onClick={() => selectMode(mode.id)}
           >
-            {mode.name}
+            {w.modeNames[mode.id] ?? mode.name}
           </Button>
         ))}
         <Button type="button" size="sm" variant="ghost" onClick={resetStimulus}>
-          Reset
+          {w.reset}
         </Button>
       </div>
 
       <p className="text-muted-foreground text-xs">
-        {`${presetInfo.name}: ${presetInfo.description} · ${trace.stepCount} steps · ${trace.summary.signalCount} signals · ${system} domain`}
+        {`${w.presetNames[presetInfo.id] ?? presetInfo.name}: ${w.presetDescriptions[presetInfo.id] ?? presetInfo.description} · ${w.summary(trace.stepCount, trace.summary.signalCount, system)}`}
       </p>
 
       <div className="overflow-x-auto rounded-lg border border-line bg-void/40 p-3">
@@ -339,10 +339,10 @@ export function LogicalWaveform({ system }: { system: System }) {
           className="min-w-full text-foreground"
         >
           <title id={`${titleId}-title`}>
-            {`Logical Levels (non-physical) waveform for ${presetInfo.name}`}
+            {w.svgTitle(w.presetNames[presetInfo.id] ?? presetInfo.name)}
           </title>
           <desc id={`${titleId}-desc`}>
-            {`Step waveform in the ${system} system. Signal lanes: ${trace.signals.map((signal) => signal.label).join(", ")}.`}
+            {w.svgDesc(system, trace.signals.map((signal) => signal.label).join(", "))}
           </desc>
 
           <rect
@@ -399,7 +399,7 @@ export function LogicalWaveform({ system }: { system: System }) {
                   fontSize="9"
                   fontFamily="ui-monospace, monospace"
                 >
-                  {signal.kind} · {signal.signalId}
+                  {w.kinds[signal.kind] ?? signal.kind} · {signal.signalId}
                 </text>
                 <path
                   d={stepPath(signal.values, top, levels)}
@@ -431,7 +431,7 @@ export function LogicalWaveform({ system }: { system: System }) {
       <div className="space-y-2">
         <label className="flex items-center gap-3 text-sm">
           <span className="text-muted-foreground font-mono text-xs">
-            {`Step ${selected + 1} / ${trace.stepCount}`}
+            {w.stepCursor(selected + 1, trace.stepCount)}
           </span>
           <input
             type="range"
@@ -439,12 +439,12 @@ export function LogicalWaveform({ system }: { system: System }) {
             max={Math.max(0, trace.stepCount - 1)}
             value={selected}
             onChange={(event) => setCursor(Number(event.target.value))}
-            aria-label="Step cursor"
+            aria-label={w.stepCursorLabel}
             className="accent-primary w-full max-w-md"
           />
         </label>
 
-        <div className="flex flex-wrap gap-1" aria-label="Select waveform step">
+        <div className="flex flex-wrap gap-1" aria-label={w.selectStep}>
           {Array.from({ length: trace.stepCount }, (_, step) => (
             <button
               key={step}
@@ -465,7 +465,7 @@ export function LogicalWaveform({ system }: { system: System }) {
 
       <section className="space-y-2 rounded-lg border border-line bg-void/40 p-4">
         <div className="mono-label text-muted-foreground text-xs uppercase">
-          Stimulus frame · click an input to cycle its logical level
+          {w.stimulusFrame}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {inputSignals.map((signal) => {
@@ -475,7 +475,7 @@ export function LogicalWaveform({ system }: { system: System }) {
                 key={signal.signalId}
                 type="button"
                 onClick={() => cycleInput(signal)}
-                aria-label={`Cycle input ${signal.label} at step ${selected + 1}`}
+                aria-label={w.cycleInput(signal.label, selected + 1)}
                 className="border-border hover:bg-accent flex items-center gap-2 rounded-md border px-2 py-1"
               >
                 <span className="font-mono text-xs">{signal.label}</span>
@@ -485,7 +485,7 @@ export function LogicalWaveform({ system }: { system: System }) {
           })}
           {inputSignals.length === 0 && (
             <span className="text-muted-foreground text-sm">
-              This circuit has no input signals.
+              {w.noInputs}
             </span>
           )}
         </div>
@@ -493,7 +493,7 @@ export function LogicalWaveform({ system }: { system: System }) {
 
       <section className="space-y-2 rounded-lg border border-line bg-void/40 p-4">
         <div className="mono-label text-muted-foreground text-xs uppercase">
-          {`Signal levels at step ${selected + 1} · ${system}`}
+          {w.levelsAt(selected + 1, system)}
         </div>
         <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
           {trace.signals.map((signal) => (
@@ -504,7 +504,7 @@ export function LogicalWaveform({ system }: { system: System }) {
               <span className="font-mono text-xs">
                 {signal.label}
                 <span className="text-muted-foreground ml-1 text-[10px]">
-                  {signal.kind}
+                  {w.kinds[signal.kind] ?? signal.kind}
                 </span>
               </span>
               <TritCell
