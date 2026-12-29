@@ -123,7 +123,7 @@ export function RegistersPanel({
             }`}
           >
             {state.sf === 1 ? "+1" : state.sf === -1 ? "-1" : "0"}
-            <span className="ml-1 opacity-70">BR3</span>
+            <span className="ml-1">BR3</span>
           </span>
         </div>
 

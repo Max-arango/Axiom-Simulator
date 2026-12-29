@@ -195,9 +195,9 @@ export function assemble(source: string, origin: number = 0): AssemblerResult {
     }
   }
 
-  if (errors.length > 0) {
-    return { ok: false, errors };
-  }
+  // Keep going into the second pass even after first-pass errors so operand
+  // errors are reported together instead of being hidden behind them.
+  const firstPassFailed = errors.length > 0;
 
   const words: number[] = [];
   const sourceMap: Record<number, { line: number; source: string }> = {};
@@ -358,7 +358,12 @@ export function assemble(source: string, origin: number = 0): AssemblerResult {
     }
   }
 
-  if (errors.length > 0) {
+  if (errors.length === 0 && words.length === 0) {
+    errors.push({ line: 1, message: 'Program is empty: add at least one instruction or .word' });
+  }
+
+  if (errors.length > 0 || firstPassFailed) {
+    errors.sort((a, b) => a.line - b.line);
     return { ok: false, errors };
   }
 

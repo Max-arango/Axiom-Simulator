@@ -4,8 +4,15 @@ import { useCpuLang } from "./cpu-prefs";
 import { cpuText } from "./cpu-i18n";
 
 import { TraceEntry } from "@/lib/cpu";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollText } from "lucide-react";
+
+/** Only the newest rows are mounted; a 10k-entry trace otherwise builds ~86k DOM nodes. */
+export const TRACE_RENDER_LIMIT = 500;
+
+function formatSf(sf: number): string {
+  return sf > 0 ? "+" + sf : String(sf);
+}
 
 interface TracePanelProps {
   trace: TraceEntry[];
@@ -16,6 +23,8 @@ export function TracePanel({ trace }: TracePanelProps) {
   const lang = useCpuLang();
   const t = cpuText(lang);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [showAll, setShowAll] = useState(false);
+  const firstIndex = showAll ? 0 : Math.max(0, trace.length - TRACE_RENDER_LIMIT);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -31,6 +40,7 @@ export function TracePanel({ trace }: TracePanelProps) {
           <span className="font-semibold text-ink text-xs uppercase tracking-wider">{t.traceTitle}</span>
         </div>
         <span className="rounded-full bg-muted border border-line px-2 py-0.5 text-[10px] font-medium text-graphite">
+          {firstIndex > 0 ? t.traceShowingLatest + " " + (trace.length - firstIndex) + " " + t.traceOf + " " : ""}
           {trace.length} {t.entries}
         </span>
       </div>
@@ -46,7 +56,23 @@ export function TracePanel({ trace }: TracePanelProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-line/20">
-            {trace.map((entry, i) => (
+            {firstIndex > 0 && (
+              <tr>
+                <td colSpan={4} className="py-1.5 text-center">
+                  <button
+                    type="button"
+                    data-testid="cpu-trace-show-all"
+                    onClick={() => setShowAll(true)}
+                    className="focusable rounded border border-line bg-muted px-2 py-0.5 text-[10px] text-graphite hover:text-ink"
+                  >
+                    {firstIndex} …
+                  </button>
+                </td>
+              </tr>
+            )}
+            {trace.slice(firstIndex).map((entry, offset) => {
+              const i = firstIndex + offset;
+              return (
               <tr key={i} className="group hover:bg-muted/50 transition-colors">
                 <td className="py-1.5 text-graphite/50 text-[9px] tabular-nums">{i + 1}</td>
                 <td className="py-1.5">
@@ -74,7 +100,7 @@ export function TracePanel({ trace }: TracePanelProps) {
                     {(!i || trace[i - 1].sf !== entry.sf) && (
                       <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-mono bg-amber/15 text-amber border border-amber/30">
                         <span className="font-semibold">SF:</span>
-                        <span className="text-ink font-bold">{entry.sf}</span>
+                        <span className="text-ink font-bold">{formatSf(entry.sf)}</span>
                       </span>
                     )}
                     {(!i || trace[i - 1].of !== entry.of) && (
@@ -92,7 +118,8 @@ export function TracePanel({ trace }: TracePanelProps) {
                   </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
             {trace.length === 0 && (
               <tr>
                 <td colSpan={4} className="py-12 text-center text-graphite/50 italic">

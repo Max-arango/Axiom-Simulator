@@ -13,6 +13,8 @@ import {
   TraceEntry,
   TrapReason,
   CPU_PRESETS,
+  cpuAssemblySync,
+  cpuCanExecute,
 } from "@/lib/cpu";
 import { CpuEditorPanel } from "./editor-panel";
 import { CpuControlsPanel } from "./controls-panel";
@@ -84,6 +86,34 @@ const LIGHT_THEME_VARS: CSSProperties & Record<`--${string}`, string> = {
   "--ring": "#c2451d",
 };
 
+
+/**
+ * WCAG AA contrast fixes scoped to /cpu: faded graphite/teal text and vermilion
+ * accents on tinted backgrounds fell below 4.5:1. Colours stay within the palette.
+ */
+const CPU_CONTRAST_CSS = `
+[data-testid="cpu-lab-root"] [class*="text-graphite/"] {
+  color: var(--muted-foreground);
+}
+[data-testid="cpu-lab-root"][data-cpu-theme="light"] [class*="text-teal"]:not([class*="text-teal-"]) {
+  color: #115e59;
+}
+[data-testid="cpu-lab-root"][data-cpu-theme="light"] [class*="text-amber"]:not([class*="text-amber-"]) {
+  color: #92400e;
+}
+[data-testid="cpu-lab-root"] [class*="text-vermilion"]:not([class*="text-vermilion-"]) {
+  color: #a33715;
+}
+[data-testid="cpu-lab-root"][data-cpu-theme="dark"] [class*="text-vermilion"]:not([class*="text-vermilion-"]) {
+  color: #f2ad8b;
+}
+[data-testid="cpu-lab-root"][data-cpu-theme="dark"] [class*="text-teal"]:not([class*="text-teal-"]) {
+  color: #6cc0ad;
+}
+[data-testid="cpu-lab-root"][data-cpu-theme="dark"] [class*="text-amber"]:not([class*="text-amber-"]) {
+  color: #e3b45a;
+}
+`;
 function subscribeDocumentTheme(callback: () => void): () => void {
   const observer = new MutationObserver(callback);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
@@ -119,6 +149,9 @@ export default function CpuLab() {
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(CPU_PRESETS[0].id);
   const [initial] = useState(() => buildAssembledState(CPU_PRESETS[0].source));
   const [errors, setErrors] = useState<AssemblerError[]>(initial.errors);
+  const [assembledSource, setAssembledSource] = useState<string | null>(
+    initial.errors.length === 0 ? CPU_PRESETS[0].source : null,
+  );
   const [state, setState] = useState<CpuState>(initial.state);
   const [lastRegisters, setLastRegisters] = useState<number[] | undefined>();
   const [lastPc, setLastPc] = useState<number | undefined>();
@@ -152,6 +185,8 @@ export default function CpuLab() {
     const matching = CPU_PRESETS.find((p) => p.source === nextSource);
     setSelectedPresetId(matching ? matching.id : null);
     setIsPlaying(false);
+    // Stale assembly errors refer to the previous text; the modified status takes over.
+    setErrors([]);
   }, []);
 
   const handleAssemble = useCallback(() => {
@@ -173,12 +208,22 @@ export default function CpuLab() {
       setTrace([]);
       setAssembledWordCount(result.words.length);
       setSourceMap(result.sourceMap ?? {});
+      setAssembledSource(source);
     } else {
       setErrors(result.errors);
+      // The previously loaded program is no longer what the editor shows.
+      setAssembledSource(null);
     }
   }, [source]);
 
+  const assemblySync = cpuAssemblySync(source, assembledSource, errors.length);
+  const canExecute = cpuCanExecute(assemblySync);
+
   const handleStep = useCallback(() => {
+    if (!canExecute) {
+      setIsPlaying(false);
+      return;
+    }
     if (status === "HALTED" || status === "TRAP") {
       setIsPlaying(false);
       return;
@@ -207,10 +252,16 @@ export default function CpuLab() {
     } else if (res.halted) {
       setStatus("HALTED");
       setIsPlaying(false);
+    } else if (isPlaying && nextState.cycles >= maxCycles) {
+      // Match Run: playback stops with the MAX_CYCLES trap at the cycle limit.
+      nextState.halted = true;
+      setStatus("TRAP");
+      setTrapReason("MAX_CYCLES");
+      setIsPlaying(false);
     } else {
       setStatus("RUNNING");
     }
-  }, [state, status]);
+  }, [state, status, canExecute, isPlaying, maxCycles]);
 
   useEffect(() => {
     if (!isPlaying || status === "HALTED" || status === "TRAP") return;
@@ -223,6 +274,7 @@ export default function CpuLab() {
 
   const handleRun = useCallback(() => {
     setIsPlaying(false);
+    if (!canExecute) return;
     if (status === "HALTED" || status === "TRAP") return;
 
     const prevRegs = [...state.registers];
@@ -246,7 +298,7 @@ export default function CpuLab() {
     } else {
       setStatus("RUNNING");
     }
-  }, [state, status, maxCycles]);
+  }, [state, status, maxCycles, canExecute]);
 
   const handleReset = useCallback(() => {
     setIsPlaying(false);
@@ -255,6 +307,7 @@ export default function CpuLab() {
     setAssembledWordCount(built.wordCount);
     setErrors(built.errors);
     setSourceMap(built.sourceMap);
+    setAssembledSource(built.errors.length === 0 ? source : null);
     setLastRegisters(undefined);
     setLastPc(undefined);
     setLastSp(undefined);
@@ -275,6 +328,7 @@ export default function CpuLab() {
       setAssembledWordCount(built.wordCount);
       setErrors(built.errors);
       setSourceMap(built.sourceMap);
+      setAssembledSource(built.errors.length === 0 ? preset.source : null);
       setLastRegisters(undefined);
       setLastPc(undefined);
       setLastSp(undefined);
@@ -288,14 +342,15 @@ export default function CpuLab() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey) return;
-      if (isEditableTarget(event.target)) return;
       const mod = event.ctrlKey || event.metaKey;
 
+      // Assemble works even while typing in the editor; other shortcuts do not.
       if (event.key === "Enter" && mod) {
         event.preventDefault();
         handleAssemble();
         return;
       }
+      if (isEditableTarget(event.target)) return;
       if (mod) return;
 
       if (event.key === "?") {
@@ -309,7 +364,7 @@ export default function CpuLab() {
         // Let focused buttons/links keep their native Space activation.
         if (event.target instanceof HTMLElement && event.target.closest("button, a, [role='button']")) return;
         event.preventDefault();
-        if (status === "HALTED" || status === "TRAP") return;
+        if (!canExecute || status === "HALTED" || status === "TRAP") return;
         setIsPlaying((prev) => !prev);
         return;
       }
@@ -324,7 +379,7 @@ export default function CpuLab() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleAssemble, handleStep, handleReset, helpOpen, status]);
+  }, [handleAssemble, handleStep, handleReset, helpOpen, status, canExecute]);
 
   const activeLine = sourceMap[state.pc]?.line ?? null;
   const forcedLight = themePreference === "light";
@@ -337,6 +392,7 @@ export default function CpuLab() {
       className={`${theme === "dark" && !documentDark ? "dark " : ""}min-h-screen bg-paper text-ink`}
       style={forcedLight ? LIGHT_THEME_VARS : undefined}
     >
+    <style>{CPU_CONTRAST_CSS}</style>
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <header className="flex flex-col gap-3 border-b border-line pb-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -393,17 +449,22 @@ export default function CpuLab() {
             selectedPresetId={selectedPresetId}
             onSelectPreset={handleSelectPreset}
             activeLine={activeLine}
+            assemblySync={assemblySync}
           />
 
           <CpuControlsPanel
             status={status}
+            executionBlocked={!canExecute}
             onStep={handleStep}
             onRun={handleRun}
             onReset={handleReset}
             maxCycles={maxCycles}
             onMaxCyclesChange={setMaxCycles}
             isPlaying={isPlaying}
-            onTogglePlay={() => setIsPlaying((prev) => !prev)}
+            onTogglePlay={() => {
+              if (!canExecute) return;
+              setIsPlaying((prev) => !prev);
+            }}
             speedHz={speedHz}
             onSpeedChange={setSpeedHz}
           />

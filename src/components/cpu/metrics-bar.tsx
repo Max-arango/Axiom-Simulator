@@ -26,7 +26,7 @@ export function CpuMetricsBar({
     TRAP: t.statusTrap,
   }[status];
   const statusColors = {
-    READY: "bg-amber/15 text-amber border-amber/30",
+    READY: "bg-amber/15 text-amber-900 border-amber/40 dark:text-amber-200",
     RUNNING: "bg-teal-soft text-teal border-teal/30",
     HALTED: "bg-muted text-graphite border-line",
     TRAP: "bg-vermilion-soft text-vermilion border-vermilion/30",
