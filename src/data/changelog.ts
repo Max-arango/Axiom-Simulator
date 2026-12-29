@@ -70,13 +70,13 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     milestone: "Labs QA P2 stability fixes",
     title: copy("Stability, accessibility, and performance fixes across Ternary, Qutrit, and CPU labs", "Correcciones de estabilidad, accesibilidad y rendimiento en los laboratorios Ternary, Qutrit y CPU"),
     summary: copy(
-      "Commit 6993b71 on 2026-12-29. It resolves QA findings and improves usability and resource use in /ternary, /qutrit, and /cpu, with more complete Spanish translations and a document language that follows the selected language.",
-      "Commit 6993b71 del 2026-12-29. Resuelve hallazgos de QA y mejora la usabilidad y el uso de recursos en /ternary, /qutrit y /cpu, con traducciones al español más completas y un idioma del documento que sigue el idioma seleccionado.",
+      "Commit 1740fae on 2026-12-29. It resolves QA findings and improves usability and resource use in /ternary, /qutrit, and /cpu, with more complete Spanish translations and a document language that follows the selected language.",
+      "Commit 1740fae del 2026-12-29. Resuelve hallazgos de QA y mejora la usabilidad y el uso de recursos en /ternary, /qutrit y /cpu, con traducciones al español más completas y un idioma del documento que sigue el idioma seleccionado.",
     ),
     date: "2026-12-29",
-    committedAt: "2026-12-29T22:39:10.000Z",
-    commit: "6993b71",
-    commitFull: "6993b7182da16a020ff3c2979e57699d5355dedd",
+    committedAt: "2026-12-29T23:51:15.000Z",
+    commit: "1740fae",
+    commitFull: "1740faed5d1189a24014a7eec088a8e32059388e",
     packageVersion: "0.2.1",
     items: [
       {
@@ -128,6 +128,16 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
           "Añade pruebas de regresión unitarias y de componentes en src/lib/cpu, src/lib/qutrit, src/lib/ternary, src/components/cpu, src/components/qutrit y src/components/ternary, amplía e2e/cpu-lab.spec.ts y añade e2e/qutrit-qa-p2.spec.ts y e2e/ternary-qa-p2.spec.ts. Commit: 6993b71.",
         ),
         commits: ["6993b71"],
+      },
+      {
+        id: "labs-qa-p2-requa",
+        category: "fixed",
+        title: copy("Re-QA follow-up fixes for the three labs", "Correcciones de seguimiento de la nueva QA en los tres laboratorios"),
+        detail: copy(
+          "/cpu disables Play and the Space shortcut once the CPU is halted or trapped, lets the import error banner be dismissed, clears it on edit, preset, assemble, reset, and language change, translates schema validation details into Spanish, and labels the trace expansion button with the total row count. /qutrit keeps the current circuit when a same-tab #s= link is invalid, renders the P1 and P2 docs formulas without KaTeX errors, shows palette tooltips for P1, P2, and CZ3 without raw TeX braces, and translates the error for saved circuits over 512 steps. /ternary loads same-tab #s= share links without a reload and keeps the current circuit when a link is invalid, stops the header from sticking below the large breakpoint and keeps the Spanish desktop header on one row, localizes the default circuit name and gives it an accessible label, uses singular '1 trit' in Research, asks for confirmation before resetting an edited circuit, gives the module scroll buttons distinct labels, and evaluates saved circuits when they are loaded. Commit: 1740fae.",
+          "/cpu desactiva Reproducir y el atajo Espacio cuando la CPU está detenida o en trampa, permite cerrar el aviso de error de importación, lo borra al editar, cambiar de preajuste, ensamblar, reiniciar o cambiar de idioma, traduce al español los detalles de validación del esquema y etiqueta el botón de expansión de la traza con el total de filas. /qutrit conserva el circuito actual cuando un enlace #s= no válido se abre en la misma pestaña, muestra las fórmulas de P1 y P2 en Docs sin errores de KaTeX, presenta las descripciones emergentes de P1, P2 y CZ3 sin llaves TeX sin procesar y traduce el error de los circuitos guardados de más de 512 pasos. /ternary carga los enlaces compartidos #s= en la misma pestaña sin recargar y conserva el circuito actual si el enlace no es válido, deja de fijar el encabezado por debajo del punto de corte grande y mantiene el encabezado de escritorio en español en una sola fila, localiza el nombre de circuito predeterminado y le da una etiqueta accesible, usa el singular '1 trit' en Investigación, pide confirmación antes de reiniciar un circuito editado, da etiquetas distintas a los botones de desplazamiento de módulos y evalúa los circuitos guardados al cargarlos. Commit: 1740fae.",
+        ),
+        commits: ["1740fae"],
       },
     ],
   },

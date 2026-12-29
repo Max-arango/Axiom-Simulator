@@ -6,7 +6,7 @@ The same entries render in the app at [`/changelog`](https://axiom-simulator.ver
 
 ## Stability, accessibility, and performance fixes across Ternary, Qutrit, and CPU labs — 2026-12-29
 
-Anchor: [`6993b71`](https://github.com/Max-arango/Axiom-Simulator/commit/6993b7182da16a020ff3c2979e57699d5355dedd) (integration commit on `fix/qa-p2-labs`). It resolves QA findings and improves usability and resource use in /ternary, /qutrit, and /cpu, with more complete Spanish translations and a document language that follows the selected language. Package version 0.2.1.
+Anchor: [`1740fae`](https://github.com/Max-arango/Axiom-Simulator/commit/1740faed5d1189a24014a7eec088a8e32059388e) (re-QA fixes commit on `fix/qa-p2-labs`, pull request #58). It resolves QA findings and improves usability and resource use in /ternary, /qutrit, and /cpu, with more complete Spanish translations and a document language that follows the selected language. Package version 0.2.1.
 
 ### Fixed
 
@@ -18,6 +18,8 @@ Anchor: [`6993b71`](https://github.com/Max-arango/Axiom-Simulator/commit/6993b71
 ### Verified
 
 - **Lab regression and Playwright coverage** (`6993b71`). Adds unit and component regression tests in src/lib/cpu, src/lib/qutrit, src/lib/ternary, src/components/cpu, src/components/qutrit and src/components/ternary, extends e2e/cpu-lab.spec.ts, and adds e2e/qutrit-qa-p2.spec.ts and e2e/ternary-qa-p2.spec.ts.
+
+- **Re-QA follow-up fixes for the three labs** (`1740fae`). /cpu disables Play and the Space shortcut once the CPU is halted or trapped, lets the import error banner be dismissed, clears it on edit, preset, assemble, reset, and language change, translates schema validation details into Spanish, and labels the trace expansion button with the total row count. /qutrit keeps the current circuit when a same-tab #s= link is invalid, renders the P1 and P2 docs formulas without KaTeX errors, shows palette tooltips for P1, P2, and CZ3 without raw TeX braces, and translates the error for saved circuits over 512 steps. /ternary loads same-tab #s= share links without a reload and keeps the current circuit when a link is invalid, stops the header from sticking below the large breakpoint and keeps the Spanish desktop header on one row, localizes the default circuit name and gives it an accessible label, uses singular "1 trit" in Research, asks for confirmation before resetting an edited circuit, gives the module scroll buttons distinct labels, and evaluates saved circuits when they are loaded.
 
 ## Qutrit Lab interactive 3D Bloch-analog viewer — 2026-12-25
 
