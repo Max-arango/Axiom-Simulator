@@ -130,6 +130,7 @@ const DEFAULT_TERNARY_HASH_STATE: TernaryLabHashState = {
   module: "circuits",
   initialCircuit: undefined,
   notice: null,
+  hasFragment: false,
 };
 
 interface TernaryLabHashState {
@@ -137,6 +138,8 @@ interface TernaryLabHashState {
   module: ModuleId;
   initialCircuit: Circuit | undefined;
   notice: TernaryShareNotice | null;
+  /** False when the URL carries no share fragment (plain /ternary). */
+  hasFragment: boolean;
 }
 
 let cachedTernaryRawHash: string | null = null;
@@ -156,9 +159,15 @@ function getTernaryHashState(): TernaryLabHashState {
         module: decoded.module,
         initialCircuit: decoded.initialCircuit,
         notice: decoded.notice,
+        hasFragment: decoded.hasFragment,
       }
     : DEFAULT_TERNARY_HASH_STATE;
   return cachedTernaryState;
+}
+
+function subscribeTernaryHash(callback: () => void): () => void {
+  window.addEventListener("hashchange", callback);
+  return () => window.removeEventListener("hashchange", callback);
 }
 
 function getTernaryServerHashState(): TernaryLabHashState {
@@ -204,23 +213,76 @@ export function TernaryLab() {
     };
   }, [lang]);
   const shared = useSyncExternalStore(
-    () => () => {},
+    subscribeTernaryHash,
     getTernaryHashState,
     getTernaryServerHashState,
   );
+  // Circuit, system, module and notice actually applied from share links. The
+  // initial page load takes them from the URL; later same-tab hash changes are
+  // applied only when the hash snapshot itself changes, so re-renders (language,
+  // theme, edits) never re-apply a stale hash over the user's work.
+  const [hashTrack, setHashTrack] = useState<{
+    seen: TernaryLabHashState;
+    applied: {
+      system: System;
+      module: ModuleId;
+      initialCircuit: Circuit | undefined;
+      notice: TernaryShareNotice | null;
+      revision: number;
+    } | null;
+    resetLocal: boolean;
+  }>(() => ({ seen: shared, applied: null, resetLocal: false }));
+  if (hashTrack.seen !== shared) {
+    const previous = hashTrack.applied ?? {
+      system: hashTrack.seen.system,
+      module: hashTrack.seen.module,
+      initialCircuit: hashTrack.seen.initialCircuit,
+      notice: hashTrack.seen.notice,
+      revision: 0,
+    };
+    if (!shared.hasFragment) {
+      // Hash cleared or no share payload: keep the current circuit.
+      setHashTrack({ seen: shared, applied: hashTrack.applied, resetLocal: false });
+    } else if (!shared.initialCircuit) {
+      // Invalid link: keep the current circuit and only show the error.
+      setHashTrack({
+        seen: shared,
+        applied: { ...previous, notice: shared.notice },
+        resetLocal: false,
+      });
+    } else {
+      setHashTrack({
+        seen: shared,
+        applied: {
+          system: shared.system,
+          module: shared.module,
+          initialCircuit: shared.initialCircuit,
+          notice: shared.notice,
+          revision: previous.revision + 1,
+        },
+        resetLocal: true,
+      });
+    }
+  }
+  const applied = hashTrack.applied;
   const [localSystem, setLocalSystem] = useState<System | null>(null);
   const [localModule, setLocalModule] = useState<ModuleId | null>(null);
 
-  const system = localSystem ?? shared.system;
-  const currentModule = localModule ?? shared.module;
+  const localSystemActive = hashTrack.resetLocal ? null : localSystem;
+  const localModuleActive = hashTrack.resetLocal ? null : localModule;
+  const system = localSystemActive ?? applied?.system ?? shared.system;
+  const currentModule = localModuleActive ?? applied?.module ?? shared.module;
   const setSystem = (s: System | ((prev: System) => System)) => {
+    if (hashTrack.resetLocal) setHashTrack((track) => ({ ...track, resetLocal: false }));
     setLocalSystem(typeof s === "function" ? s(system) : s);
   };
   const setCurrentModule = (m: ModuleId | ((prev: ModuleId) => ModuleId)) => {
+    if (hashTrack.resetLocal) setHashTrack((track) => ({ ...track, resetLocal: false }));
     setLocalModule(typeof m === "function" ? m(currentModule) : m);
   };
-  const initialCircuit = shared.initialCircuit;
-  const shareNotice = shared.notice;
+  const initialCircuit = applied ? applied.initialCircuit : shared.initialCircuit;
+  const shareNotice = applied ? applied.notice : shared.notice;
+  const shareRevision = applied?.revision ?? 0;
 
   return (
     <div
@@ -232,9 +294,9 @@ export function TernaryLab() {
       <style>{TERNARY_LIGHT_CSS}</style>
       <header
         data-testid="ternary-header"
-        className="z-25 border-b border-line bg-gradient-to-b from-void/95 to-void-soft/90 backdrop-blur sm:sticky sm:top-0"
+        className="z-25 border-b border-line bg-gradient-to-b from-void/95 to-void-soft/90 backdrop-blur lg:sticky lg:top-0"
       >
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 px-3 py-1.5 sm:flex sm:flex-wrap sm:justify-between sm:gap-3 sm:px-6 sm:py-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 px-3 py-1.5 sm:flex sm:flex-wrap sm:justify-between sm:gap-3 sm:px-6 sm:py-3 lg:flex-nowrap">
           <div className="flex min-w-0 items-center gap-3">
             <a
               href="/simulator"
@@ -248,13 +310,13 @@ export function TernaryLab() {
               <h1 className="font-display text-lg leading-tight tracking-tight text-ink">
                 Ternary Lab
               </h1>
-              <p className="hidden text-[10px] uppercase tracking-[0.18em] text-graphite/80 sm:block">
+              <p className="hidden text-[10px] uppercase tracking-[0.18em] text-graphite/80 sm:block lg:whitespace-nowrap">
                 {t.subtitle}
               </p>
             </div>
           </div>
 
-          <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+          <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2 lg:flex-nowrap">
             <div className="col-span-2 row-start-2 sm:contents">
               <SystemSwitcher system={system} onChange={setSystem} />
             </div>
@@ -363,7 +425,7 @@ export function TernaryLab() {
                 {lang === "en" ? system : system === "balanced" ? t.balanced : t.unbalanced} · {t.classical}
               </span>
             </div>
-            <ModuleWorkspace module={currentModule} system={system} initialCircuit={initialCircuit} key={initialCircuit ? `shared-${initialCircuit.system}` : system} />
+            <ModuleWorkspace module={currentModule} system={system} initialCircuit={initialCircuit} key={`share-${shareRevision}-${initialCircuit ? `shared-${initialCircuit.system}` : system}`} />
           </div>
         </main>
 

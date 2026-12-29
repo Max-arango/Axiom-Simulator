@@ -162,7 +162,8 @@ export function CircuitEditor({
   // the new alphabet. A circuit that cannot be retargeted keeps its own system.
   const [computedFor, setComputedFor] = useState<System>(seed.system);
   // Save/Load: versioned localStorage document. DB persistence stays out of this editor.
-  const [saveName, setSaveName] = useState("my-circuit");
+  const [saveName, setSaveName] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const saved = useSyncExternalStore(subscribeSaved, readSavedNames, () => EMPTY_SAVED);
   const [loadName, setLoadName] = useState<string>("");
   const [persistError, setPersistError] = useState<string | null>(null);
@@ -171,6 +172,9 @@ export function CircuitEditor({
   const { lang } = useTernaryLang();
   const t = TERNARY_STRINGS[lang];
   const m = TERNARY_MODULE_STRINGS[lang].circuits;
+  const defaultSaveName = lang === "es" ? "mi-circuito" : "my-circuit";
+  // Until the user types a name, follow the localized default (also on language switch).
+  const circuitName = saveName ?? defaultSaveName;
   const [persistNotice, setPersistNotice] = useState<string | null>(null);
   const [draggingGate, setDraggingGate] = useState<GateName | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -309,7 +313,25 @@ export function CircuitEditor({
     if (evaluated) setComputedFor(next.system);
   }
 
+  function requestResetCircuit() {
+    const seedCircuit = halfAdderSeed(system);
+    const signature = (c: Circuit) => {
+      try {
+        return serializeCircuit(canonicalCircuit(c));
+      } catch {
+        return null;
+      }
+    };
+    const current = signature(aligned);
+    if (current !== null && current === signature(seedCircuit)) {
+      resetCircuit();
+      return;
+    }
+    setConfirmReset(true);
+  }
+
   function resetCircuit() {
+    setConfirmReset(false);
     const seedCircuit = halfAdderSeed(system);
     setCircuit(seedCircuit);
     setNextId(nextNodeSerial(seedCircuit.nodes));
@@ -380,7 +402,7 @@ export function CircuitEditor({
 
   function save() {
     if (typeof window === "undefined") return;
-    const name = saveName.trim();
+    const name = circuitName.trim();
     if (!isPersistableName(name)) {
       setPersistError(m.saveNameInvalid);
       setPersistNotice(null);
@@ -419,7 +441,13 @@ export function CircuitEditor({
       setPersistNotice(m.loaded(name));
       setSaveName(name);
       setSelectedId(null);
-      clearRun();
+      setConfirmReset(false);
+      // Evaluate the loaded circuit right away, like the initial circuit and share links.
+      setStep(null);
+      setHighlight(null);
+      const evaluated = reevaluateAfterInputChange(next);
+      setValues(evaluated);
+      if (evaluated) setComputedFor(next.system);
     } catch {
       setPersistError(m.loadFailed);
     }
@@ -576,7 +604,7 @@ export function CircuitEditor({
           <Button
             size="sm"
             variant="outline"
-            onClick={resetCircuit}
+            onClick={requestResetCircuit}
             title={m.resetCircuitTitle}
             data-testid="ternary-reset-circuit"
             className="h-8 font-mono text-xs"
@@ -584,6 +612,44 @@ export function CircuitEditor({
             {m.resetCircuit}
           </Button>
         </div>
+
+        {confirmReset && (
+          <div
+            role="alertdialog"
+            aria-labelledby="ternary-reset-confirm-text"
+            data-testid="ternary-reset-confirm"
+            className="flex basis-full flex-wrap items-center gap-2 rounded-md border border-vermilion-500/40 bg-vermilion-500/10 px-3 py-2 font-mono text-xs text-ink"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                setConfirmReset(false);
+              }
+            }}
+          >
+            <span id="ternary-reset-confirm-text" className="min-w-0 flex-1">
+              {m.resetConfirmText}
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              autoFocus
+              data-testid="ternary-reset-confirm-yes"
+              onClick={resetCircuit}
+              className="h-8 font-mono text-xs"
+            >
+              {m.resetConfirmYes}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              data-testid="ternary-reset-confirm-no"
+              onClick={() => setConfirmReset(false)}
+              className="h-8 font-mono text-xs"
+            >
+              {m.resetConfirmNo}
+            </Button>
+          </div>
+        )}
 
         <span className="hidden h-5 w-px bg-line sm:inline-block" aria-hidden="true" />
 
@@ -594,7 +660,8 @@ export function CircuitEditor({
         >
           <Input
             id="circuit-name"
-            value={saveName}
+            aria-label={m.circuitNameLabel}
+            value={circuitName}
             onChange={(e) => setSaveName(e.target.value)}
             className="h-8 w-28 font-mono text-xs"
             placeholder={t.namePlaceholder}

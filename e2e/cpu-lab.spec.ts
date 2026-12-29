@@ -291,3 +291,37 @@ test("cpu P2: stale program blocked, Ctrl+Enter in editor, Play stops at Max Cyc
   await expect(page.getByTestId("cpu-error")).toContainText("too large");
   expect(await editor.inputValue()).toBe(before);
 });
+
+test("cpu re-QA: Play disabled when halted, error banner dismiss/clear, trace label", async ({ page }) => {
+  await page.goto("/cpu");
+  const editor = page.getByTestId("cpu-source-editor");
+  await editor.fill("LDI R0, 7\nHALT");
+  await page.getByTestId("cpu-assemble-btn").click();
+  await page.getByTestId("cpu-run-btn").click();
+  await expect(page.getByTestId("cpu-status-badge")).toContainText("HALTED");
+  await expect(page.getByTestId("cpu-play-btn")).toBeDisabled();
+  await expect(page.getByTestId("cpu-play-btn")).toContainText("Play");
+
+  await page.getByTestId("cpu-reset-btn").click();
+  await expect(page.getByTestId("cpu-play-btn")).toBeEnabled();
+
+  const bad = {
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ schemaVersion: 2, name: "x", source: "HALT" })),
+  };
+  await page.getByTestId("cpu-import-input").setInputFiles(bad);
+  await expect(page.getByTestId("cpu-error")).toContainText("schemaVersion must be 1");
+  await page.getByTestId("cpu-error-dismiss").click();
+  await expect(page.getByTestId("cpu-error")).toHaveCount(0);
+
+  await page.getByTestId("cpu-import-input").setInputFiles(bad);
+  await expect(page.getByTestId("cpu-error")).toBeVisible();
+  await page.getByTestId("cpu-lang-toggle").click();
+  await expect(page.getByTestId("cpu-error")).toHaveCount(0);
+
+  await page.getByTestId("cpu-import-input").setInputFiles(bad);
+  await expect(page.getByTestId("cpu-error")).toContainText("schemaVersion debe ser 1");
+  await editor.fill("NOP\nHALT");
+  await expect(page.getByTestId("cpu-error")).toHaveCount(0);
+});

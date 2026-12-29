@@ -171,3 +171,93 @@ test("shortcuts dialog is a modal", async ({ page }) => {
   await page.getByTestId("shortcuts-trigger").click();
   await expect(page.getByTestId("shortcuts-panel")).toHaveAttribute("aria-modal", "true");
 });
+
+test("ternary re-QA: same-tab share link loads on hashchange and invalid link keeps circuit", async ({ page }) => {
+  await page.goto("/ternary");
+  await expect(page.getByTestId("ternary-workbench")).toBeVisible();
+  await expect(page.getByTestId("ternary-node-n5")).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as { __sameTab?: boolean }).__sameTab = true;
+  });
+  const hash = "#s=" + encodeShare({ version: 1, circuit: {
+    system: "balanced",
+    inputs: { n1: 1 },
+    nodes: [
+      { id: "n1", kind: "input", label: "A" },
+      { id: "g1", kind: "gate", gate: "NOT" },
+      { id: "o1", kind: "output", label: "Y" },
+    ],
+    edges: [
+      { from: "n1", to: "g1", port: 0 },
+      { from: "g1", to: "o1", port: 0 },
+    ],
+  } });
+  await page.evaluate((h) => {
+    window.location.hash = h;
+  }, hash);
+  await expect(page.getByTestId("ternary-share-notice")).toHaveAttribute("data-status", "ok");
+  await expect(page.getByTestId("ternary-node-g1")).toBeVisible();
+  await expect(page.getByTestId("ternary-node-n5")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __sameTab?: boolean }).__sameTab)).toBe(true);
+
+  await page.evaluate(() => {
+    window.location.hash = "#s=v1b.@@@";
+  });
+  await expect(page.getByTestId("ternary-share-notice")).toHaveAttribute("data-status", "error");
+  await expect(page.getByTestId("ternary-node-g1")).toBeVisible();
+});
+
+test("ternary re-QA: header is not sticky at 768 px and stays compact in Spanish at 1280 px", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/ternary");
+  const header = page.getByTestId("ternary-header");
+  await expect(header).toBeVisible();
+  const position = await header.evaluate((el) => getComputedStyle(el).position);
+  expect(position).not.toBe("sticky");
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await page.waitForTimeout(150);
+  const box = await header.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(1);
+
+  await setLang(page, "es");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/ternary");
+  const esHeader = page.getByTestId("ternary-header");
+  const esBox = await esHeader.boundingBox();
+  expect(esBox).not.toBeNull();
+  expect(await esHeader.evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
+  expect(esBox!.height).toBeLessThanOrEqual(130);
+});
+
+test("ternary re-QA: reset asks for confirmation after edits", async ({ page }) => {
+  await page.goto("/ternary");
+  await page.getByTestId("ternary-reset-circuit").click();
+  await expect(page.getByTestId("ternary-reset-confirm")).toHaveCount(0);
+  await page.getByTestId("ternary-input-trit-n1").click();
+  await page.getByTestId("ternary-reset-circuit").click();
+  await expect(page.getByTestId("ternary-reset-confirm")).toBeVisible();
+  await page.getByTestId("ternary-reset-confirm-no").click();
+  await expect(page.getByTestId("ternary-reset-confirm")).toHaveCount(0);
+  await page.getByTestId("ternary-reset-circuit").click();
+  await page.getByTestId("ternary-reset-confirm-yes").click();
+  await expect(page.getByTestId("ternary-reset-confirm")).toHaveCount(0);
+});
+
+test("ternary re-QA: loading a saved circuit evaluates outputs and restores its name", async ({ page }) => {
+  await page.goto("/ternary");
+  await page.getByTestId("ternary-input-trit-n1").click();
+  page.once("dialog", (d) => d.accept());
+  await page.locator("#circuit-name").fill("saved-eval");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.reload();
+  await expect(page.locator("#circuit-name")).toHaveValue("my-circuit");
+  await expect(page.locator("#circuit-name")).toHaveAttribute("aria-label", "Circuit name");
+  await page.getByRole("group", { name: "Save · Load · Share" }).getByRole("combobox").click();
+  await page.getByRole("option", { name: "saved-eval" }).click();
+  await page.getByRole("button", { name: "Load", exact: true }).click();
+  await expect(page.locator("#circuit-name")).toHaveValue("saved-eval");
+  const output = page.getByTestId("ternary-node-n5");
+  await expect(output).toBeVisible();
+  expect(await output.innerText()).not.toMatch(/·/);
+});

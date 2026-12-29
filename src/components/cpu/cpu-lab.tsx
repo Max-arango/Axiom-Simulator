@@ -166,6 +166,7 @@ export default function CpuLab() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedHz, setSpeedHz] = useState(4);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [errorResetKey, setErrorResetKey] = useState(0);
 
   const themePreference = useCpuThemePreference();
   const documentDark = useSyncExternalStore(subscribeDocumentTheme, documentIsDark, serverDocumentIsDark);
@@ -200,6 +201,7 @@ export default function CpuLab() {
 
   const handleAssemble = useCallback(() => {
     setIsPlaying(false);
+    setErrorResetKey((key) => key + 1);
     const result = assemble(source);
     if (result.ok) {
       const newState = createCpu();
@@ -311,6 +313,7 @@ export default function CpuLab() {
 
   const handleReset = useCallback(() => {
     setIsPlaying(false);
+    setErrorResetKey((key) => key + 1);
     const built = buildAssembledState(source);
     setState(built.state);
     setAssembledWordCount(built.wordCount);
@@ -328,6 +331,7 @@ export default function CpuLab() {
 
   const handleSelectPreset = useCallback((id: string) => {
     setIsPlaying(false);
+    setErrorResetKey((key) => key + 1);
     const preset = CPU_PRESETS.find((p) => p.id === id);
     if (preset) {
       const built = buildAssembledState(preset.source);
@@ -459,6 +463,7 @@ export default function CpuLab() {
             onSelectPreset={handleSelectPreset}
             activeLine={activeLine}
             assemblySync={assemblySync}
+            errorResetKey={errorResetKey}
           />
 
           <CpuControlsPanel
@@ -472,6 +477,10 @@ export default function CpuLab() {
             isPlaying={isPlaying}
             onTogglePlay={() => {
               if (!canExecute) return;
+              if (status === "HALTED" || status === "TRAP") {
+                setIsPlaying(false);
+                return;
+              }
               setIsPlaying((prev) => !prev);
             }}
             speedHz={speedHz}

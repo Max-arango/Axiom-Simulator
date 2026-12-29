@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import CpuLab from "./cpu-lab";
 import { cpuAssemblerMessage, cpuPresetText, cpuText } from "./cpu-i18n";
+import { cpuSchemaDetail } from "./editor-panel";
 import { CPU_PRESETS } from "@/lib/cpu";
 
 const editor = () => screen.getByTestId("cpu-source-editor") as HTMLTextAreaElement;
@@ -90,5 +91,76 @@ describe("CPU P2 lab behaviour", () => {
     expect(cpuAssemblerMessage("es", "Unknown mnemonic: FOO")).toBe("Mnemónico desconocido: FOO");
     expect(cpuAssemblerMessage("es", "LDI requires 2 operands (register, imm4)")).toContain("requiere 2 operandos");
     expect(cpuAssemblerMessage("en", "Unknown mnemonic: FOO")).toBe("Unknown mnemonic: FOO");
+  });
+
+  it("disables Play once the CPU is HALTED and keeps it showing Play", () => {
+    render(<CpuLab />);
+    fireEvent.change(editor(), { target: { value: "LDI R0, 7\nHALT" } });
+    fireEvent.click(screen.getByTestId("cpu-assemble-btn"));
+    fireEvent.click(screen.getByTestId("cpu-run-btn"));
+    expect(screen.getByTestId("cpu-status-badge").textContent).toContain("HALTED");
+    const play = screen.getByTestId("cpu-play-btn") as HTMLButtonElement;
+    expect(play.disabled).toBe(true);
+    fireEvent.click(play);
+    expect(play.textContent).toContain("Play");
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    expect(play.textContent).toContain("Play");
+    fireEvent.click(screen.getByTestId("cpu-reset-btn"));
+    expect((screen.getByTestId("cpu-play-btn") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("lets the import error banner be dismissed and clears it on edit, preset, assemble and reset", async () => {
+    const bad = () =>
+      new File([JSON.stringify({ schemaVersion: 2, name: "x", source: "HALT" })], "bad.json", {
+        type: "application/json",
+      });
+    const importBad = async () => {
+      fireEvent.change(screen.getByTestId("cpu-import-input"), { target: { files: [bad()] } });
+      await waitFor(() => expect(screen.getByTestId("cpu-error")).toBeTruthy());
+    };
+    render(<CpuLab />);
+    await importBad();
+    expect(screen.getByTestId("cpu-error").textContent).toContain("schemaVersion must be 1");
+    fireEvent.click(screen.getByTestId("cpu-error-dismiss"));
+    expect(screen.queryByTestId("cpu-error")).toBeNull();
+
+    await importBad();
+    fireEvent.change(editor(), { target: { value: "NOP\nHALT" } });
+    expect(screen.queryByTestId("cpu-error")).toBeNull();
+
+    await importBad();
+    fireEvent.click(screen.getByTestId("cpu-assemble-btn"));
+    expect(screen.queryByTestId("cpu-error")).toBeNull();
+
+    await importBad();
+    fireEvent.click(screen.getByTestId("cpu-reset-btn"));
+    expect(screen.queryByTestId("cpu-error")).toBeNull();
+
+    await importBad();
+    fireEvent.click(screen.getByTestId("cpu-preset-fibonacci"));
+    expect(screen.queryByTestId("cpu-error")).toBeNull();
+  });
+
+  it("translates schema validation details into Spanish", async () => {
+    render(<CpuLab />);
+    fireEvent.click(screen.getByTestId("cpu-lang-toggle"));
+    const input = screen.getByTestId("cpu-import-input");
+    fireEvent.change(input, {
+      target: {
+        files: [
+          new File([JSON.stringify({ schemaVersion: 2, name: "x", source: "HALT" })], "bad.json", {
+            type: "application/json",
+          }),
+        ],
+      },
+    });
+    await waitFor(() => expect(screen.getByTestId("cpu-error")).toBeTruthy());
+    const text = screen.getByTestId("cpu-error").textContent ?? "";
+    expect(text).toContain("schemaVersion debe ser 1");
+    expect(text).not.toContain("must be");
+    expect(cpuSchemaDetail("name must be a string", "es")).toBe("name debe ser texto");
+    expect(cpuSchemaDetail("name must be a string", "en")).toBe("name must be a string");
+    fireEvent.click(screen.getByTestId("cpu-lang-toggle"));
+    expect(screen.queryByTestId("cpu-error")).toBeNull();
   });
 });

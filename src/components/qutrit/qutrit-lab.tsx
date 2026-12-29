@@ -23,6 +23,7 @@ import {
   type TwoQutritGateName,
   type QutritGateStep,
   parseCircuitDocument,
+  type CircuitParseErrorCode,
   serializeCircuit,
   QutritCircuitDocumentSchema,
   MAX_QUTRIT_CIRCUIT_STEPS,
@@ -310,6 +311,34 @@ function getQutritServerHashState() {
   };
 }
 
+/**
+ * Translated message for a saved circuit document that failed to parse, matching
+ * the import path so saved circuits over the step limit read the same.
+ */
+function describeDocumentErrorFrom(
+  code: CircuitParseErrorCode,
+  detail: string,
+  text: string,
+  t: (key: "importInvalidJson" | "importTooManySteps" | "importInvalidDocument") => string,
+): string {
+  if (code === "invalid-json") return t("importInvalidJson");
+  if (code === "too-many-steps") {
+    let count = "";
+    try {
+      const raw: unknown = JSON.parse(text);
+      if (typeof raw === "object" && raw !== null && "steps" in raw && Array.isArray(raw.steps)) {
+        count = String(raw.steps.length);
+      }
+    } catch {
+      count = "";
+    }
+    return t("importTooManySteps")
+      .replace("{count}", count)
+      .replace("{limit}", String(MAX_QUTRIT_CIRCUIT_STEPS));
+  }
+  return t("importInvalidDocument").replace("{detail}", detail);
+}
+
 export function QutritLab() {
   const shared = useSyncExternalStore(
     subscribeQutritHash,
@@ -317,10 +346,21 @@ export function QutritLab() {
     getQutritServerHashState,
   );
   const [localState, setLocalState] = useState<QutritLabState | null>(null);
-  const state = localState ?? shared.state;
+  // A rejected same-tab share link must not replace the circuit on screen. The
+  // hash snapshot falls back to the empty circuit on decode errors, so while the
+  // notice is an error the last circuit derived from the hash is kept instead.
+  // On the initial load there is no previous circuit, so the default is shown.
+  const [lastSharedGood, setLastSharedGood] = useState<QutritLabState | null>(null);
+  const sharedRejected = shared.noticeType === "error";
+  if (!sharedRejected && lastSharedGood !== shared.state) {
+    // Remember the latest circuit that came from the hash (render-time adjustment).
+    setLastSharedGood(shared.state);
+  }
+  const sharedBase = sharedRejected ? (lastSharedGood ?? shared.state) : shared.state;
+  const state = localState ?? sharedBase;
   const setState = (action: React.SetStateAction<QutritLabState>) => {
     setLocalState((currentLocal) => {
-      const currentState = currentLocal ?? shared.state;
+      const currentState = currentLocal ?? sharedBase;
       return typeof action === "function" ? (action as (prev: QutritLabState) => QutritLabState)(currentState) : action;
     });
   };
@@ -371,18 +411,23 @@ export function QutritLab() {
     const previous = appliedHashRef.current;
     appliedHashRef.current = hash;
     if (!shouldLoadSharedHash(previous, hash, readShareFragment(hash))) return;
-    // Drop local edits so the newly shared circuit (or its rejection) shows.
-    pastRef.current = [];
-    futureRef.current = [];
-    stateRef.current = shared.state;
-    setLocalState(null);
-    setHistoryInfo({ undo: false, redo: false });
-    setActiveStep(null);
-    setSelectedStep(null);
-    setPlaying(false);
-    setCollapsed(null);
-    setError(null);
-    setShareStatus(null);
+    // A rejected link keeps the current circuit (including local edits and undo
+    // history); only the translated rejection notice changes.
+    const rejected = shared.noticeType === "error";
+    if (!rejected) {
+      // Drop local edits so the newly shared circuit shows.
+      pastRef.current = [];
+      futureRef.current = [];
+      stateRef.current = shared.state;
+    }
+    setLocalState((current) => (rejected ? current : null));
+    setHistoryInfo((info) => (rejected ? info : { undo: false, redo: false }));
+    setActiveStep((step) => (rejected ? step : null));
+    setSelectedStep((step) => (rejected ? step : null));
+    setPlaying((value) => (rejected ? value : false));
+    setCollapsed((value) => (rejected ? value : null));
+    setError((value) => (rejected ? value : null));
+    setShareStatus((value) => (rejected ? value : null));
   }, [shared]);
 
 
@@ -644,7 +689,7 @@ export function QutritLab() {
     if (raw === null) return;
     const res = parseCircuitDocument(raw);
     if (res.ok) applyDocument(res.document);
-    else setError(res.error);
+    else setError(describeDocumentErrorFrom(res.code, res.error, raw, t) + " " + t("importKept"));
   };
 
   const deleteFromStorage = (name: string) => {

@@ -227,3 +227,33 @@ test("labs: document language follows the selected language", async ({ page }) =
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
   }
 });
+
+test("qutrit re-QA: invalid same-tab #s= keeps the circuit; P1 docs render without KaTeX errors", async ({ page, context }) => {
+  await openLab(page);
+  await page.getByTestId("qutrit-preset-ghz3").click();
+  const shareUrl = await shareUrlOfCurrentCircuit(page, context);
+  const sharedDepth = await page.getByTestId("qutrit-depth").textContent();
+  await page.getByTestId("qutrit-preset-equal-superposition").click();
+  await page.evaluate((hash) => {
+    window.location.hash = hash;
+  }, new URL(shareUrl).hash);
+  await expect(page.getByTestId("qutrit-share-notice")).toContainText("Shared circuit loaded");
+  await expect(page.getByTestId("qutrit-depth")).toHaveText(sharedDepth ?? "");
+  const stepsBefore = await page.getByTestId("qutrit-step").count();
+  expect(stepsBefore).toBeGreaterThan(0);
+
+  await page.evaluate(() => {
+    window.location.hash = "#s=v1b.@@@";
+  });
+  await expect(page.getByTestId("qutrit-share-notice")).toHaveAttribute("data-status", "error");
+  await expect(page.getByTestId("qutrit-depth")).toHaveText(sharedDepth ?? "");
+  expect(await page.getByTestId("qutrit-step").count()).toBe(stepsBefore);
+
+  await page.locator("#qutrit-tab-docs").click();
+  await page.getByTestId("gate-docs-item-P1").click();
+  await expect(page.getByTestId("gate-docs-summary")).toBeVisible();
+  await expect(page.getByTestId("gate-docs-detail").locator(".katex-error")).toHaveCount(0);
+  await expect(page.getByTestId("gate-docs-summary").locator(".katex")).not.toHaveCount(0);
+  await page.getByTestId("gate-docs-item-P2").click();
+  await expect(page.getByTestId("gate-docs-detail").locator(".katex-error")).toHaveCount(0);
+});

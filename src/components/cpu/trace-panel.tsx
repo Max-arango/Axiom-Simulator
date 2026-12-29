@@ -65,7 +65,7 @@ export function TracePanel({ trace }: TracePanelProps) {
                     onClick={() => setShowAll(true)}
                     className="focusable rounded border border-line bg-muted px-2 py-0.5 text-[10px] text-graphite hover:text-ink"
                   >
-                    {firstIndex} …
+                    {t.traceShowAll.replace("{count}", trace.length.toLocaleString(lang === "es" ? "es-CO" : "en-US"))}
                   </button>
                 </td>
               </tr>

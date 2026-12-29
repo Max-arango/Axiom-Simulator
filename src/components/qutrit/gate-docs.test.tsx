@@ -167,4 +167,35 @@ describe("qutrit docs math rendering (QA P2)", () => {
       }
     }
   });
+
+  it("renders every gate doc formula through KaTeX without errors or control characters", async () => {
+    const katex = (await import("katex")).default;
+    const control = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
+    for (const id of QUTRIT_GATE_IDS) {
+      const doc = QUTRIT_GATE_DOCS[id];
+      expect(() => katex.renderToString(doc.matrixTex, { throwOnError: true, displayMode: true }), id).not.toThrow();
+      for (const lang of ["en", "es"] as const) {
+        const texts = [
+          doc.summary[lang],
+          doc.example[lang],
+          doc.geometry[lang],
+          doc.shortTooltip[lang],
+          doc.properties.binaryAnalogy[lang],
+          ...doc.effects[lang],
+        ];
+        for (const text of texts) {
+          expect(control.test(text), id + "." + lang + " control char").toBe(false);
+          for (const segment of splitMathSegments(text)) {
+            if (segment.kind !== "math") continue;
+            expect(
+              () => katex.renderToString(segment.value, { throwOnError: true }),
+              id + "." + lang + ": " + segment.value,
+            ).not.toThrow();
+          }
+        }
+        expect(doc.shortTooltip[lang], id).not.toContain("^{");
+      }
+    }
+    expect(QUTRIT_GATE_DOCS.P1.summary.en).toContain("\\varphi");
+  });
 });

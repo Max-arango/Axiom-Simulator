@@ -82,6 +82,8 @@ const en = {
   saveFailed: "Local storage is unavailable; the program was not saved.",
   traceShowingLatest: "showing latest",
   traceOf: "of",
+  traceShowAll: "Show all {count} rows",
+  dismissError: "Dismiss error",
 } as const;
 
 export type CpuTextKey = keyof typeof en;
@@ -168,6 +170,8 @@ const es: Record<CpuTextKey, string> = {
   saveFailed: "El almacenamiento local no está disponible; el programa no se guardó.",
   traceShowingLatest: "mostrando las últimas",
   traceOf: "de",
+  traceShowAll: "Mostrar las {count} filas",
+  dismissError: "Cerrar error",
 };
 
 const DICTS: Record<CpuLang, Record<CpuTextKey, string>> = { en, es };

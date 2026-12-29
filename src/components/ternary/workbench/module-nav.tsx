@@ -128,7 +128,7 @@ export function ModuleNav({
       {edges.left ? (
         <button
           type="button"
-          aria-label={m.scrollHint}
+          aria-label={m.scrollLeft}
           data-testid="ternary-tabs-scroll-left"
           onClick={() => scrollByPage(-1)}
           className="absolute inset-y-0 left-0 z-10 flex w-9 items-center justify-start bg-gradient-to-r from-void via-void/80 to-transparent pl-0.5 font-mono text-base text-ink lg:hidden"
@@ -139,7 +139,7 @@ export function ModuleNav({
       {edges.right ? (
         <button
           type="button"
-          aria-label={m.scrollHint}
+          aria-label={m.scrollRight}
           data-testid="ternary-tabs-scroll-right"
           onClick={() => scrollByPage(1)}
           className="absolute inset-y-0 right-0 z-10 flex w-9 items-center justify-end bg-gradient-to-l from-void via-void/80 to-transparent pr-0.5 font-mono text-base text-ink lg:hidden"

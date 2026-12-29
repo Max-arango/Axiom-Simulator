@@ -70,7 +70,7 @@ export function CpuControlsPanel({
             onClick={onTogglePlay}
             data-testid="cpu-play-btn"
             aria-keyshortcuts="Space"
-            disabled={executionBlocked && !isPlaying}
+            disabled={(executionBlocked && !isPlaying) || ((status === "HALTED" || status === "TRAP") && !isPlaying)}
             className="flex items-center gap-1.5 rounded-lg border border-line bg-muted/50 min-h-[40px] px-3 py-1.5 font-medium sm:min-h-0 text-ink transition hover:border-teal/30"
           >
             {isPlaying ? <Pause size={14} /> : <Play size={14} />}

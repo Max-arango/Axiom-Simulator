@@ -19,6 +19,10 @@ export interface TernaryModuleStrings {
     clearResultsTitle: string;
     resetCircuit: string;
     resetCircuitTitle: string;
+    resetConfirmText: string;
+    resetConfirmYes: string;
+    resetConfirmNo: string;
+    circuitNameLabel: string;
     selectSource: string;
     labelFor: (id: string) => string;
     deleteShort: string;
@@ -273,6 +277,8 @@ export interface TernaryModuleStrings {
     modules: string;
     labModules: string;
     scrollHint: string;
+    scrollLeft: string;
+    scrollRight: string;
   };
   systemSwitcher: {
     group: string;
@@ -396,6 +402,10 @@ export const TERNARY_MODULE_STRINGS: Record<TernaryLang, TernaryModuleStrings> =
       clearResultsTitle: "Clear the evaluated trit values without changing the circuit",
       resetCircuit: "Reset circuit",
       resetCircuitTitle: "Restore the starting half-adder circuit",
+      resetConfirmText: "Reset to the starting half-adder circuit? Your edits to this circuit will be discarded.",
+      resetConfirmYes: "Reset",
+      resetConfirmNo: "Keep editing",
+      circuitNameLabel: "Circuit name",
       selectSource: "— select source —",
       labelFor: (id) => `label for ${id}`,
       deleteShort: "Delete",
@@ -695,7 +705,7 @@ export const TERNARY_MODULE_STRINGS: Record<TernaryLang, TernaryModuleStrings> =
       bitsRequired: "bits required",
       population: "population",
       matchedRange: "matched range",
-      trits: (count) => `${count} trits`,
+      trits: (count) => `${count} trit${count === 1 ? "" : "s"}`,
       bits: (count) => `${count} bits`,
       colMetric: "metric",
       colTernary: "ternary",
@@ -750,6 +760,8 @@ export const TERNARY_MODULE_STRINGS: Record<TernaryLang, TernaryModuleStrings> =
       modules: "Ternary modules",
       labModules: "Ternary Lab modules",
       scrollHint: "Swipe sideways to see all modules",
+      scrollLeft: "Scroll modules left",
+      scrollRight: "Scroll modules right",
     },
     systemSwitcher: {
       group: "Number system",
@@ -773,6 +785,10 @@ export const TERNARY_MODULE_STRINGS: Record<TernaryLang, TernaryModuleStrings> =
       clearResultsTitle: "Borra los valores de trit evaluados sin cambiar el circuito",
       resetCircuit: "Reiniciar circuito",
       resetCircuitTitle: "Restaura el circuito semisumador inicial",
+      resetConfirmText: "¿Reiniciar al circuito semisumador inicial? Se descartarán los cambios de este circuito.",
+      resetConfirmYes: "Reiniciar",
+      resetConfirmNo: "Seguir editando",
+      circuitNameLabel: "Nombre del circuito",
       selectSource: "— elegir fuente —",
       labelFor: (id) => `etiqueta de ${id}`,
       deleteShort: "Eliminar",
@@ -1079,7 +1095,7 @@ export const TERNARY_MODULE_STRINGS: Record<TernaryLang, TernaryModuleStrings> =
       bitsRequired: "bits necesarios",
       population: "tipo",
       matchedRange: "rango equivalente",
-      trits: (count) => `${count} trits`,
+      trits: (count) => `${count} trit${count === 1 ? "" : "s"}`,
       bits: (count) => `${count} bits`,
       colMetric: "métrica",
       colTernary: "ternario",
@@ -1134,6 +1150,8 @@ export const TERNARY_MODULE_STRINGS: Record<TernaryLang, TernaryModuleStrings> =
       modules: "Módulos ternarios",
       labModules: "Módulos de Ternary Lab",
       scrollHint: "Desliza hacia los lados para ver todos los módulos",
+      scrollLeft: "Desplazar módulos a la izquierda",
+      scrollRight: "Desplazar módulos a la derecha",
     },
     systemSwitcher: {
       group: "Sistema numérico",

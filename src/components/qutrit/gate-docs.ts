@@ -714,8 +714,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
     parametric: true,
     name: { en: "Phase on |1⟩", es: "Fase sobre |1⟩" },
     shortTooltip: {
-      en: "Adds phase e^{iφ} to |1⟩ only.",
-      es: "Añade fase e^{iφ} solo a |1⟩.",
+      en: "Adds phase eⁱᵠ to |1⟩ only.",
+      es: "Añade fase eⁱᵠ solo a |1⟩.",
     },
     matrixTex: P([
       ["1", "0", "0"],
@@ -748,8 +748,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
       },
     },
     summary: {
-      en: "P1 multiplies the |1⟩ amplitude by $e^{i\varphi}$ and leaves the other levels unchanged. It is a diagonal unitary with angle-dependent order.",
-      es: "P1 multiplica la amplitud de |1⟩ por $e^{i\varphi}$ y deja sin cambios los demás niveles. Es una unitaria diagonal con orden dependiente del ángulo.",
+      en: "P1 multiplies the |1⟩ amplitude by $e^{i\\varphi}$ and leaves the other levels unchanged. It is a diagonal unitary with angle-dependent order.",
+      es: "P1 multiplica la amplitud de |1⟩ por $e^{i\\varphi}$ y deja sin cambios los demás niveles. Es una unitaria diagonal con orden dependiente del ángulo.",
     },
     example: {
       en: "$P_1(\\varphi)(\\alpha|0\\rangle+\\beta|1\\rangle+\\gamma|2\\rangle)=\\alpha|0\\rangle+e^{i\\varphi}\\beta|1\\rangle+\\gamma|2\\rangle$.",
@@ -764,8 +764,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
     parametric: true,
     name: { en: "Phase on |2⟩", es: "Fase sobre |2⟩" },
     shortTooltip: {
-      en: "Adds phase e^{iφ} to |2⟩ only.",
-      es: "Añade fase e^{iφ} solo a |2⟩.",
+      en: "Adds phase eⁱᵠ to |2⟩ only.",
+      es: "Añade fase eⁱᵠ solo a |2⟩.",
     },
     matrixTex: P([
       ["1", "0", "0"],
@@ -798,8 +798,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
       },
     },
     summary: {
-      en: "P2 multiplies the |2⟩ amplitude by $e^{i\varphi}$ and leaves the other levels unchanged. It is a diagonal unitary with angle-dependent order.",
-      es: "P2 multiplica la amplitud de |2⟩ por $e^{i\varphi}$ y deja sin cambios los demás niveles. Es una unitaria diagonal con orden dependiente del ángulo.",
+      en: "P2 multiplies the |2⟩ amplitude by $e^{i\\varphi}$ and leaves the other levels unchanged. It is a diagonal unitary with angle-dependent order.",
+      es: "P2 multiplica la amplitud de |2⟩ por $e^{i\\varphi}$ y deja sin cambios los demás niveles. Es una unitaria diagonal con orden dependiente del ángulo.",
     },
     example: {
       en: "$P_2(\\varphi)(\\alpha|0\\rangle+\\beta|1\\rangle+\\gamma|2\\rangle)=\\alpha|0\\rangle+\\beta|1\\rangle+e^{i\\varphi}\\gamma|2\\rangle$.",
@@ -926,8 +926,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
     parametric: false,
     name: { en: "Controlled-Z₃ phase gate", es: "Puerta de fase Z₃ controlada" },
     shortTooltip: {
-      en: "Controlled phase: |c,t⟩ → ω^{ct}|c,t⟩.",
-      es: "Fase controlada: |c,t⟩ → ω^{ct}|c,t⟩.",
+      en: "Controlled phase: |c,t⟩ → ωᶜᵗ|c,t⟩.",
+      es: "Fase controlada: |c,t⟩ → ωᶜᵗ|c,t⟩.",
     },
     matrixTex: P([
       ["1", "0", "0", "0", "0", "0", "0", "0", "0"],

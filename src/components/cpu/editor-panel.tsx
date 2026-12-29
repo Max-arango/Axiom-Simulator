@@ -58,13 +58,72 @@ function serverSavedNames(): readonly string[] {
   return EMPTY_SAVED;
 }
 
-function describeImportError(error: string, t: Record<string, string>): string {
-  if (error.startsWith(CPU_SOURCE_TOO_LARGE)) return t.importSourceTooLarge;
-  if (error.startsWith(CPU_SOURCE_TOO_MANY_LINES)) return t.importSourceTooManyLines;
-  if (/JSON|Unexpected|Expected property|Unterminated/i.test(error) && !/must|schemaVersion/.test(error)) {
-    return t.importInvalidJson;
+/** Import/load failures are stored as codes so the banner re-renders in the active language. */
+export type CpuIoError =
+  | { code: "fileTooLarge" }
+  | { code: "sourceTooLarge" }
+  | { code: "sourceTooManyLines" }
+  | { code: "invalidJson" }
+  | { code: "invalidProgram"; detail: string }
+  | { code: "readFailed" }
+  | { code: "notText" }
+  | { code: "saveFailed" }
+  | { code: "storageUnavailable" }
+  | { code: "loadFailed"; cause: CpuIoError };
+
+const SCHEMA_DETAIL_ES: ReadonlyArray<readonly [string, string]> = [
+  ["Expected object", "se esperaba un objeto"],
+  ["schemaVersion must be 1", "schemaVersion debe ser 1"],
+  ["name must be a string", "name debe ser texto"],
+  ["description must be a string", "description debe ser texto"],
+  ["source must be a string", "source debe ser texto"],
+  ["createdAt must be a string", "createdAt debe ser texto"],
+];
+
+export function cpuSchemaDetail(detail: string, lang: string): string {
+  if (lang !== "es") return detail;
+  for (const [en, es] of SCHEMA_DETAIL_ES) {
+    if (detail === en) return es;
   }
-  return t.importInvalidProgram + ": " + error;
+  return detail;
+}
+
+function classifyImportError(error: string): CpuIoError {
+  if (error.startsWith(CPU_SOURCE_TOO_LARGE)) return { code: "sourceTooLarge" };
+  if (error.startsWith(CPU_SOURCE_TOO_MANY_LINES)) return { code: "sourceTooManyLines" };
+  if (/JSON|Unexpected|Expected property|Unterminated/i.test(error) && !/must|schemaVersion/.test(error)) {
+    return { code: "invalidJson" };
+  }
+  return { code: "invalidProgram", detail: error };
+}
+
+export function cpuIoErrorText(error: CpuIoError, lang: string, t: Record<string, string>): string {
+  switch (error.code) {
+    case "fileTooLarge":
+      return t.importFileTooLarge;
+    case "sourceTooLarge":
+      return t.importSourceTooLarge;
+    case "sourceTooManyLines":
+      return t.importSourceTooManyLines;
+    case "invalidJson":
+      return t.importInvalidJson;
+    case "invalidProgram":
+      return t.importInvalidProgram + ": " + cpuSchemaDetail(error.detail, lang);
+    case "readFailed":
+      return t.importReadFailed;
+    case "notText":
+      return t.importNotText;
+    case "saveFailed":
+      return t.saveFailed;
+    case "storageUnavailable":
+      return t.storageUnavailable;
+    case "loadFailed":
+      return `${t.loadFailed}: ${cpuIoErrorText(error.cause, lang, t)}`;
+    default: {
+      const exhaustive: never = error;
+      return exhaustive;
+    }
+  }
 }
 
 interface CpuEditorPanelProps {
@@ -76,6 +135,8 @@ interface CpuEditorPanelProps {
   onSelectPreset: (id: string) => void;
   activeLine?: number | null;
   assemblySync?: CpuAssemblySync;
+  /** Incremented by the lab on Reset so a stale import/load error is cleared. */
+  errorResetKey?: number;
 }
 
 export function CpuEditorPanel({
@@ -87,11 +148,12 @@ export function CpuEditorPanel({
   onSelectPreset,
   activeLine,
   assemblySync = "ready",
+  errorResetKey = 0,
 }: CpuEditorPanelProps) {
 
   const lang = useCpuLang();
   const t = cpuText(lang);
-  const [ioError, setIoError] = useState<string | null>(null);
+  const [ioError, setIoError] = useState<CpuIoError | null>(null);
   const [isIsaOpen, setIsIsaOpen] = useState(false);
   const savedNames = useSyncExternalStore(subscribeSaved, readSavedNames, serverSavedNames);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -99,6 +161,18 @@ export function CpuEditorPanel({
   const gutterRef = useRef<HTMLDivElement>(null);
 
   const activePreset = CPU_PRESETS.find((p) => p.id === selectedPresetId);
+
+  // Clear a stale import/load error when the editor content changes (typing,
+  // preset switch, successful import or load) or when the lab resets.
+  const [seenSource, setSeenSource] = useState({ source, errorResetKey, lang });
+  if (
+    seenSource.source !== source ||
+    seenSource.errorResetKey !== errorResetKey ||
+    seenSource.lang !== lang
+  ) {
+    setSeenSource({ source, errorResetKey, lang });
+    if (ioError !== null) setIoError(null);
+  }
 
   const handleScroll = () => {
     if (textareaRef.current && gutterRef.current) {
@@ -135,7 +209,7 @@ export function CpuEditorPanel({
       notifySavedChanged();
       setIoError(null);
     } catch {
-      setIoError(t.saveFailed);
+      setIoError({ code: "saveFailed" });
     }
   };
 
@@ -152,7 +226,7 @@ export function CpuEditorPanel({
       onSourceChange(res.data.source);
       setIoError(null);
     } else {
-      setIoError(`${t.loadFailed}: ${describeImportError(res.error, t)}`);
+      setIoError({ code: "loadFailed", cause: classifyImportError(res.error) });
     }
   };
 
@@ -161,7 +235,7 @@ export function CpuEditorPanel({
       window.localStorage.removeItem(STORAGE_PREFIX + name);
       notifySavedChanged();
     } catch {
-      setIoError(t.storageUnavailable);
+      setIoError({ code: "storageUnavailable" });
     }
   };
 
@@ -186,7 +260,7 @@ export function CpuEditorPanel({
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > CPU_PROGRAM_MAX_FILE_BYTES) {
-      setIoError(t.importFileTooLarge);
+      setIoError({ code: "fileTooLarge" });
       e.target.value = "";
       return;
     }
@@ -194,7 +268,7 @@ export function CpuEditorPanel({
     reader.onload = (event) => {
       const text = event.target?.result;
       if (typeof text !== "string") {
-        setIoError(t.importNotText);
+        setIoError({ code: "notText" });
         return;
       }
       const res = deserializeCpuProgram(text);
@@ -202,10 +276,10 @@ export function CpuEditorPanel({
         onSourceChange(res.data.source);
         setIoError(null);
       } else {
-        setIoError(describeImportError(res.error, t));
+        setIoError(classifyImportError(res.error));
       }
     };
-    reader.onerror = () => setIoError(t.importReadFailed);
+    reader.onerror = () => setIoError({ code: "readFailed" });
     reader.readAsText(file);
     e.target.value = "";
   };
@@ -329,9 +403,20 @@ export function CpuEditorPanel({
       {ioError && (
         <div
           data-testid="cpu-error"
-          className="rounded border border-vermilion/30 bg-vermilion/10 px-3 py-1.5 font-mono text-[11px] text-vermilion"
+          role="alert"
+          className="flex items-start justify-between gap-2 rounded border border-vermilion/30 bg-vermilion/10 px-3 py-1.5 font-mono text-[11px] text-vermilion"
         >
-          {ioError}
+          <span className="min-w-0 break-words">{cpuIoErrorText(ioError, lang, t)}</span>
+          <button
+            type="button"
+            data-testid="cpu-error-dismiss"
+            aria-label={t.dismissError}
+            title={t.dismissError}
+            onClick={() => setIoError(null)}
+            className="focusable -my-0.5 inline-flex min-h-[24px] min-w-[24px] shrink-0 items-center justify-center rounded px-1 text-[13px] leading-none text-vermilion hover:bg-vermilion/15"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
         </div>
       )}
 
@@ -375,7 +460,10 @@ export function CpuEditorPanel({
         <button
           type="button"
           data-testid="cpu-assemble-btn"
-          onClick={onAssemble}
+          onClick={() => {
+            setIoError(null);
+            onAssemble();
+          }}
           aria-keyshortcuts="Control+Enter Meta+Enter"
           className="focusable inline-flex min-h-[40px] items-center rounded border border-vermilion/60 bg-vermilion/10 px-4 py-2 font-mono sm:min-h-0 text-[11px] font-semibold text-vermilion-deep dark:text-vermilion-200 transition hover:bg-vermilion/20"
         >
