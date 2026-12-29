@@ -43,6 +43,16 @@ const INITIAL_QUTRIT_STATES = new Set<string>([
   "0+1",
 ]);
 
+/**
+ * Hard cap on circuit steps accepted from untrusted input (JSON import, saved
+ * circuits and share links). Rendering and simulation stay responsive well past
+ * this size; the cap bounds worst-case memory for hostile documents.
+ */
+export const MAX_QUTRIT_CIRCUIT_STEPS = 512;
+
+/** Maximum size (bytes) of a circuit JSON file accepted by the import button. */
+export const MAX_QUTRIT_IMPORT_BYTES = 256 * 1024;
+
 const ISO_DATETIME_RE =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
@@ -224,6 +234,11 @@ export const QutritCircuitDocumentSchema: SafeParseSchema<QutritCircuitDocument>
       return fail("mode must be 1, 2, or 3");
     }
     if (!Array.isArray(input.steps)) return fail("steps must be an array");
+    if (input.steps.length > MAX_QUTRIT_CIRCUIT_STEPS) {
+      return fail(
+        `steps has ${input.steps.length} entries; maximum is ${MAX_QUTRIT_CIRCUIT_STEPS}`,
+      );
+    }
     const steps: QutritStep[] = [];
     for (let i = 0; i < input.steps.length; i++) {
       const stepRes = parseStep(input.steps[i]);
@@ -391,21 +406,33 @@ export function serializeCircuit(doc: QutritCircuitDocument): string {
   return JSON.stringify(doc, null, 2);
 }
 
+export type CircuitParseErrorCode = "invalid-json" | "too-many-steps" | "invalid-document";
+
 export type ParseResult =
   | { ok: true; document: QutritCircuitDocument }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code: CircuitParseErrorCode };
 
 export function parseCircuitDocument(text: string): ParseResult {
+  let raw: unknown;
   try {
-    const raw = JSON.parse(text);
-    const result = QutritCircuitDocumentSchema.safeParse(raw);
-    if (!result.success) {
-      return { ok: false, error: result.error.message };
-    }
-    return { ok: true, document: result.data };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Invalid JSON" };
+    raw = JSON.parse(text);
+  } catch {
+    // Never surface the engine's raw JSON.parse message to users.
+    return { ok: false, error: "Invalid JSON", code: "invalid-json" };
   }
+  const result = QutritCircuitDocumentSchema.safeParse(raw);
+  if (!result.success) {
+    const tooMany =
+      isRecord(raw) &&
+      Array.isArray(raw.steps) &&
+      raw.steps.length > MAX_QUTRIT_CIRCUIT_STEPS;
+    return {
+      ok: false,
+      error: result.error.message,
+      code: tooMany ? "too-many-steps" : "invalid-document",
+    };
+  }
+  return { ok: true, document: result.data };
 }
 
 export function serializeResearch(doc: ResearchExperimentDocument): string {

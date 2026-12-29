@@ -216,7 +216,22 @@ export type QutritTextKey =
   | "keysHint"
   | "stepWord"
   | "themeLight"
-  | "themeDark";
+  | "themeDark"
+  | "metricDimension"
+  | "metricPurity"
+  | "metricNoisyPurity"
+  | "metricFidelity"
+  | "metricEntropy"
+  | "metricDepth"
+  | "metricBadge"
+  | "angleAria"
+  | "scrubberAria"
+  | "importTooLarge"
+  | "importTooManySteps"
+  | "importInvalidJson"
+  | "importInvalidDocument"
+  | "importReadFailed"
+  | "importKept";
 
 export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
   en: {
@@ -309,6 +324,21 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     stepWord: "step",
     themeLight: "Light",
     themeDark: "Dark",
+    metricDimension: "Dimension",
+    metricPurity: "Purity Tr(ρ²)",
+    metricNoisyPurity: "Noisy Purity Tr(ρ²)",
+    metricFidelity: "Fidelity vs Ideal",
+    metricEntropy: "Entropy S",
+    metricDepth: "Circuit Depth",
+    metricBadge: "Quantum · 3-level",
+    angleAria: "Angle θ / φ",
+    scrubberAria: "Circuit step",
+    importTooLarge: "File too large: {size} KB (limit {limit} KB).",
+    importTooManySteps: "Circuit has {count} steps; the maximum is {limit}.",
+    importInvalidJson: "The file is not valid JSON.",
+    importInvalidDocument: "Not a valid qutrit circuit: {detail}",
+    importReadFailed: "Could not read the selected file.",
+    importKept: "The current circuit was kept.",
   },
   es: {
     simulator: "Simulador",
@@ -400,6 +430,21 @@ export const QUTRIT_TEXT: Record<QutritLang, Record<QutritTextKey, string>> = {
     stepWord: "paso",
     themeLight: "Claro",
     themeDark: "Oscuro",
+    metricDimension: "Dimensión",
+    metricPurity: "Pureza Tr(ρ²)",
+    metricNoisyPurity: "Pureza con ruido Tr(ρ²)",
+    metricFidelity: "Fidelidad vs ideal",
+    metricEntropy: "Entropía S",
+    metricDepth: "Profundidad del circuito",
+    metricBadge: "Cuántico · 3 niveles",
+    angleAria: "Ángulo θ / φ",
+    scrubberAria: "Paso del circuito",
+    importTooLarge: "Archivo demasiado grande: {size} KB (límite {limit} KB).",
+    importTooManySteps: "El circuito tiene {count} pasos; el máximo es {limit}.",
+    importInvalidJson: "El archivo no es un JSON válido.",
+    importInvalidDocument: "No es un circuito de qutrit válido: {detail}",
+    importReadFailed: "No se pudo leer el archivo seleccionado.",
+    importKept: "Se conservó el circuito actual.",
   },
 };
 

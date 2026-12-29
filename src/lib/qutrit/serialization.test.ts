@@ -4,6 +4,9 @@ import {
   serializeCircuit,
   type QutritCircuitDocument,
   serializeResearch,
+  MAX_QUTRIT_CIRCUIT_STEPS,
+  MAX_QUTRIT_IMPORT_BYTES,
+  QutritCircuitDocumentSchema,
   parseResearchDocument,
   type ResearchExperimentDocument,
 } from "./serialization";
@@ -90,5 +93,50 @@ describe("serialization", () => {
     if (result.ok) {
       expect(result.document).toEqual(researchDoc);
     }
+  });
+});
+
+describe("qutrit import limits (QA P2)", () => {
+  const doc = (steps: number): QutritCircuitDocument => ({
+    schemaVersion: 1,
+    name: "Big",
+    initial: 0,
+    steps: Array.from({ length: steps }, () => ({ kind: "single" as const, gate: "H3" as const, target: 0 as const })),
+  });
+
+  it("accepts exactly the step cap and rejects one more", () => {
+    const ok = parseCircuitDocument(JSON.stringify(doc(MAX_QUTRIT_CIRCUIT_STEPS)));
+    expect(ok.ok).toBe(true);
+    const bad = parseCircuitDocument(JSON.stringify(doc(MAX_QUTRIT_CIRCUIT_STEPS + 1)));
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) {
+      expect(bad.code).toBe("too-many-steps");
+      expect(bad.error).toContain(String(MAX_QUTRIT_CIRCUIT_STEPS));
+    }
+  });
+
+  it("rejects oversized step lists in share links through the same schema", () => {
+    const res = QutritCircuitDocumentSchema.safeParse(doc(20000));
+    expect(res.success).toBe(false);
+    if (!res.success) expect(res.error.message).toContain("maximum");
+  });
+
+  it("reports invalid JSON with a stable code instead of the raw parser message", () => {
+    const res = parseCircuitDocument("{ invalid json }");
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("invalid-json");
+      expect(res.error).toBe("Invalid JSON");
+    }
+  });
+
+  it("marks schema failures as invalid-document", () => {
+    const res = parseCircuitDocument(JSON.stringify({ ...doc(1), schemaVersion: 2 }));
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("invalid-document");
+  });
+
+  it("caps import files at 256 KB", () => {
+    expect(MAX_QUTRIT_IMPORT_BYTES).toBe(256 * 1024);
   });
 });
