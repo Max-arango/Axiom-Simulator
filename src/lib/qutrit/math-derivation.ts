@@ -644,11 +644,7 @@ export function buildCircuitMathDerivation(
   const operators = circuit.steps.map((step) => stepOperatorLatex(step, n));
   const reversed = [...operators].reverse();
   const operatorChainLatex =
-    reversed.length === 0
-      ? "I_3"
-      : reversed.length <= 2
-        ? reversed.join(" \\, ")
-        : `${reversed[0]} \\cdots ${reversed.slice(1).join(" \\, ")}`;
+    reversed.length === 0 ? "I_3" : reversed.join(" \\, ");
 
   return {
     initialProductLatex: initialProductLatex(circuit),

@@ -272,6 +272,8 @@ export function QutritCircuitBuilder({
           <input
             type="range"
             data-testid="qutrit-angle"
+            aria-label={t("angleAria")}
+            aria-valuetext={`${formatAngle(angle)} (${Math.round((angle * 180) / Math.PI)}°)`}
             min={0}
             max={2 * Math.PI}
             step={Math.PI / 12}

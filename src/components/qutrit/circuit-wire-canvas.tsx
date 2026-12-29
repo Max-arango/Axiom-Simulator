@@ -605,6 +605,12 @@ export function QutritCircuitWireCanvas({
           <input
             type="range"
             data-testid="qutrit-scrubber"
+            aria-label={t("scrubberAria")}
+            aria-valuetext={
+              lang === "es"
+                ? `Paso ${stepIndex} de ${maxStep}`
+                : `Step ${stepIndex} of ${maxStep}`
+            }
             min={0}
             max={maxStep}
             value={stepIndex}

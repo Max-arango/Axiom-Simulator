@@ -6,6 +6,7 @@ import {
   getQutritGateDoc,
   type QutritGateDoc,
 } from "./gate-docs";
+import { splitMathSegments } from "./qutrit-katex";
 
 const EXPECTED_IDS = [
   "I3",
@@ -139,5 +140,31 @@ describe("qutrit gate documentation", () => {
     expect(h3.example.en.toLowerCase()).not.toContain("x3-inverse");
     expect(h3.example.en.toLowerCase()).not.toContain("x3 inverse");
     expect(h3.example.es.toLowerCase()).not.toContain("x3 inverso");
+  });
+});
+
+describe("qutrit docs math rendering (QA P2)", () => {
+  it("wraps the second H3† example expression in math delimiters", () => {
+    for (const lang of ["en", "es"] as const) {
+      const text = QUTRIT_GATE_DOCS.H3_DAG.example[lang];
+      expect((text.match(/\$/g) ?? []).length).toBe(4);
+      const segments = splitMathSegments(text);
+      expect(segments.filter((s) => s.kind === "math")).toHaveLength(2);
+      expect(segments.some((s) => s.kind === "text" && s.value.includes("$"))).toBe(false);
+      expect(segments.some((s) => s.kind === "text" && s.value.includes("\\tfrac"))).toBe(false);
+    }
+  });
+
+  it("leaves no raw TeX superscripts in summaries or geometry", () => {
+    for (const id of QUTRIT_GATE_IDS) {
+      const doc = QUTRIT_GATE_DOCS[id];
+      for (const lang of ["en", "es"] as const) {
+        for (const text of [doc.summary[lang], doc.geometry[lang]]) {
+          for (const segment of splitMathSegments(text)) {
+            if (segment.kind === "text") expect(segment.value, `${id}.${lang}`).not.toContain("^{");
+          }
+        }
+      }
+    }
   });
 });

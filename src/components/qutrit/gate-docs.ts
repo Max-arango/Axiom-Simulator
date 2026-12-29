@@ -256,8 +256,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
       },
     },
     summary: {
-      en: "The clock gate attaches a power of ω = e^{2πi/3} to each computational level. Its third power is the identity and it has no effect on |0⟩.",
-      es: "La puerta de reloj asigna una potencia de ω = e^{2πi/3} a cada nivel computacional. Su tercera potencia es la identidad y no afecta a |0⟩.",
+      en: "The clock gate attaches a power of ω = $e^{2\pi i/3}$ to each computational level. Its third power is the identity and it has no effect on |0⟩.",
+      es: "La puerta de reloj asigna una potencia de ω = $e^{2\pi i/3}$ a cada nivel computacional. Su tercera potencia es la identidad y no afecta a |0⟩.",
     },
     example: {
       en: `$Z_3(\\alpha|0\\rangle+\\beta|1\\rangle+\\gamma|2\\rangle)=\\alpha|0\\rangle+\\beta ${W}|1\\rangle+\\gamma ${W}^2|2\\rangle$.`,
@@ -306,8 +306,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
       },
     },
     summary: {
-      en: "The inverse clock gate multiplies level |k⟩ by ω^{-k}. It is the adjoint and inverse of Z3.",
-      es: "La puerta de reloj inversa multiplica el nivel |k⟩ por ω^{-k}. Es el adjunto y la inversa de Z3.",
+      en: "The inverse clock gate multiplies level |k⟩ by $\omega^{-k}$. It is the adjoint and inverse of Z3.",
+      es: "La puerta de reloj inversa multiplica el nivel |k⟩ por $\omega^{-k}$. Es el adjunto y la inversa de Z3.",
     },
     example: {
       en: `$Z_3^{\\dagger}(\\alpha|0\\rangle+\\beta|1\\rangle+\\gamma|2\\rangle)=\\alpha|0\\rangle+\\beta ${W}^2|1\\rangle+\\gamma ${W}|2\\rangle$.`,
@@ -352,8 +352,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
       },
     },
     summary: {
-      en: "H3 is the 3x3 discrete Fourier transform with entries ω^{jk}/√3 under the engine's row/column convention. It creates equal-magnitude superpositions and has order 4 in this dimension.",
-      es: "H3 es la transformada discreta de Fourier de 3x3 con entradas ω^{jk}/√3 según la convención de filas y columnas del motor. Crea superposiciones de igual magnitud y tiene orden 4 en esta dimensión.",
+      en: "H3 is the 3x3 discrete Fourier transform with entries $\omega^{jk}$/√3 under the engine's row/column convention. It creates equal-magnitude superpositions and has order 4 in this dimension.",
+      es: "H3 es la transformada discreta de Fourier de 3x3 con entradas $\omega^{jk}$/√3 según la convención de filas y columnas del motor. Crea superposiciones de igual magnitud y tiene orden 4 en esta dimensión.",
     },
     example: {
       en: `$H_3|1\\rangle = ${HALF_SQRT3}(|0\\rangle+${W}|1\\rangle+${W}^2|2\\rangle)$; applying H3 again gives the SWAP12 action (H3^2 = SWAP12).`,
@@ -398,12 +398,12 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
       },
     },
     summary: {
-      en: "H3† is the adjoint of H3, with entries ω^{-jk}/√3. It is unitary, has order 4, and reverses the forward transform.",
-      es: "H3† es el adjunto de H3, con entradas ω^{-jk}/√3. Es unitaria, tiene orden 4 e invierte la transformada directa.",
+      en: "H3† is the adjoint of H3, with entries $\omega^{-jk}$/√3. It is unitary, has order 4, and reverses the forward transform.",
+      es: "H3† es el adjunto de H3, con entradas $\omega^{-jk}$/√3. Es unitaria, tiene orden 4 e invierte la transformada directa.",
     },
     example: {
-      en: `$H_3^{\\dagger}H_3|k\\rangle = |k\\rangle$; on |1⟩ it prepares ${HALF_SQRT3}(|0\\rangle+${W}^2|1\\rangle+${W}|2\\rangle)$.`,
-      es: `$H_3^{\\dagger}H_3|k\\rangle = |k\\rangle$; sobre |1⟩ prepara ${HALF_SQRT3}(|0\\rangle+${W}^2|1\\rangle+${W}|2\\rangle)$.`,
+      en: `$H_3^{\\dagger}H_3|k\\rangle = |k\\rangle$; on |1⟩ it prepares $${HALF_SQRT3}(|0\\rangle+${W}^2|1\\rangle+${W}|2\\rangle)$.`,
+      es: `$H_3^{\\dagger}H_3|k\\rangle = |k\\rangle$; sobre |1⟩ prepara $${HALF_SQRT3}(|0\\rangle+${W}^2|1\\rangle+${W}|2\\rangle)$.`,
     },
   },
   SWAP01: {
@@ -748,8 +748,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
       },
     },
     summary: {
-      en: "P1 multiplies the |1⟩ amplitude by e^{iφ} and leaves the other levels unchanged. It is a diagonal unitary with angle-dependent order.",
-      es: "P1 multiplica la amplitud de |1⟩ por e^{iφ} y deja sin cambios los demás niveles. Es una unitaria diagonal con orden dependiente del ángulo.",
+      en: "P1 multiplies the |1⟩ amplitude by $e^{i\varphi}$ and leaves the other levels unchanged. It is a diagonal unitary with angle-dependent order.",
+      es: "P1 multiplica la amplitud de |1⟩ por $e^{i\varphi}$ y deja sin cambios los demás niveles. Es una unitaria diagonal con orden dependiente del ángulo.",
     },
     example: {
       en: "$P_1(\\varphi)(\\alpha|0\\rangle+\\beta|1\\rangle+\\gamma|2\\rangle)=\\alpha|0\\rangle+e^{i\\varphi}\\beta|1\\rangle+\\gamma|2\\rangle$.",
@@ -798,8 +798,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
       },
     },
     summary: {
-      en: "P2 multiplies the |2⟩ amplitude by e^{iφ} and leaves the other levels unchanged. It is a diagonal unitary with angle-dependent order.",
-      es: "P2 multiplica la amplitud de |2⟩ por e^{iφ} y deja sin cambios los demás niveles. Es una unitaria diagonal con orden dependiente del ángulo.",
+      en: "P2 multiplies the |2⟩ amplitude by $e^{i\varphi}$ and leaves the other levels unchanged. It is a diagonal unitary with angle-dependent order.",
+      es: "P2 multiplica la amplitud de |2⟩ por $e^{i\varphi}$ y deja sin cambios los demás niveles. Es una unitaria diagonal con orden dependiente del ángulo.",
     },
     example: {
       en: "$P_2(\\varphi)(\\alpha|0\\rangle+\\beta|1\\rangle+\\gamma|2\\rangle)=\\alpha|0\\rangle+\\beta|1\\rangle+e^{i\\varphi}\\gamma|2\\rangle$.",
@@ -953,8 +953,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
       ],
     },
     geometry: {
-      en: "Adds the phase ω^{ct} to the two-qutrit basis state without changing its populations.",
-      es: "Añade la fase ω^{ct} al estado base de dos qutrits sin cambiar sus poblaciones.",
+      en: "Adds the phase $\omega^{ct}$ to the two-qutrit basis state without changing its populations.",
+      es: "Añade la fase $\omega^{ct}$ al estado base de dos qutrits sin cambiar sus poblaciones.",
     },
     properties: {
       order: "3",
@@ -966,8 +966,8 @@ export const QUTRIT_GATE_DOCS: Record<QutritGateId, QutritGateDoc> = {
       },
     },
     summary: {
-      en: "CZ3 is diagonal in the two-qutrit computational basis, multiplying |c,t⟩ by the root-of-unity phase ω^{ct}. It is unitary, non-Hermitian in general, and has order 3.",
-      es: "CZ3 es diagonal en la base computacional de dos qutrits y multiplica |c,t⟩ por la fase raíz de la unidad ω^{ct}. Es unitaria, no hermítica en general y tiene orden 3.",
+      en: "CZ3 is diagonal in the two-qutrit computational basis, multiplying |c,t⟩ by the root-of-unity phase $\omega^{ct}$. It is unitary, non-Hermitian in general, and has order 3.",
+      es: "CZ3 es diagonal en la base computacional de dos qutrits y multiplica |c,t⟩ por la fase raíz de la unidad $\omega^{ct}$. Es unitaria, no hermítica en general y tiene orden 3.",
     },
     example: {
       en: "$\\mathrm{CZ}_3(|1\\rangle\\otimes|2\\rangle)=\\omega^2|1\\rangle\\otimes|2\\rangle$ because $1\\cdot 2=2$.",

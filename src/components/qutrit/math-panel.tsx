@@ -213,6 +213,10 @@ export function MathPanel({
 }) {
   const copy = COPY[lang];
   const [polar, setPolar] = useState<boolean>(initialPolar);
+  // Steps the user opened/closed by hand. Bodies of closed steps are not
+  // mounted, so long circuits (up to the import cap) do not build thousands of
+  // hidden KaTeX subtrees.
+  const [stepOverrides, setStepOverrides] = useState<ReadonlyMap<number, boolean>>(new Map());
 
   const derivationState = useMemo(() => {
     try {
@@ -321,7 +325,8 @@ export function MathPanel({
       ) : null}
 
       {derivation.steps.map((step, index) => {
-        const open = isExpanded(index, initialExpandedSteps, totalSteps);
+        const open =
+          stepOverrides.get(index) ?? isExpanded(index, initialExpandedSteps, totalSteps);
         const stateLatex = selectStateLatex(step, polar);
         const hideMatrix = step.isTwoQutrit && step.matrixLatex.length > 4000;
         return (
@@ -330,6 +335,15 @@ export function MathPanel({
             className="qutrit-step"
             data-testid={`math-step-${index}`}
             open={open}
+            onToggle={(event) => {
+              const next = event.currentTarget.open;
+              if (next === open) return;
+              setStepOverrides((prev) => {
+                const map = new Map(prev);
+                map.set(index, next);
+                return map;
+              });
+            }}
           >
             <summary>
               <div className="flex flex-wrap items-center gap-2">
@@ -352,6 +366,7 @@ export function MathPanel({
                 />
               </div>
             </summary>
+            {open ? (
             <div className="flex flex-col gap-3 p-3">
               <div>
                 <p className="font-mono text-[10px] text-graphite">
@@ -400,6 +415,7 @@ export function MathPanel({
                 </div>
               </div>
             </div>
+            ) : null}
           </details>
         );
       })}
