@@ -380,7 +380,7 @@ describe("circuit derivation", () => {
     expect(derivation.finalNorm2).toBeCloseTo(1, 12);
     expect(derivation.totalUnitary).toBeNull();
     expect(derivation.operatorChainLatex).toBe(
-      "\\mathrm{CSUM}_{1\\to 2} \\cdots \\mathrm{CSUM}_{0\\to 1} \\, H_3^{(0)}",
+      "\\mathrm{CSUM}_{1\\to 2} \\, \\mathrm{CSUM}_{0\\to 1} \\, H_3^{(0)}",
     );
     for (const term of derivation.finalTerms) {
       expect(term.prob).toBeCloseTo(1 / 3, 12);
