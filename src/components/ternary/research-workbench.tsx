@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useTernaryLang } from "./workbench/preferences";
+import { TERNARY_MODULE_STRINGS } from "./workbench/module-strings";
 import {
   CIRCUIT_BENCHMARK_IDS,
   RESEARCH_EXPERIMENT_PRESETS,
@@ -206,6 +208,9 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
   );
   const [report, setReport] = useState<ReproducibilityReport | null>(null);
   const [downloadStatus, setDownloadStatus] = useState<string | null>(null);
+  const { lang } = useTernaryLang();
+  const rw = TERNARY_MODULE_STRINGS[lang].research;
+  const label = (text: string): string => rw.labels[text] ?? text;
   const [width, setWidth] = useState<number>(DEFAULT_WIDTH);
   const [benchmarkId, setBenchmarkId] =
     useState<CircuitBenchmarkId>(DEFAULT_BENCHMARK);
@@ -256,7 +261,7 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
         typeof URL === "undefined" ||
         typeof URL.createObjectURL !== "function"
       ) {
-        setDownloadStatus("Download unavailable; copy from the preview below.");
+        setDownloadStatus(rw.downloadUnavailable);
         return;
       }
       const blob = new Blob([json], { type: "application/json;charset=utf-8" });
@@ -266,9 +271,9 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
       link.download = `axiom-experiment-${result.config.id}-${result.digest}.json`;
       link.click();
       URL.revokeObjectURL(href);
-      setDownloadStatus("JSON download started.");
+      setDownloadStatus(rw.downloadStarted);
     } catch {
-      setDownloadStatus("Download failed; copy from the preview below.");
+      setDownloadStatus(rw.downloadFailed);
     }
   };
 
@@ -281,8 +286,8 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
   }[] = [
     {
       metric: "word width",
-      ternary: `${baseline.ternary.wordWidth} trits`,
-      binary: `${baseline.binary.wordWidth} bits`,
+      ternary: rw.trits(baseline.ternary.wordWidth),
+      binary: rw.bits(baseline.binary.wordWidth),
     },
     {
       metric: "state space",
@@ -339,24 +344,19 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
     <div className="space-y-6 text-ink">
       <div className="space-y-2 rounded-lg border border-line bg-void-soft/45 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-lg text-ink">Research workbench</h3>
+          <h3 className="font-display text-lg text-ink">{rw.title}</h3>
           <Badge variant="outline" data-testid="research-system">
-            {`${system} system`}
+            {rw.systemBadge(system)}
           </Badge>
         </div>
-        <p className="text-muted-foreground text-sm">
-          Deterministic, reproducible logical experiments over the classical
-          ternary engine. Every readout is a falsifiable count computed by the
-          library; no voltage, energy, latency or physical-superiority claim is
-          made.
-        </p>
+        <p className="text-muted-foreground text-sm">{rw.intro}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge>Classical logical metrics</Badge>
+          <Badge>{rw.badge}</Badge>
           <Badge variant="secondary" data-testid="research-result-kind">
             {result.config.kind}
           </Badge>
           <span className="text-muted-foreground font-mono text-xs">
-            {`${result.config.name} · seed ${result.config.seed} · ${result.config.system}`}
+            {`${rw.presetNames[result.config.id] ?? result.config.name} · ${rw.seedLabel} ${result.config.seed} · ${rw.systemBadge(result.config.system)}`}
           </span>
         </div>
       </div>
@@ -366,30 +366,30 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
         data-testid="research-runner"
       >
         <div className="mono-label text-muted-foreground text-xs uppercase">
-          Experiment runner &amp; presets
+          {rw.runnerTitle}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-1">
-            <Label htmlFor="research-preset">Preset</Label>
+            <Label htmlFor="research-preset">{rw.preset}</Label>
             <select
               id="research-preset"
               data-testid="research-preset-select"
-              aria-label="Experiment preset"
+              aria-label={rw.presetLabel}
               value={presetId}
               onChange={(event) => selectPreset(event.target.value)}
               className="focusable h-9 w-full rounded-md border border-line bg-void px-2 font-mono text-xs text-ink"
             >
               {RESEARCH_EXPERIMENT_PRESETS.map((preset) => (
                 <option key={preset.id} value={preset.id}>
-                  {preset.name}
+                  {rw.presetNames[preset.id] ?? preset.name}
                 </option>
               ))}
             </select>
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="research-seed">Seed</Label>
+            <Label htmlFor="research-seed">{rw.seed}</Label>
             <Input
               id="research-seed"
               data-testid="research-seed-input"
@@ -405,7 +405,7 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
               className="font-mono text-xs"
             />
             <span className="text-muted-foreground font-mono text-[10px]">
-              unsigned 32-bit integer
+              {rw.seedHint}
             </span>
           </div>
 
@@ -417,7 +417,7 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
               className="font-mono tracking-wide"
               onClick={run}
             >
-              Run Experiment
+              {rw.run}
             </Button>
             <Button
               type="button"
@@ -427,14 +427,14 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
               className="font-mono tracking-wide"
               onClick={verify}
             >
-              Verify Reproducibility
+              {rw.verify}
             </Button>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground text-[10px] uppercase tracking-[0.14em]">
-            Canonical digest
+            {rw.digest}
           </span>
           <span
             className="font-mono text-xs text-ink"
@@ -447,7 +447,7 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
               variant={report.reproducible ? "default" : "destructive"}
               data-testid="research-reproducibility"
             >
-              {report.reproducible ? "Reproducible" : "Mismatch"}
+              {report.reproducible ? rw.reproducible : rw.mismatch}
             </Badge>
           ) : null}
           {report ? (
@@ -455,7 +455,7 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
               className="text-muted-foreground font-mono text-[11px]"
               data-testid="research-digest-match"
             >
-              {`digestMatch ${String(report.digestMatch)} · diffs ${report.diffs.length}`}
+              {rw.digestMatch(String(report.digestMatch), report.diffs.length)}
             </span>
           ) : null}
         </div>
@@ -478,10 +478,10 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="mono-label text-muted-foreground text-xs uppercase">
-            Sweep results
+            {rw.sweep}
           </div>
           <Badge variant="outline" data-testid="research-row-count">
-            {`${result.rows.length} rows`}
+            {rw.rows(result.rows.length)}
           </Badge>
         </div>
 
@@ -489,8 +489,8 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
           className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
           data-testid="research-summary"
         >
-          {summary.map(([label, value]) => (
-            <Readout key={label} label={label} value={value} />
+          {summary.map(([key, value]) => (
+            <Readout key={key} label={label(key)} value={value} />
           ))}
         </div>
 
@@ -499,7 +499,7 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
             <TableRow>
               {columns.map((column) => (
                 <TableHead key={column} className="font-mono">
-                  {column}
+                  {label(column)}
                 </TableHead>
               ))}
             </TableRow>
@@ -511,7 +511,7 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
                   className="text-muted-foreground"
                   colSpan={columns.length}
                 >
-                  This experiment produced no rows.
+                  {rw.noRows}
                 </TableCell>
               </TableRow>
             ) : (
@@ -541,7 +541,7 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="mono-label text-muted-foreground text-xs uppercase">
-            Export JSON
+            {rw.exportJson}
           </div>
           <Button
             type="button"
@@ -551,7 +551,7 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
             className="font-mono tracking-wide"
             onClick={download}
           >
-            Download
+            {rw.download}
           </Button>
         </div>
         <pre
@@ -578,40 +578,36 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
       >
         <div className="space-y-1">
           <h4 className="font-display text-base text-ink">
-            Equivalent Binary Baseline Comparator
+            {rw.baselineTitle}
           </h4>
-          <p className="text-muted-foreground text-xs">
-            Side-by-side logical metrics against a transparent binary reference
-            model. Gate, wire and depth counts are structural only; no
-            technology, energy, latency or quantum model is applied.
-          </p>
+          <p className="text-muted-foreground text-xs">{rw.baselineIntro}</p>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
-            <Label htmlFor="research-width">Trit width</Label>
+            <Label htmlFor="research-width">{rw.tritWidth}</Label>
             <select
               id="research-width"
               data-testid="research-width-select"
-              aria-label="Trit width"
+              aria-label={rw.tritWidth}
               value={width}
               onChange={(event) => setWidth(Number(event.target.value))}
               className="focusable h-9 w-full rounded-md border border-line bg-void px-2 font-mono text-xs text-ink"
             >
               {TRIT_WIDTHS.map((option) => (
                 <option key={option} value={option}>
-                  {`${option} trit${option === 1 ? "" : "s"}`}
+                  {rw.trits(option)}
                 </option>
               ))}
             </select>
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="research-benchmark">Benchmark</Label>
+            <Label htmlFor="research-benchmark">{rw.benchmark}</Label>
             <select
               id="research-benchmark"
               data-testid="research-benchmark-select"
-              aria-label="Circuit benchmark"
+              aria-label={rw.benchmarkLabel}
               value={benchmarkId}
               onChange={(event) =>
                 setBenchmarkId(event.target.value as CircuitBenchmarkId)
@@ -629,42 +625,42 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
 
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <Readout
-            label="target"
+            label={rw.target}
             value={baseline.target}
             testId="research-baseline-target"
           />
           <Readout
-            label="ternary width"
-            value={`${baseline.ternaryWordWidth} trits`}
+            label={rw.ternaryWidth}
+            value={rw.trits(baseline.ternaryWordWidth)}
             testId="research-baseline-ternary-width"
           />
           <Readout
-            label="binary width"
-            value={`${baseline.binaryWordWidth} bits`}
+            label={rw.binaryWidth}
+            value={rw.bits(baseline.binaryWordWidth)}
             testId="research-baseline-binary-width"
           />
           <Readout
-            label="wasted binary states"
+            label={rw.wasted}
             value={String(baseline.conversion.wastedBinaryStates)}
             testId="research-baseline-wasted"
           />
           <Readout
-            label="conversion ops"
+            label={rw.conversionOps}
             value={String(conversionCost.conversionOperations)}
             testId="research-baseline-conversion-ops"
           />
           <Readout
-            label="bits required"
+            label={rw.bitsRequired}
             value={String(conversionCost.bitsRequired)}
             testId="research-baseline-bits"
           />
           <Readout
-            label="population"
+            label={rw.population}
             value={baseline.kind}
             testId="research-baseline-kind"
           />
           <Readout
-            label="matched range"
+            label={rw.matchedRange}
             value={`[${baseline.matchedIntegerRange.ternaryMin}..${baseline.matchedIntegerRange.ternaryMax}]`}
             testId="research-baseline-range"
           />
@@ -676,15 +672,15 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
         >
           <TableHeader>
             <TableRow>
-              <TableHead className="font-mono">metric</TableHead>
-              <TableHead className="font-mono">ternary</TableHead>
-              <TableHead className="font-mono">binary</TableHead>
+              <TableHead className="font-mono">{rw.colMetric}</TableHead>
+              <TableHead className="font-mono">{rw.colTernary}</TableHead>
+              <TableHead className="font-mono">{rw.colBinary}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {baselineRows.map((row) => (
               <TableRow key={row.metric}>
-                <TableCell className="font-mono">{row.metric}</TableCell>
+                <TableCell className="font-mono">{label(row.metric)}</TableCell>
                 <TableCell className="font-mono">{row.ternary}</TableCell>
                 <TableCell className="font-mono">{row.binary}</TableCell>
               </TableRow>
@@ -697,11 +693,11 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
           data-testid="research-assumptions"
         >
           <div className="text-[10px] uppercase tracking-[0.14em] text-graphite/70">
-            Explicit assumptions
+            {rw.assumptions}
           </div>
           <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-graphite">
             {baseline.assumptions.map((assumption) => (
-              <li key={assumption}>{assumption}</li>
+              <li key={assumption}>{rw.generated(assumption)}</li>
             ))}
           </ul>
         </div>
@@ -710,7 +706,7 @@ function ResearchWorkbenchSession({ system }: ResearchWorkbenchProps) {
           className="text-muted-foreground font-mono text-[11px] leading-relaxed"
           data-testid="research-methodology"
         >
-          {baseline.methodologyNote}
+          {rw.generated(baseline.methodologyNote)}
         </p>
       </section>
     </div>

@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { TritCell, TritRow } from "./trit-cell";
+import { useTernaryLang } from "./workbench/preferences";
+import { TERNARY_MODULE_STRINGS } from "./workbench/module-strings";
 
 const MIN_WIDTH = 1;
 const MAX_WIDTH = 12;
@@ -56,6 +58,8 @@ function tritLabel(value: Trit, system: System): string {
 }
 
 export function TryteInspector({ system }: { system: System }) {
+  const { lang } = useTernaryLang();
+  const ty = TERNARY_MODULE_STRINGS[lang].tryte;
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [state, setState] = useState<{ system: System; trits: Trit[] }>(() => ({
     system,
@@ -114,33 +118,33 @@ export function TryteInspector({ system }: { system: System }) {
               htmlFor="tryte-width"
               className="text-[10px] font-semibold uppercase tracking-widest text-graphite"
             >
-              Tryte width
+              {ty.width}
             </label>
             <select
               id="tryte-width"
-              aria-label="Tryte width in trits"
+              aria-label={ty.widthLabel}
               value={width}
               onChange={(e) => handleWidthChange(Number(e.target.value))}
               className="border-input bg-transparent focus-visible:border-ring focus-visible:ring-ring/50 h-9 rounded-md border px-3 font-mono text-sm shadow-xs outline-none focus-visible:ring-[3px]"
             >
               {WIDTHS.map((w) => (
                 <option key={w} value={w}>
-                  {`${w} trit${w === 1 ? "" : "s"}`}
+                  {ty.trits(w)}
                 </option>
               ))}
             </select>
           </div>
           <Badge variant="outline" className="font-mono text-xs">
-            {`${width} trits · 3^${width} = ${3 ** width} states`}
+            {ty.states(width, 3 ** width)}
           </Badge>
         </div>
       </div>
 
       <section aria-labelledby="tryte-trits-heading" className="rounded-lg border border-line bg-void/40 p-4 space-y-3">
         <h3 id="tryte-trits-heading" className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
-          Trits{" "}
+          {ty.tritsHeading}{" "}
           <span className="text-muted-foreground font-normal lowercase">
-            (MSB → LSB, click to cycle)
+            {ty.msbLsb}
           </span>
         </h3>
         <div className="flex flex-wrap gap-2">
@@ -158,10 +162,7 @@ export function TryteInspector({ system }: { system: System }) {
                         ),
                       )
                     }
-                    aria-label={`Trit at index ${exp} (3^${exp}), current ${tritLabel(
-                      t,
-                      system,
-                    )}; click to cycle`}
+                    aria-label={ty.tritAt(exp, tritLabel(t, system))}
                     className="focus-visible:ring-ring focus-visible:ring-offset-background rounded-md outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
                   >
                     <TritCell value={t} system={system} />
@@ -179,13 +180,13 @@ export function TryteInspector({ system }: { system: System }) {
       <section className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-lg border border-line bg-void/40 p-4 space-y-1.5">
           <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
-            Exact decimal value
+            {ty.exactValue}
           </div>
           <div className="font-mono text-xl font-bold tabular-nums text-primary">{value}</div>
         </div>
         <div className="rounded-lg border border-line bg-void/40 p-4 space-y-1.5">
           <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
-            {`Representable range (${width} trits)`}
+            {ty.range(width)}
           </div>
           <div className="font-mono text-sm font-semibold tabular-nums">
             {minValue} … {maxValue}
@@ -195,36 +196,36 @@ export function TryteInspector({ system }: { system: System }) {
 
       <section className="rounded-lg border border-line bg-void/40 p-4 space-y-3">
         <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
-          {`Cross-system representation (${system} → ${other})`}
+          {ty.cross(system, other)}
         </div>
         {cross.trits ? (
           <TritRow trits={cross.trits} system={other} />
         ) : (
-          <p className="text-destructive text-sm">{cross.error}</p>
+          <p className="text-destructive text-sm">{cross.error ? ty.engineError(cross.error) : null}</p>
         )}
       </section>
 
-      <section aria-label="Presets" className="rounded-lg border border-line bg-void/40 p-4 space-y-3">
+      <section aria-label={ty.presets} className="rounded-lg border border-line bg-void/40 p-4 space-y-3">
         <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
-          Presets
+          {ty.presets}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => update(zeroTrits(width))}>
-            Zero
+            {ty.zero}
           </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={() => update(rangeTrits(width, system, true))}
           >
-            Max
+            {ty.max}
           </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={() => update(rangeTrits(width, system, false))}
           >
-            Min
+            {ty.min}
           </Button>
           <Button
             variant="outline"
@@ -240,7 +241,7 @@ export function TryteInspector({ system }: { system: System }) {
             title={
               minusOneAvailable
                 ? undefined
-                : "unbalanced ternary is unsigned; -1 is not representable"
+                : ty.minusOneUnavailable
             }
             onClick={() => update(encode(-1, system).trits)}
           >

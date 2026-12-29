@@ -42,7 +42,7 @@ describe("Ternary lab workbench shell", () => {
       "3^6 = 729",
     );
     expect(within(metrics).getByTestId("metric-active-module").textContent).toBe(
-      "Converter",
+      "Circuits",
     );
     expect(within(metrics).getByText("Classical logic")).toBeTruthy();
   });
@@ -62,7 +62,7 @@ describe("Ternary lab workbench shell", () => {
       expect(screen.getByRole("tab", { name })).toBeTruthy();
     }
     expect(
-      screen.getByRole("tab", { name: "Converter" }).getAttribute("aria-selected"),
+      screen.getByRole("tab", { name: "Circuits" }).getAttribute("aria-selected"),
     ).toBe("true");
   });
 
@@ -237,7 +237,7 @@ describe("Ternary lab keyboard shortcuts", () => {
       input.focus();
       fireEvent.keyDown(input, { key: "1", bubbles: true });
       expect(screen.getByTestId("metric-active-module").textContent).toBe(
-        "Converter",
+        "Circuits",
       );
 
       fireEvent.keyDown(input, { key: "b", bubbles: true });
@@ -255,7 +255,7 @@ describe("Ternary lab keyboard shortcuts", () => {
     press("3", { metaKey: true });
     press("b", { ctrlKey: true });
     expect(screen.getByTestId("metric-active-module").textContent).toBe(
-      "Converter",
+      "Circuits",
     );
     expect(screen.getByTestId("metric-active-system").textContent).toBe(
       "Balanced",

@@ -35,6 +35,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TritCell } from "./trit-cell";
+import { useTernaryLang } from "./workbench/preferences";
+import { TERNARY_MODULE_STRINGS } from "./workbench/module-strings";
 
 const MIN_WIDTH = 2;
 const MAX_WIDTH = 8;
@@ -183,6 +185,9 @@ function opLabel(operation: Operation): string {
 }
 
 export function MultiTritArith({ system }: { system: System }) {
+  const { lang } = useTernaryLang();
+  const mt = TERNARY_MODULE_STRINGS[lang].multiTrit;
+  const engineError = TERNARY_MODULE_STRINGS[lang].converter.engineError;
   const [form, setForm] = useState<ArithForm>(() => makeForm(system));
   const [operation, setOperation] = useState<Operation>("add");
 
@@ -226,19 +231,15 @@ export function MultiTritArith({ system }: { system: System }) {
   return (
     <div className="space-y-4">
       <div className="space-y-2 rounded-lg border border-line bg-void-soft/45 p-3">
-        <h3 className="font-display text-lg text-ink">Multi-trit arithmetic</h3>
-        <p className="text-muted-foreground text-sm">
-          Fixed-width ternary operands with column alignment, carry/borrow
-          propagation and decimal equivalence. All arithmetic is delegated to
-          the ternary engine; this view only displays its trace.
-        </p>
+        <h3 className="font-display text-lg text-ink">{mt.title}</h3>
+        <p className="text-muted-foreground text-sm">{mt.intro}</p>
       </div>
 
       <div className="space-y-3 rounded-lg border border-line bg-void/40 p-4">
       <div className="flex flex-wrap items-end gap-4">
         <div className="space-y-1">
           <Label htmlFor="mta-width" className="text-xs">
-            Width (trits)
+            {mt.width}
           </Label>
           <Select
             value={String(current.width)}
@@ -259,7 +260,7 @@ export function MultiTritArith({ system }: { system: System }) {
 
         <div className="space-y-1">
           <Label htmlFor="mta-a" className="text-xs">
-            A (decimal)
+            {mt.aDecimal}
           </Label>
           <Input
             id="mta-a"
@@ -272,7 +273,7 @@ export function MultiTritArith({ system }: { system: System }) {
 
         <div className="space-y-1">
           <Label htmlFor="mta-b" className="text-xs">
-            B (decimal)
+            {mt.bDecimal}
           </Label>
           <Input
             id="mta-b"
@@ -287,7 +288,7 @@ export function MultiTritArith({ system }: { system: System }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="mono-label text-muted-foreground text-xs uppercase">
-          Operation
+          {mt.operation}
         </span>
         {OPERATIONS.map((entry) => {
           const disabled = entry.id === "neg" && current.system === "unbalanced";
@@ -301,7 +302,7 @@ export function MultiTritArith({ system }: { system: System }) {
               disabled={disabled}
               onClick={() => setOperation(entry.id)}
             >
-              {entry.label}
+              {mt.operations[entry.id] ?? entry.label}
             </Button>
           );
         })}
@@ -309,16 +310,16 @@ export function MultiTritArith({ system }: { system: System }) {
 
       {current.system === "unbalanced" && (
         <p className="text-muted-foreground text-xs">
-          {"Negate is disabled: unbalanced digits {0,1,2} are unsigned. Negative results are reported as errors rather than wrapped."}
+          {mt.negateDisabled}
         </p>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">
-          {`Overflow policy: ${DEFAULT_ARITHMETIC_POLICY.overflow}`}
+          {mt.overflowPolicy(DEFAULT_ARITHMETIC_POLICY.overflow)}
         </Badge>
         <span className="text-muted-foreground text-xs">
-          ADR-004: results widen by at most one trit; values never wrap silently.
+          {mt.adrNote}
         </span>
       </div>
 
@@ -326,17 +327,17 @@ export function MultiTritArith({ system }: { system: System }) {
 
       {a.error && (
         <p role="status" className="text-destructive text-sm">
-          A: {a.error}
+          A: {engineError(a.error)}
         </p>
       )}
       {bindingError(operation, b.error) && (
         <p role="status" className="text-destructive text-sm">
-          B: {b.error}
+          B: {b.error ? engineError(b.error) : null}
         </p>
       )}
       {computation && !computation.ok && (
         <p role="status" className="text-destructive text-sm">
-          {opLabel(operation)} error: {computation.error}
+          {mt.error(mt.operations[operation] ?? opLabel(operation))}: {computation.error ? engineError(computation.error) : null}
         </p>
       )}
 
@@ -344,13 +345,13 @@ export function MultiTritArith({ system }: { system: System }) {
         <>
           <section className="space-y-2 rounded-lg border border-line bg-void/40 p-4">
             <div className="mono-label text-muted-foreground text-xs uppercase">
-              {`Column alignment · ${current.system}`}
+              {mt.alignment(current.system)}
             </div>
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="font-mono">row</TableHead>
+                    <TableHead className="font-mono">{mt.row}</TableHead>
                     {places.map((place) => (
                       <TableHead key={place} className="font-mono">
                         3^{place}
@@ -384,16 +385,14 @@ export function MultiTritArith({ system }: { system: System }) {
             </div>
             {resultOverflowsWidth && (
               <p className="text-primary text-xs">
-                Result needs {resultLength} trits, wider than the {current.width}-trit
-                word. Policy <span className="font-mono">extend</span> keeps the
-                full value instead of wrapping.
+                {mt.overflow(resultLength, current.width)}
               </p>
             )}
           </section>
 
           <section className="space-y-1 rounded-lg border border-vermilion-400/30 bg-void-soft/60 p-4 shadow-sm ring-1 ring-vermilion-400/10">
             <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
-              Decimal equivalence
+              {mt.decimalEquivalence}
             </div>
             <p className="font-mono text-sm">
               {operation === "neg"
@@ -402,7 +401,7 @@ export function MultiTritArith({ system }: { system: System }) {
             </p>
             {operation !== "neg" && aNumber !== undefined && bNumber !== undefined && (
               <p className="text-muted-foreground text-xs">
-                {`A = ${aNumber} · B = ${bNumber} · R = ${result.resultDecimal} · ${current.system} domain`}
+                {`A = ${aNumber} · B = ${bNumber} · R = ${result.resultDecimal} · ${mt.domain(current.system)}`}
               </p>
             )}
           </section>
@@ -411,22 +410,22 @@ export function MultiTritArith({ system }: { system: System }) {
             <section className="space-y-2 rounded-lg border border-line bg-void/40 p-4">
               <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
                 {operation === "sub"
-                  ? "Borrow propagation (adding −B)"
-                  : "Carry propagation"}
+                  ? mt.borrowPropagation
+                  : mt.carryPropagation}
               </div>
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="font-mono">place</TableHead>
+                      <TableHead className="font-mono">{mt.place}</TableHead>
                       <TableHead className="font-mono">a</TableHead>
                       <TableHead className="font-mono">
                         {operation === "sub" ? "−b" : "b"}
                       </TableHead>
-                      <TableHead className="font-mono">carryIn</TableHead>
-                      <TableHead className="font-mono">sum</TableHead>
-                      <TableHead className="font-mono">digit</TableHead>
-                      <TableHead className="font-mono">carryOut</TableHead>
+                      <TableHead className="font-mono">{mt.carryIn}</TableHead>
+                      <TableHead className="font-mono">{mt.sum}</TableHead>
+                      <TableHead className="font-mono">{mt.digit}</TableHead>
+                      <TableHead className="font-mono">{mt.carryOut}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -458,8 +457,7 @@ export function MultiTritArith({ system }: { system: System }) {
               </div>
               {current.system === "unbalanced" && (
                 <p className="text-muted-foreground text-xs">
-                  The carry trace is evaluated by the balanced-ternary core; the
-                  integer result is then converted back to unbalanced digits.
+                  {mt.unbalancedTraceNote}
                 </p>
               )}
             </section>

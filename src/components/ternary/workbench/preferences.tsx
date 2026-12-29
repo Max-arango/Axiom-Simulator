@@ -467,7 +467,26 @@ export const TERNARY_STRINGS: Record<TernaryLang, TernaryStrings> = {
   },
 };
 
-export const TERNARY_LIGHT_CSS = `
+/* QA P2 fixes scoped to the Ternary Lab: light-theme contrast for output nodes
+   and wires (graphical strokes >= 3:1 against the canvas). */
+const TERNARY_CONTRAST_CSS = `
+[data-ternary-theme="light"] .light-output-node {
+  border-color: #8a6116;
+}
+[data-ternary-theme="light"] [data-testid^="ternary-node-"][role],
+[data-ternary-theme="light"] .light-output-node {
+  border-width: 1.5px;
+}
+[data-ternary-theme="light"] [data-testid="ternary-circuit-wires"] path,
+[data-ternary-theme="light"] [data-testid="ternary-circuit-wires"] circle {
+  opacity: 1;
+}
+[data-ternary-theme="light"] [data-testid="ternary-circuit-wires"] path[stroke="var(--color-line, #3a3832)"] {
+  stroke: #6e6b60;
+}
+`;
+
+export const TERNARY_LIGHT_CSS = TERNARY_CONTRAST_CSS + `
 [data-ternary-theme="light"] {
   color-scheme: light;
   --vermilion-soft: #f5e6de;

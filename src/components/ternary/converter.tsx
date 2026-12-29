@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { TritRow } from "./trit-cell";
+import { useTernaryLang } from "./workbench/preferences";
+import { TERNARY_MODULE_STRINGS } from "./workbench/module-strings";
 
 // encode() throws for values a system can't represent (negative unbalanced);
 // catch it so both systems can be surfaced independently.
@@ -20,6 +22,8 @@ function encodeSafe(n: number, system: System): { trits?: Trit[]; error?: string
 const other = (s: System): System => (s === "balanced" ? "unbalanced" : "balanced");
 
 export function Converter({ system }: { system: System }) {
+  const { lang } = useTernaryLang();
+  const c = TERNARY_MODULE_STRINGS[lang].converter;
   const [raw, setRaw] = useState("5");
   const n = Number(raw);
   // isSafeInteger (not isInteger): rejects values like 1e21 that are "integers"
@@ -34,7 +38,7 @@ export function Converter({ system }: { system: System }) {
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-line bg-void/40 p-4 space-y-2">
-        <Label htmlFor="decimal-in">Decimal integer</Label>
+        <Label htmlFor="decimal-in">{c.decimalInteger}</Label>
         <Input
           id="decimal-in"
           type="number"
@@ -44,11 +48,11 @@ export function Converter({ system }: { system: System }) {
         />
         <p className="text-xs text-graphite font-mono">
           {system === "balanced"
-            ? "Each digit is -1, 0, or +1; place values are powers of 3."
-            : "Each digit is 0, 1, or 2; place values are powers of 3."}
+            ? c.hintBalanced
+            : c.hintUnbalanced}
         </p>
         {!valid && raw.trim() !== "" && (
-          <p className="text-destructive text-sm">Enter a whole integer.</p>
+          <p className="text-destructive text-sm">{c.enterWhole}</p>
         )}
       </div>
 
@@ -60,11 +64,11 @@ export function Converter({ system }: { system: System }) {
                 1
               </span>
               <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
-                {system} · digits {tritValues(system).join(" ")}
+                {c.systemName(system)} · {c.digits} {tritValues(system).join(" ")}
               </div>
             </div>
             {cur?.error ? (
-              <p className="text-destructive text-sm">{cur.error}</p>
+              <p className="text-destructive text-sm">{c.engineError(cur.error)}</p>
             ) : (
               <TritRow trits={cur!.trits!} system={system} />
             )}
@@ -76,11 +80,11 @@ export function Converter({ system }: { system: System }) {
                 2
               </span>
               <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
-                {other(system)} (for comparison)
+                {c.systemName(other(system))} ({c.forComparison})
               </div>
             </div>
             {oth?.error ? (
-              <p className="text-muted-foreground text-sm">{oth.error}</p>
+              <p className="text-muted-foreground text-sm">{c.engineError(oth.error)}</p>
             ) : (
               <TritRow trits={oth!.trits!} system={other(system)} />
             )}
@@ -92,7 +96,7 @@ export function Converter({ system }: { system: System }) {
                 3
               </span>
               <div className="text-[10px] font-semibold uppercase tracking-widest text-graphite">
-                decode round-trip
+                {c.decodeRoundTrip}
               </div>
             </div>
             {readback !== undefined ? (
@@ -107,7 +111,7 @@ export function Converter({ system }: { system: System }) {
               </div>
             ) : (
               <p className="text-muted-foreground text-sm">
-                Not representable in {system}; see note above.
+                {c.notRepresentable(system)}
               </p>
             )}
           </section>

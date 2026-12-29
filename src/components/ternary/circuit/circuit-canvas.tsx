@@ -16,6 +16,7 @@ import {
   type ChipCategory,
 } from "../workbench/gate-chip";
 import type { TernaryStrings } from "../workbench/preferences";
+import type { TernaryModuleStrings } from "../workbench/module-strings";
 import {
   portsOf,
   type PlacedNode,
@@ -37,6 +38,9 @@ export interface CircuitCanvasProps {
   draggingGate: GateName | null;
   dropNotice: string | null;
   t: TernaryStrings;
+  m: TernaryModuleStrings["circuits"];
+  gateDescriptions: Record<string, string>;
+  empty: boolean;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   onCycleInput: (id: string) => void;
@@ -65,7 +69,7 @@ function NodeDeleteButton({
   return (
     <button
       type="button"
-      aria-label="Delete"
+      aria-label={`${t.deleteNode} ${id}`}
       title={t.deleteNode}
       onClick={(event) => {
         event.stopPropagation();
@@ -88,6 +92,7 @@ function InputNodeTile({
   onDelete,
   onCycleInput,
   t,
+  m,
 }: {
   placed: PlacedNode;
   node: CircuitNode;
@@ -98,26 +103,15 @@ function InputNodeTile({
   onDelete: (id: string) => void;
   onCycleInput: (id: string) => void;
   t: TernaryStrings;
+  m: TernaryModuleStrings["circuits"];
 }) {
   const label = node.label || node.id;
   const select = () => onSelect(node.id);
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      select();
-    }
-  };
   return (
     <div
       data-slot="card"
       data-testid={`ternary-node-${node.id}`}
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
-      onClick={select}
-      onKeyDown={onKeyDown}
-      className={`focusable group absolute z-10 flex cursor-pointer items-center justify-between gap-1.5 rounded-full border px-2.5 shadow-sm transition ${
+      className={`group absolute z-10 flex cursor-pointer [&>*:not(button)]:pointer-events-none [&_button]:pointer-events-auto items-center justify-between gap-1.5 rounded-full border px-2.5 shadow-sm transition ${
         selected
           ? "border-teal-300 bg-teal-500/15 ring-2 ring-teal-400/50"
           : "border-teal-400/40 bg-void-soft/90 hover:border-teal-300/70"
@@ -129,6 +123,13 @@ function InputNodeTile({
         height: placed.height,
       }}
     >
+        <button
+          type="button"
+          aria-pressed={selected}
+          aria-label={m.selectNode(label)}
+          onClick={select}
+          className="focusable absolute inset-0 z-0 cursor-pointer rounded-[inherit]"
+        />
       <div className="flex min-w-0 flex-col leading-tight">
         <span className="truncate font-mono text-xs font-semibold text-ink">
           {label}
@@ -143,7 +144,7 @@ function InputNodeTile({
           event.stopPropagation();
           onCycleInput(node.id);
         }}
-        className="focusable inline-flex items-center justify-center rounded-md p-0"
+        className="focusable relative z-20 inline-flex items-center justify-center rounded-md p-0"
       >
         <TritBadge
           value={value}
@@ -169,6 +170,8 @@ function GateNodeTile({
   onShowTooltip,
   onHideTooltip,
   t,
+  m,
+  gateDescriptions,
 }: {
   placed: PlacedNode;
   node: CircuitNode;
@@ -182,6 +185,8 @@ function GateNodeTile({
   onShowTooltip: (node: CircuitNode, element: HTMLElement) => void;
   onHideTooltip: () => void;
   t: TernaryStrings;
+  m: TernaryModuleStrings["circuits"];
+  gateDescriptions: Record<string, string>;
 }) {
   const gate = node.gate ?? "gate";
   const category: ChipCategory =
@@ -193,23 +198,11 @@ function GateNodeTile({
   const ports = portsOf(node);
   const outVal = values ? values[node.id] : undefined;
   const select = () => onSelect(node.id);
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      select();
-    }
-  };
   return (
     <div
       data-slot="card"
       data-testid={`ternary-node-${node.id}`}
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
       aria-label={`${gate}(${node.id})`}
-      onClick={select}
-      onKeyDown={onKeyDown}
       onMouseEnter={(event) => onShowTooltip(node, event.currentTarget)}
       onMouseLeave={onHideTooltip}
       onFocus={(event) => {
@@ -218,7 +211,7 @@ function GateNodeTile({
         }
       }}
       onBlur={onHideTooltip}
-      className={`focusable group absolute z-10 flex cursor-pointer flex-col justify-between rounded-lg border px-2 py-1.5 shadow-sm transition ${CHIP_TONE[category]} ${
+      className={`group absolute z-10 flex cursor-pointer [&>*:not(button)]:pointer-events-none [&_button]:pointer-events-auto flex-col justify-between rounded-lg border px-2 py-1.5 shadow-sm transition ${CHIP_TONE[category]} ${
         selected ? "ring-2 ring-vermilion-400/70" : ""
       } ${highlighted ? "ring-2 ring-primary" : ""}`}
       style={{
@@ -228,6 +221,13 @@ function GateNodeTile({
         height: placed.height,
       }}
     >
+        <button
+          type="button"
+          aria-pressed={selected}
+          aria-label={m.selectNode(`${gate}(${node.id})`)}
+          onClick={select}
+          className="focusable absolute inset-0 z-0 cursor-pointer rounded-[inherit]"
+        />
       <div className="flex min-w-0 items-center justify-between gap-1">
         <span className="min-w-0 truncate font-mono text-xs font-semibold">
           {`${gate}(${node.id})`}
@@ -289,6 +289,7 @@ function OutputNodeTile({
   onSelect,
   onDelete,
   t,
+  m,
 }: {
   placed: PlacedNode;
   node: CircuitNode;
@@ -299,31 +300,20 @@ function OutputNodeTile({
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   t: TernaryStrings;
+  m: TernaryModuleStrings["circuits"];
 }) {
   const label = node.label || node.id;
   const select = () => onSelect(node.id);
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      select();
-    }
-  };
   return (
     <div
       data-slot="card"
       data-testid={`ternary-node-${node.id}`}
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
-      onClick={select}
-      onKeyDown={onKeyDown}
-      className={`focusable group absolute z-10 flex cursor-pointer items-center justify-between gap-1.5 rounded-full border px-2.5 shadow-sm transition ${
+      className={`group absolute z-10 flex cursor-pointer [&>*:not(button)]:pointer-events-none [&_button]:pointer-events-auto items-center justify-between gap-1.5 rounded-full border px-2.5 shadow-sm transition ${
         selected
           ? "border-amber-300 bg-amber-500/15 ring-2 ring-amber-400/50"
           : highlighted
             ? "border-amber-300 bg-amber-500/15 ring-2 ring-amber-400/70"
-            : "border-amber-400/40 bg-void-soft/90 hover:border-amber-300/70"
+            : "border-amber-400/40 bg-void-soft/90 hover:border-amber-300/70 light-output-node"
       }`}
       style={{
         left: placed.x,
@@ -332,6 +322,13 @@ function OutputNodeTile({
         height: placed.height,
       }}
     >
+        <button
+          type="button"
+          aria-pressed={selected}
+          aria-label={m.selectNode(label)}
+          onClick={select}
+          className="focusable absolute inset-0 z-0 cursor-pointer rounded-[inherit]"
+        />
       <div className="flex min-w-0 flex-col leading-tight">
         <span className="truncate font-mono text-xs font-semibold text-ink">
           {label}
@@ -367,6 +364,9 @@ export function CircuitCanvas({
   draggingGate,
   dropNotice,
   t,
+  m,
+  gateDescriptions,
+  empty,
   onSelect,
   onDelete,
   onCycleInput,
@@ -392,12 +392,22 @@ export function CircuitCanvas({
     const rect = element.getBoundingClientRect();
     setTooltip({
       id: node.id,
-      text: GATE_DESCRIPTIONS[node.gate ?? ""] ?? node.gate ?? "",
+      text:
+        gateDescriptions[node.gate ?? ""] ??
+        GATE_DESCRIPTIONS[node.gate ?? ""] ??
+        node.gate ??
+        "",
       left: rect.left + rect.width / 2,
       top: rect.top - 8,
     });
   };
   const hideTooltip = () => setTooltip(null);
+  // Deleting a hovered gate unmounts it without a mouseleave, so only show a
+  // tooltip whose gate still exists.
+  const visibleTooltip =
+    tooltip && circuit.nodes.some((node) => node.id === tooltip.id)
+      ? tooltip
+      : null;
 
   return (
     <>
@@ -501,6 +511,7 @@ export function CircuitCanvas({
                     onDelete={onDelete}
                     onCycleInput={onCycleInput}
                     t={t}
+                    m={m}
                   />
                 );
               }
@@ -520,6 +531,8 @@ export function CircuitCanvas({
                     onShowTooltip={showTooltip}
                     onHideTooltip={hideTooltip}
                     t={t}
+                    m={m}
+                    gateDescriptions={gateDescriptions}
                   />
                 );
               }
@@ -537,27 +550,38 @@ export function CircuitCanvas({
                   onSelect={onSelect}
                   onDelete={onDelete}
                   t={t}
+                  m={m}
                 />
               );
             })}
+
+            {empty ? (
+              <div
+                data-testid="ternary-empty-circuit"
+                className="absolute inset-x-4 top-12 z-10 mx-auto flex max-w-md flex-col items-center gap-1.5 rounded-lg border border-dashed border-line bg-void-soft/90 px-4 py-3 text-center shadow-sm"
+              >
+                <span className="font-display text-sm text-ink">{m.emptyTitle}</span>
+                <span className="text-xs leading-relaxed text-graphite">{m.emptyHint}</span>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
 
-      {tooltip ? (
+      {visibleTooltip ? (
         <div
           role="tooltip"
           data-testid="ternary-gate-tooltip"
           style={{
             position: "fixed",
-            left: tooltip.left,
-            top: tooltip.top,
+            left: visibleTooltip.left,
+            top: visibleTooltip.top,
             transform: "translate(-50%, -100%)",
             maxWidth: "min(16rem, calc(100vw - 1rem))",
           }}
           className="pointer-events-none z-50 rounded-md border border-line bg-card px-2.5 py-1.5 font-mono text-[10px] leading-snug text-ink shadow-lg"
         >
-          {tooltip.text}
+          {visibleTooltip.text}
         </div>
       ) : null}
     </>
