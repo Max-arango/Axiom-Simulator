@@ -174,6 +174,15 @@ export default function CpuLab() {
   const lang = useCpuLang();
   const t = cpuText(lang);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.lang;
+    root.lang = lang;
+    return () => {
+      if (root.lang === lang) root.lang = previous;
+    };
+  }, [lang]);
+
   const toggleTheme = useCallback(() => {
     setCpuTheme(theme === "dark" ? "light" : "dark");
   }, [theme]);

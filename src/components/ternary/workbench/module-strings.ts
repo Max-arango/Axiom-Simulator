@@ -1045,7 +1045,7 @@ export const TERNARY_MODULE_STRINGS: Record<TernaryLang, TernaryModuleStrings> =
           "Barrido de acarreo/desbordamiento balanceado vs no balanceado (balanceado)",
         "preset-arith-unbalanced":
           "Barrido de acarreo/desbordamiento balanceado vs no balanceado (no balanceado)",
-        "preset-sequential-activity": "Benchmark de actividad de preajustes secuenciales",
+        "preset-sequential-activity": "Prueba de referencia de actividad de preajustes secuenciales",
         "preset-gate-distribution": "Distribución de salidas de compuertas",
       },
       seed: "Semilla",
@@ -1069,8 +1069,8 @@ export const TERNARY_MODULE_STRINGS: Record<TernaryLang, TernaryModuleStrings> =
       baselineIntro:
         "Métricas lógicas lado a lado frente a un modelo binario de referencia transparente. Los conteos de compuertas, cables y profundidad son solo estructurales; no se aplica ningún modelo de tecnología, energía, latencia ni cuántico.",
       tritWidth: "Ancho en trits",
-      benchmark: "Benchmark",
-      benchmarkLabel: "Benchmark de circuito",
+      benchmark: "Prueba de referencia",
+      benchmarkLabel: "Prueba de referencia del circuito",
       target: "objetivo",
       ternaryWidth: "ancho ternario",
       binaryWidth: "ancho binario",

@@ -178,3 +178,51 @@ test("qutrit P2: 3D viewer rotates with arrow keys and shows a fallback without 
   await page.getByRole("tab", { name: "Phases" }).click();
   await expect(page.getByTestId("qutrit-3d-no-context")).toContainText("3D view unavailable");
 });
+
+test("qutrit P2: mobile undo/redo icons and bilingual share notices", async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openLab(page);
+  await expect(page.getByTestId("qutrit-undo")).toHaveAttribute("aria-label", "Undo");
+  await expect(page.getByTestId("qutrit-redo")).toHaveAttribute("aria-label", "Redo");
+  for (const id of ["qutrit-undo", "qutrit-redo"]) {
+    const icon = await page.getByTestId(id).locator("svg").boundingBox();
+    expect(icon?.width ?? 0).toBeGreaterThanOrEqual(12);
+    expect(icon?.height ?? 0).toBeGreaterThanOrEqual(12);
+  }
+  await page.getByTestId("qutrit-preset-ghz3").click();
+  const shareUrl = await shareUrlOfCurrentCircuit(page, context);
+  await page.evaluate((hash) => {
+    window.location.hash = hash;
+  }, new URL(shareUrl).hash);
+  const notice = page.getByTestId("qutrit-share-notice");
+  await expect(notice).toHaveText("Shared circuit loaded");
+  await expect(page.getByTestId("qutrit-share-status")).toHaveText("Link copied");
+
+  await page.getByTestId("qutrit-lang-toggle").click();
+  await expect(notice).toHaveText("Circuito compartido cargado");
+  await expect(page.getByTestId("qutrit-share-status")).toHaveText("Enlace copiado");
+
+  await page.evaluate(() => {
+    window.location.hash = "#s=v1b.@@@";
+  });
+  await expect(notice).toHaveText("Enlace compartido no válido: el enlace está incompleto o dañado.");
+  await page.getByTestId("qutrit-lang-toggle").click();
+  await expect(notice).toContainText("Invalid share link:");
+});
+
+test("labs: document language follows the selected language", async ({ page }) => {
+  for (const lab of ["ternary", "qutrit", "cpu"]) {
+    await page.goto("/" + lab);
+    const toggle = page.getByTestId(lab + "-lang-toggle");
+    await toggle.waitFor({ state: "visible" });
+    await page.evaluate(() => window.localStorage.removeItem("axiom-lang"));
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await toggle.click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+    await page.goto("/changelog");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  }
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   decodeTernaryHash,
   type TernaryShareNotice,
@@ -195,6 +195,14 @@ export function TernaryLab() {
   const { theme, toggleTheme } = useTernaryTheme();
   const { lang, toggleLang } = useTernaryLang();
   const t = TERNARY_STRINGS[lang];
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.lang;
+    root.lang = lang;
+    return () => {
+      if (root.lang === lang) root.lang = previous;
+    };
+  }, [lang]);
   const shared = useSyncExternalStore(
     () => () => {},
     getTernaryHashState,

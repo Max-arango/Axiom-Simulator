@@ -13,6 +13,7 @@ import {
 import {
   buildShareUrl,
   decodeSharePayload,
+  type DecodeResult,
   readShareFragment,
 } from "@/lib/share-url";
 import {
@@ -202,11 +203,39 @@ function serverSavedNames(): readonly string[] {
   return EMPTY_SAVED;
 }
 
+type ShareErrorReason = Exclude<DecodeResult<unknown>, { ok: true }>["reason"];
+
+const SHARE_ERROR_ES: Record<ShareErrorReason, string> = {
+  malformed: "el enlace está incompleto o dañado.",
+  "unsupported-version": "el formato o la versión del enlace no es compatible.",
+  "lab-mismatch": "el enlace pertenece a otro laboratorio.",
+  schema: "el enlace no contiene un circuito de qutrits válido.",
+  "too-large": "el circuito compartido supera el tamaño máximo permitido.",
+};
+
+const QUTRIT_SHARE_TEXT = {
+  en: {
+    tooLarge: "Circuit too large for URL sharing. Downloading JSON export instead.",
+    buildFailed: "Failed to build share URL.",
+    copied: "Link copied",
+    copyFailed: "Copy failed; use the URL below:",
+  },
+  es: {
+    tooLarge: "El circuito es demasiado grande para compartirlo por URL. Se descarga la exportación JSON.",
+    buildFailed: "No se pudo crear el enlace para compartir.",
+    copied: "Enlace copiado",
+    copyFailed: "No se pudo copiar; usa la URL de abajo:",
+  },
+} as const;
+
+type QutritShareStatus = keyof (typeof QUTRIT_SHARE_TEXT)["en"];
+
 let cachedQutritRawHash: string | null = null;
 let cachedQutritState: {
   state: QutritLabState;
   notice: string | null;
   noticeType: "ok" | "error";
+  errorReason?: ShareErrorReason;
 } | null = null;
 
 function getQutritHashState() {
@@ -249,6 +278,7 @@ function getQutritHashState() {
       state: EMPTY_QUTRIT_STATE,
       notice: `Invalid share link: ${res.error}`,
       noticeType: "error" as const,
+      errorReason: res.reason,
     };
   }
   return cachedQutritState;
@@ -298,8 +328,7 @@ export function QutritLab() {
   const [activeStep, setActiveStep] = useState<number | null>(null);
   const [selectedStep, setSelectedStep] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [shareStatus, setShareStatus] = useState<string | null>(null);
-  const shareNotice = shared.notice;
+  const [shareStatus, setShareStatus] = useState<QutritShareStatus | null>(null);
   const shareNoticeType = shared.noticeType;
   const [shareUrlFallback, setShareUrlFallback] = useState<string | null>(null);
   const savedNames = useSyncExternalStore(subscribeSaved, readSavedNames, serverSavedNames);
@@ -316,6 +345,20 @@ export function QutritLab() {
   const { theme, toggleTheme } = useQutritTheme();
   const { lang, toggleLang } = useQutritLang();
   const { t } = useQutritText();
+  const shareNotice =
+    lang === "es" && shared.notice
+      ? shared.noticeType === "ok"
+        ? "Circuito compartido cargado"
+        : `Enlace compartido no válido: ${SHARE_ERROR_ES[shared.errorReason ?? "malformed"]}`
+      : shared.notice;
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.lang;
+    root.lang = lang;
+    return () => {
+      if (root.lang === lang) root.lang = previous;
+    };
+  }, [lang]);
   const [collapsed, setCollapsed] = useState<{
     snapshot: QutritCircuitSnapshot;
     outcome: number;
@@ -636,10 +679,10 @@ export function QutritLab() {
 
     if (!res.ok) {
       if (res.reason === "too-large") {
-        setShareStatus("Circuit too large for URL sharing. Downloading JSON export instead.");
+        setShareStatus("tooLarge");
         exportJSON();
       } else {
-        setShareStatus("Failed to build share URL.");
+        setShareStatus("buildFailed");
       }
       return;
     }
@@ -648,7 +691,7 @@ export function QutritLab() {
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(res.url);
-          setShareStatus("Link copied");
+          setShareStatus("copied");
         } else {
           const textArea = document.createElement("textarea");
           textArea.value = res.url;
@@ -656,11 +699,11 @@ export function QutritLab() {
           textArea.select();
           document.execCommand("copy");
           document.body.removeChild(textArea);
-          setShareStatus("Link copied");
+          setShareStatus("copied");
         }
       } catch {
         setShareUrlFallback(res.url);
-        setShareStatus("Copy failed; use the URL below:");
+        setShareStatus("copyFailed");
       }
     };
 
@@ -847,7 +890,7 @@ export function QutritLab() {
                 onClick={undo}
                 className="focusable inline-flex min-h-10 min-w-10 items-center justify-center rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-40 sm:min-h-0 sm:min-w-0"
               >
-                ↶
+                <svg viewBox="0 0 16 16" width="14" height="14" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5.5 3 2.5 6l3 3M2.5 6h7a3.5 3.5 0 0 1 0 7H7" /></svg>
               </button>
               <button
                 type="button"
@@ -858,7 +901,7 @@ export function QutritLab() {
                 onClick={redo}
                 className="focusable inline-flex min-h-10 min-w-10 items-center justify-center rounded border border-line bg-void-soft/75 px-2.5 py-1.5 font-mono text-[11px] text-graphite transition hover:border-vermilion-400/50 hover:text-vermilion-200 disabled:opacity-40 sm:min-h-0 sm:min-w-0"
               >
-                ↷
+                <svg viewBox="0 0 16 16" width="14" height="14" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.5 3l3 3-3 3M13.5 6h-7a3.5 3.5 0 0 0 0 7H9" /></svg>
               </button>
               <button
                 type="button"
@@ -1033,7 +1076,7 @@ export function QutritLab() {
               role="status"
               className="rounded border border-line bg-void-soft/50 px-3 py-1.5 font-mono text-[10px] text-graphite"
             >
-              {shareStatus}
+              {QUTRIT_SHARE_TEXT[lang][shareStatus]}
             </div>
           )}
 
