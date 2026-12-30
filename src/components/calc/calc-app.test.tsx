@@ -390,10 +390,11 @@ describe("CalcApp", () => {
     });
   });
 
-  it("loads #q= on mount, computes, and rewrites the hash with replaceState", () => {
+  it("loads #q= on mount, computes, and keeps the hash without adding a history entry", () => {
     const query = "2 + 3 * 4";
     window.history.replaceState(null, "", `/calc${encodeCalcQuery(query)}`);
     const replaceSpy = vi.spyOn(window.history, "replaceState");
+    const pushSpy = vi.spyOn(window.history, "pushState");
 
     render(<CalcApp />);
 
@@ -401,7 +402,8 @@ describe("CalcApp", () => {
     expect((screen.getByTestId("calc-input") as HTMLTextAreaElement).value).toBe(query);
     expect(screen.getByTestId("calc-answer").textContent).toBe("14");
     expect(decodeCalcHash(window.location.hash)).toBe(query);
-    expect(replaceSpy).toHaveBeenCalledWith(null, "", encodeCalcQuery(query));
+    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(pushSpy).not.toHaveBeenCalled();
     expect(window.scrollY).toBe(0);
     expect(loadCalcHistory()).toEqual([query]);
   });
