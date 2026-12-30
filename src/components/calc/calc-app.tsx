@@ -1,0 +1,559 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowLeft, ArrowUpRight, Calculator, Copy, Share2, Trash2 } from "lucide-react";
+import { ThemeToggle } from "@/components/auth/theme-toggle";
+import { LangToggle } from "@/components/landing/lang-toggle";
+import { useLang } from "@/components/landing/use-lang";
+import {
+  CALC_LIMITS,
+  type CalcDomain,
+  type CalcFailure,
+  type CalcResult,
+  type CalcSuccess,
+  type CalcTable,
+  type Localized,
+} from "@/lib/calc/types";
+import {
+  CALC_EXAMPLES,
+  decodeCalcHash,
+  encodeCalcQuery,
+  evaluateQuery,
+} from "@/lib/calc";
+import { addCalcHistory, clearCalcHistory, useCalcHistory } from "./calc-history";
+import { CalcTex } from "./calc-katex";
+import { CALC_UI, calcText } from "./calc-i18n";
+
+const PRIMARY_BUTTON =
+  "focusable inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-vermilion-deep bg-vermilion-deep px-4 py-2 text-sm font-semibold text-cream shadow-xs transition hover:bg-vermilion-deep/90 disabled:opacity-50";
+const SECONDARY_BUTTON =
+  "focusable inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-line bg-card px-3.5 py-2 text-sm font-medium text-ink shadow-xs transition hover:border-vermilion/50 hover:text-vermilion-deep dark:hover:text-vermilion-200";
+const DOMAIN_ORDER: readonly CalcDomain[] = ["arithmetic", "algebra", "ternary", "qutrit", "cpu"];
+
+function fallbackFailure(raw: string): CalcFailure {
+  return {
+    ok: false,
+    query: raw,
+    code: "unknown",
+    error: CALC_UI.engineError,
+    hint: CALC_UI.engineErrorHint,
+  };
+}
+
+function ResultTable({ table, lang }: { table: CalcTable; lang: "en" | "es" }) {
+  return (
+    <div className="mt-5 max-w-full overflow-x-auto rounded-lg border border-line" data-testid="calc-table">
+      <table className="w-full border-collapse text-left text-sm">
+        {table.caption ? (
+          <caption className="border-b border-line bg-paper px-3 py-2 text-left text-xs text-graphite">
+            {calcText(table.caption, lang)}
+          </caption>
+        ) : null}
+        <thead className="bg-paper">
+          <tr>
+            {table.headers.map((header, index) => (
+              <th
+                key={index}
+                scope="col"
+                className="whitespace-nowrap border-b border-line px-3 py-2 font-mono text-xs font-semibold text-ink"
+              >
+                {calcText(header, lang)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((row, rowIndex) => (
+            <tr key={rowIndex} className="border-b border-line/50 last:border-b-0">
+              {row.map((cell, cellIndex) => (
+                <td key={cellIndex} className="whitespace-nowrap px-3 py-1.5 font-mono text-xs text-ink">
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+interface ResultViewProps {
+  result: CalcResult;
+  lang: "en" | "es";
+  copied: "result" | "share" | null;
+  fallbackText: string | null;
+  onCopyResult: (result: CalcSuccess) => void;
+  onShare: (result: CalcSuccess) => void;
+}
+
+function ResultView({ result, lang, copied, fallbackText, onCopyResult, onShare }: ResultViewProps) {
+  const t = (copy: Localized) => calcText(copy, lang);
+
+  if (!result.ok) {
+    return (
+      <article
+        role="alert"
+        data-testid="calc-error"
+        className="min-w-0 rounded-xl border border-destructive/40 bg-vermilion-soft p-5 shadow-xs sm:p-6"
+      >
+        <h2 className="mono-label text-vermilion-deep dark:text-vermilion-200">{t(CALC_UI.error)}</h2>
+        <p
+          className="mt-3 break-words text-base font-medium text-ink [overflow-wrap:anywhere]"
+          data-testid="calc-error-message"
+        >
+          {t(result.error)}
+        </p>
+        {result.hint ? (
+          <p
+            className="mt-2 break-words text-sm text-graphite [overflow-wrap:anywhere]"
+            data-testid="calc-error-hint"
+          >
+            {t(result.hint)}
+          </p>
+        ) : null}
+      </article>
+    );
+  }
+
+  const labName = result.lab ? t(CALC_UI.labs[result.lab.lab]) : null;
+
+  return (
+    <article
+      data-testid="calc-result"
+      className="min-w-0 rounded-xl border border-line bg-card p-5 shadow-xs sm:p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="mono-label rounded-sm bg-secondary px-2 py-0.5 text-graphite">
+          {t(CALC_UI.domains[result.domain])}
+        </span>
+      </div>
+
+      <p className="mt-4 text-sm text-graphite" data-testid="calc-interpretation">
+        <span className="mono-label mr-2 text-vermilion-deep dark:text-vermilion-200">
+          {t(CALC_UI.interpretedAs)}
+        </span>
+        <span className="break-words text-ink [overflow-wrap:anywhere]">
+          {t(result.interpretation)}
+        </span>
+      </p>
+
+      <div className="mt-4 rounded-lg border border-line/60 bg-paper px-4 py-4">
+        {result.latex ? (
+          <div className="mb-2">
+            <CalcTex tex={result.latex} display />
+          </div>
+        ) : null}
+        <p
+          className="break-words font-display text-2xl leading-snug text-ink [overflow-wrap:anywhere] sm:text-3xl"
+          data-testid="calc-answer"
+        >
+          {t(result.result)}
+        </p>
+      </div>
+
+      {result.table ? <ResultTable table={result.table} lang={lang} /> : null}
+
+      {result.steps.length > 0 ? (
+        <details
+          key={result.query}
+          open
+          className="mt-5 rounded-lg border border-line bg-paper/60"
+          data-testid="calc-steps"
+        >
+          <summary className="focusable cursor-pointer list-inside px-3 py-2.5 text-sm font-medium text-ink">
+            <span>{t(CALC_UI.steps)}</span>{" "}
+            <span className="font-mono text-xs text-graphite">({result.steps.length})</span>
+          </summary>
+          <ol className="flex flex-col gap-3 border-t border-line/60 px-4 py-3 pl-8 text-sm">
+            {result.steps.map((step, index) => (
+              <li key={index} className="min-w-0">
+                <p className="break-words font-medium text-ink [overflow-wrap:anywhere]">
+                  {t(step.title)}
+                </p>
+                {step.detail ? (
+                  <p className="mt-1 break-words text-graphite [overflow-wrap:anywhere]">
+                    {t(step.detail)}
+                  </p>
+                ) : null}
+                {step.latex ? (
+                  <div className="mt-2">
+                    <CalcTex tex={step.latex} display />
+                  </div>
+                ) : null}
+                {step.mono ? (
+                  <pre className="mt-2 max-w-full overflow-x-auto whitespace-pre rounded-md border border-line/60 bg-card p-3 font-mono text-xs text-ink">
+                    {step.mono}
+                  </pre>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
+
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onCopyResult(result)}
+          className={SECONDARY_BUTTON}
+          data-testid="calc-copy-result"
+        >
+          <Copy className="size-4" aria-hidden="true" />
+          <span>{t(CALC_UI.copyResult)}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onShare(result)}
+          className={SECONDARY_BUTTON}
+          data-testid="calc-share"
+        >
+          <Share2 className="size-4" aria-hidden="true" />
+          <span>{t(CALC_UI.share)}</span>
+        </button>
+        {result.lab && labName ? (
+          <Link
+            href={result.lab.href}
+            data-testid="calc-lab-link"
+            className="focusable inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-vermilion/40 bg-vermilion-soft px-3.5 py-2 text-sm font-semibold text-vermilion-deep transition hover:border-vermilion dark:text-vermilion-200"
+          >
+            <span>{t(CALC_UI.openInLab)}</span>
+            <span aria-hidden="true">·</span>
+            <span>{labName}</span>
+            <ArrowUpRight className="size-4" aria-hidden="true" />
+          </Link>
+        ) : null}
+        <span className="text-xs font-medium text-teal dark:text-[#6cc0ad]" aria-live="polite">
+          {copied === "result" ? t(CALC_UI.copied) : copied === "share" ? t(CALC_UI.linkCopied) : ""}
+        </span>
+      </div>
+
+      {fallbackText !== null ? (
+        <label className="mt-3 block">
+          <span className="mono-label text-graphite">{t(CALC_UI.copyManually)}</span>
+          <input
+            readOnly
+            value={fallbackText}
+            aria-label={t(CALC_UI.copyManually)}
+            data-testid="calc-copy-fallback"
+            onFocus={(event) => event.currentTarget.select()}
+            className="focusable mt-1 w-full rounded-md border border-line bg-paper px-3 py-2 font-mono text-xs text-ink"
+          />
+        </label>
+      ) : null}
+    </article>
+  );
+}
+
+export function CalcApp() {
+  const { lang, setLang } = useLang();
+  const [input, setInput] = useState("");
+  const [result, setResult] = useState<CalcResult | null>(null);
+  const history = useCalcHistory();
+  const [fallbackText, setFallbackText] = useState<string | null>(null);
+  const [copied, setCopied] = useState<"result" | "share" | null>(null);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.lang;
+    root.lang = lang;
+    return () => {
+      if (root.lang === lang) root.lang = previous;
+    };
+  }, [lang]);
+
+  const compute = useCallback((raw: string) => {
+    let next: CalcResult;
+    try {
+      next = evaluateQuery(raw);
+    } catch {
+      next = fallbackFailure(raw);
+    }
+    setInput(raw);
+    setResult(next);
+    setFallbackText(null);
+    setCopied(null);
+
+    const query = raw.trim().length > 0 ? raw : "";
+    if (query.length > 0) {
+      addCalcHistory(query);
+      if (typeof window !== "undefined") {
+        try {
+          const hash = encodeCalcQuery(query);
+          window.history.replaceState(null, "", hash || window.location.pathname);
+        } catch {
+          // History API unavailable: keep the calculation in memory.
+        }
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const applyHash = () => {
+      const query = decodeCalcHash(window.location.hash);
+      if (query !== null) compute(query);
+    };
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, [compute]);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    compute(input);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    compute(input);
+  };
+
+  const handleClear = () => {
+    setInput("");
+    setResult(null);
+    setFallbackText(null);
+    setCopied(null);
+  };
+
+  const handleClearHistory = () => {
+    clearCalcHistory();
+  };
+
+  const shareUrlFor = (query: string): string => {
+    const origin =
+      typeof window !== "undefined" && window.location.origin && window.location.origin !== "null"
+        ? window.location.origin
+        : "https://axiom-simulator.vercel.app";
+    return `${origin}/calc${encodeCalcQuery(query)}`;
+  };
+
+  const copyToClipboard = async (text: string, kind: "result" | "share") => {
+    if (
+      typeof navigator !== "undefined" &&
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === "function"
+    ) {
+      try {
+        await navigator.clipboard.writeText(text);
+        setFallbackText(null);
+        setCopied(kind);
+        return;
+      } catch {
+        // Clipboard permission denied or unavailable: show the fallback input.
+      }
+    }
+    setCopied(null);
+    setFallbackText(text);
+  };
+
+  const handleCopyResult = (success: CalcSuccess) => {
+    void copyToClipboard(success.copyText, "result");
+  };
+
+  const handleShare = (success: CalcSuccess) => {
+    void copyToClipboard(shareUrlFor(success.query), "share");
+  };
+
+  const t = (copy: Localized) => calcText(copy, lang);
+  const exampleGroups = DOMAIN_ORDER.map((domain) => ({
+    domain,
+    items: CALC_EXAMPLES.map((example, index) => ({ ...example, index })).filter(
+      (example) => example.domain === domain,
+    ),
+  })).filter((group) => group.items.length > 0);
+
+  return (
+    <div data-testid="calc-root" lang={lang} className="min-h-screen bg-paper text-ink">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+        <header className="flex flex-col gap-3 border-b border-line pb-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex size-8 items-center justify-center rounded-lg border border-vermilion/25 bg-vermilion-soft text-vermilion-deep dark:text-vermilion-200">
+                  <Calculator className="size-4" aria-hidden="true" />
+                </span>
+                <h1 className="font-display text-2xl font-medium tracking-tight text-ink sm:text-3xl">
+                  {t(CALC_UI.title)}
+                </h1>
+                <span className="rounded-full border border-line bg-muted px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-graphite">
+                  {t(CALC_UI.eyebrow)}
+                </span>
+              </div>
+              <p className="max-w-2xl text-sm text-graphite">{t(CALC_UI.intro)}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <LangToggle lang={lang} onChange={setLang} />
+              <ThemeToggle />
+              <Link
+                href="/simulator"
+                className="focusable inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-line bg-card px-3.5 py-2 font-mono text-xs text-graphite shadow-xs transition hover:border-vermilion/50 hover:text-ink sm:min-h-0"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                {t(CALC_UI.backToSimulator)}
+              </Link>
+            </div>
+          </div>
+        </header>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="flex min-w-0 flex-col gap-6 lg:col-span-5">
+            <form
+              onSubmit={handleSubmit}
+              className="min-w-0 rounded-xl border border-line bg-card p-4 shadow-xs sm:p-5"
+            >
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="calc-input" className="mono-label text-graphite">
+                    {t(CALC_UI.expression)}
+                  </label>
+                  <span
+                    className={`font-mono text-[11px] ${
+                      input.length > CALC_LIMITS.maxInputChars
+                        ? "text-vermilion-deep dark:text-vermilion-200"
+                        : "text-graphite"
+                    }`}
+                  >
+                    {input.length}/{CALC_LIMITS.maxInputChars}
+                  </span>
+                </div>
+                <textarea
+                  id="calc-input"
+                  data-testid="calc-input"
+                  value={input}
+                  onChange={(event) => setInput(event.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder={t(CALC_UI.placeholder)}
+                  aria-describedby="calc-input-hint"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  rows={3}
+                  className="focusable block min-h-[108px] w-full resize-y rounded-lg border border-line bg-paper px-3 py-2.5 font-mono text-sm leading-relaxed text-ink placeholder:text-graphite"
+                />
+                <p id="calc-input-hint" className="text-xs text-graphite">
+                  {t(CALC_UI.inputHint)}
+                </p>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="submit" className={PRIMARY_BUTTON} data-testid="calc-submit">
+                  <span>{t(CALC_UI.calculate)}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className={SECONDARY_BUTTON}
+                  data-testid="calc-clear"
+                >
+                  <span>{t(CALC_UI.clear)}</span>
+                </button>
+              </div>
+            </form>
+
+            <section
+              aria-labelledby="calc-examples-heading"
+              className="min-w-0 rounded-xl border border-line bg-card p-4 shadow-xs sm:p-5"
+              data-testid="calc-examples"
+            >
+              <h2 id="calc-examples-heading" className="mono-label text-graphite">
+                {t(CALC_UI.examples)}
+              </h2>
+              <div className="mt-3 flex flex-col gap-3">
+                {exampleGroups.map((group) => (
+                  <div key={group.domain} data-testid={`calc-examples-${group.domain}`}>
+                    <h3 className="mono-label text-vermilion-deep dark:text-vermilion-200">
+                      {t(CALC_UI.domains[group.domain])}
+                    </h3>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {group.items.map((example) => (
+                        <button
+                          key={example.index}
+                          type="button"
+                          onClick={() => compute(example.query)}
+                          data-testid={`calc-example-${example.index}`}
+                          data-domain={group.domain}
+                          title={example.query}
+                          className="focusable max-w-full rounded-full border border-line bg-paper px-3 py-1.5 text-left font-mono text-xs text-ink transition hover:border-vermilion/50 hover:bg-secondary"
+                        >
+                          {t(example.label)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section
+              aria-labelledby="calc-history-heading"
+              className="min-w-0 rounded-xl border border-line bg-card p-4 shadow-xs sm:p-5"
+              data-testid="calc-history"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="calc-history-heading" className="mono-label text-graphite">
+                  {t(CALC_UI.history)}
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleClearHistory}
+                  disabled={history.length === 0}
+                  data-testid="calc-history-clear"
+                  className="focusable inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 py-1 text-xs font-medium text-graphite transition hover:border-vermilion/50 hover:text-ink disabled:opacity-50"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                  <span>{t(CALC_UI.clearHistory)}</span>
+                </button>
+              </div>
+              {history.length === 0 ? (
+                <p className="mt-3 text-sm text-graphite" data-testid="calc-history-empty">
+                  {t(CALC_UI.historyEmpty)}
+                </p>
+              ) : (
+                <ul className="mt-3 flex flex-col gap-1.5">
+                  {history.map((item) => (
+                    <li key={item} className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => compute(item)}
+                        data-testid="calc-history-item"
+                        className="focusable block w-full break-words rounded-md border border-transparent px-2.5 py-2 text-left font-mono text-xs text-ink transition [overflow-wrap:anywhere] hover:border-line hover:bg-paper"
+                      >
+                        {item}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+
+          <section
+            aria-label={t(CALC_UI.resultsRegion)}
+            aria-live="polite"
+            aria-atomic="true"
+            className="min-w-0 lg:col-span-7"
+          >
+            {result ? (
+              <ResultView
+                result={result}
+                lang={lang}
+                copied={copied}
+                fallbackText={fallbackText}
+                onCopyResult={handleCopyResult}
+                onShare={handleShare}
+              />
+            ) : (
+              <div
+                className="rounded-xl border border-dashed border-line bg-card/60 p-6 text-sm text-graphite"
+                data-testid="calc-empty-result"
+              >
+                {t(CALC_UI.emptyResult)}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

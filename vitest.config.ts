@@ -17,6 +17,7 @@ export default defineConfig({
   test: {
     include: [
       "src/lib/cpu/**/*.test.ts",
+      "src/lib/calc/**/*.test.ts",
       "src/simulator/**/*.test.ts",
       "src/thermal/**/*.test.ts",
       "src/lib/ternary/**/*.test.ts",
@@ -25,6 +26,7 @@ export default defineConfig({
       "src/components/ternary/**/*.test.tsx",
       "src/components/qutrit/**/*.test.tsx",
       "src/components/cpu/**/*.test.tsx",
+      "src/components/calc/**/*.test.tsx",
       "src/components/admin/**/*.test.tsx",
     ],
     environment: "node",

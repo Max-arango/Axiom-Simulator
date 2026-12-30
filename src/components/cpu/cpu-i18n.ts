@@ -84,6 +84,14 @@ const en = {
   traceOf: "of",
   traceShowAll: "Show all {count} rows",
   dismissError: "Dismiss error",
+  share: "Share",
+  shareCopied: "Share link copied",
+  shareCopyFailed: "Could not copy link",
+  shareLoaded: "Shared program loaded",
+  shareInvalidEmpty: "Shared link is empty",
+  shareInvalidUnreadable: "Shared link is unreadable",
+  shareInvalidProgram: "Shared link contains an invalid program",
+  shareInvalidTooLarge: "Shared link is too large",
 } as const;
 
 export type CpuTextKey = keyof typeof en;
@@ -172,6 +180,14 @@ const es: Record<CpuTextKey, string> = {
   traceOf: "de",
   traceShowAll: "Mostrar las {count} filas",
   dismissError: "Cerrar error",
+  share: "Compartir",
+  shareCopied: "Enlace compartido copiado",
+  shareCopyFailed: "No se pudo copiar el enlace",
+  shareLoaded: "Programa compartido cargado",
+  shareInvalidEmpty: "El enlace compartido está vacío",
+  shareInvalidUnreadable: "El enlace compartido no se puede leer",
+  shareInvalidProgram: "El enlace compartido contiene un programa no válido",
+  shareInvalidTooLarge: "El enlace compartido es demasiado grande",
 };
 
 const DICTS: Record<CpuLang, Record<CpuTextKey, string>> = { en, es };

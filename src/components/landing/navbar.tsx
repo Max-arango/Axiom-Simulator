@@ -71,6 +71,15 @@ export function Navbar() {
           ))}
           <li>
             <Link
+              href="/calc"
+              data-testid="nav-calc"
+              className="focusable rounded-md px-2 py-2 text-sm font-medium text-graphite transition-colors hover:bg-secondary hover:text-ink"
+            >
+              Calculator
+            </Link>
+          </li>
+          <li>
+            <Link
               href="/changelog"
               data-testid="nav-changelog"
               className="focusable rounded-md px-2 py-2 text-sm font-medium text-graphite transition-colors hover:bg-secondary hover:text-ink"
@@ -140,6 +149,16 @@ export function Navbar() {
               </a>
             </li>
           ))}
+          <li>
+            <Link
+              href="/calc"
+              onClick={() => setOpen(false)}
+              data-testid="nav-calc-mobile"
+              className="focusable block rounded-md px-3 py-2.5 text-[15px] font-medium text-ink transition-colors hover:bg-secondary"
+            >
+              Calculator
+            </Link>
+          </li>
           <li>
             <Link
               href="/changelog"

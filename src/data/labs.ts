@@ -72,6 +72,26 @@ export const LABS: readonly LabEntry[] = [
     href: "/cpu",
     sortOrder: 3,
   },
+  {
+    id: "calc",
+    name: { en: "Calculator", es: "Calculadora" },
+    tagline: {
+      en: "Unified math, ternary, qutrit and CPU calculator",
+      es: "Calculadora unificada de matemáticas, ternario, qutrit y CPU",
+    },
+    description: {
+      en: "One input for arithmetic, algebra, balanced ternary, qutrit states, and Axiom-T9 programs with steps, tables, and shareable lab links.",
+      es: "Una sola entrada para aritmética, álgebra, ternario balanceado, estados qutrit y programas Axiom-T9 con pasos, tablas y enlaces compartibles a los laboratorios.",
+    },
+    status: "live",
+    statusLabel: { en: "Live", es: "En vivo" },
+    tags: {
+      en: ["Calculator", "Algebra", "Ternary", "Qutrit"],
+      es: ["Calculadora", "Álgebra", "Ternario", "Qutrit"],
+    },
+    href: "/calc",
+    sortOrder: 4,
+  },
 ];
 
 export function labStatusLabel(status: LabStatus, lang: "en" | "es"): string {
