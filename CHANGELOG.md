@@ -4,6 +4,19 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## Local calculator for ternary, qutrit, Axiom-T9 CPU, and algebra — 2026-12-29
+
+Anchor: [`a37ab81`](https://github.com/Max-arango/Axiom-Simulator/commit/a37ab81d4e93ce3376de9add9c4b24f120df5787) (calculator fixes commit on `feat/calc-wolfram`). It adds a new /calc page with a fully local calculation engine, step-by-step results, and links that open matching results in the Ternary, Qutrit, and CPU labs, plus a share link for /cpu. Package version 0.2.1.
+
+### Added
+
+- **Calculator page /calc** (`a37ab81`). /calc evaluates arithmetic with exact fractions, linear and quadratic equations, polynomial simplification, balanced ternary conversions, arithmetic and gates, qutrit gates and states, and Axiom-T9 encoding, instruction explanations, and programs. Every result shows the interpretation, the answer, and step-by-step details in English and Spanish. The page keeps a local history, supports share links with `#q=`, and offers example queries for each domain. When a result corresponds to a lab, an "Open in lab" link loads it in /ternary, /qutrit, or /cpu.
+- **Share links for the Virtual CPU** (`a37ab81`). /cpu gains a Share button and `#s=` links that load a shared program, with readable errors for invalid links in English and Spanish.
+
+### Fixed
+
+- **Calculator query classification and robustness** (`a37ab81`). NEG, MIN, and MAX with trit literals are evaluated as ternary gates instead of CPU instructions, single-line `run` programs, `resuelve` equations, and reversed truth-table queries are recognized, and a CPU program that runs past its last instruction without HALT ends with a clear explanation instead of an OUT_OF_BOUNDS trap. Clear and Clear history remove the `#q=` hash so a reload does not restore the cleared query, browser Back and Forward move between calculations, the interpretation label is shown once, over-limit input is not stored in history or the URL, and a blocked localStorage no longer raises an error. Scrollable result tables and traces are keyboard focusable, and the active language button meets WCAG AA contrast.
+
 ## Stability, accessibility, and performance fixes across Ternary, Qutrit, and CPU labs — 2026-12-29
 
 Anchor: [`1740fae`](https://github.com/Max-arango/Axiom-Simulator/commit/1740faed5d1189a24014a7eec088a8e32059388e) (re-QA fixes commit on `fix/qa-p2-labs`, pull request #58). It resolves QA findings and improves usability and resource use in /ternary, /qutrit, and /cpu, with more complete Spanish translations and a document language that follows the selected language. Package version 0.2.1.
