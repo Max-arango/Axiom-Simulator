@@ -184,9 +184,11 @@ describe("share #q= round trip", () => {
     expect(decodeCalcHash("#q=")).toBeNull();
     expect(decodeCalcHash("#q=%E0%A4%A")).toBeNull();
     const long = "1+".repeat(CALC_LIMITS.maxInputChars + 10);
-    expect(decodeCalcHash("#q=" + encodeURIComponent(long))?.length).toBeLessThanOrEqual(
-      CALC_LIMITS.maxInputChars,
-    );
+    const decoded = decodeCalcHash("#q=" + encodeURIComponent(long));
+    expect(decoded?.length).toBe(CALC_LIMITS.maxInputChars + 1);
+    const evaluated = evaluateQuery(decoded ?? "");
+    expect(evaluated.ok).toBe(false);
+    expect(!evaluated.ok && evaluated.code).toBe("too-long");
     expect(encodeCalcQuery(long)).toBe("");
   });
 });

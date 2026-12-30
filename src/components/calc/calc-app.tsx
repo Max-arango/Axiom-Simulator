@@ -292,7 +292,9 @@ export function CalcApp() {
     setCopied(null);
 
     const query = raw.trim().length > 0 ? raw : "";
-    if (query.length > 0) {
+    // Over-limit input is rejected by the engine: do not persist it to history or the URL,
+    // otherwise a reload would restore a truncated query with a different result.
+    if (query.length > 0 && query.length <= CALC_LIMITS.maxInputChars) {
       addCalcHistory(query);
       if (typeof window !== "undefined") {
         try {

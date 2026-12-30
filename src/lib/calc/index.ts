@@ -152,7 +152,11 @@ export function decodeCalcHash(hash: string): string | null {
     try {
       const value = decodeURIComponent(part.slice(eq + 1));
       if (value.trim().length === 0) return null;
-      if (value.length > CALC_LIMITS.maxInputChars) return value.slice(0, CALC_LIMITS.maxInputChars);
+      // Keep over-limit queries over the limit so the engine reports "too long"
+      // instead of silently evaluating a truncated prefix; bound memory regardless.
+      if (value.length > CALC_LIMITS.maxInputChars) {
+        return value.slice(0, CALC_LIMITS.maxInputChars + 1);
+      }
       return value;
     } catch {
       return null;
