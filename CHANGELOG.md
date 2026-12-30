@@ -6,7 +6,7 @@ The same entries render in the app at [`/changelog`](https://axiom-simulator.ver
 
 ## Local calculator for ternary, qutrit, Axiom-T9 CPU, and algebra — 2026-12-29
 
-Anchor: [`a37ab81`](https://github.com/Max-arango/Axiom-Simulator/commit/a37ab81d4e93ce3376de9add9c4b24f120df5787) (calculator fixes commit on `feat/calc-wolfram`). It adds a new /calc page with a fully local calculation engine, step-by-step results, and links that open matching results in the Ternary, Qutrit, and CPU labs, plus a share link for /cpu. Package version 0.2.1.
+Anchor: [`a37ab81`](https://github.com/Max-arango/Axiom-Simulator/commit/a37ab81d4e93ce3376de9add9c4b24f120df5787) (calculator fixes commit on `feat/calc-wolfram`, pull request #59). It adds a new /calc page with a fully local calculation engine, step-by-step results, and links that open matching results in the Ternary, Qutrit, and CPU labs, plus a share link for /cpu. Package version 0.2.1.
 
 ### Added
 

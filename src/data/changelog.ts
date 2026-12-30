@@ -70,8 +70,8 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     milestone: "Local calculator",
     title: copy("Local calculator for ternary, qutrit, Axiom-T9 CPU, and algebra", "Calculadora local para ternario, qutrits, CPU Axiom-T9 y álgebra"),
     summary: copy(
-      "Commit a37ab81 on 2026-12-29. It adds a new /calc page with a fully local calculation engine, step-by-step results, and links that open matching results in the Ternary, Qutrit, and CPU labs, plus a share link for /cpu.",
-      "Commit a37ab81 del 2026-12-29. Añade la página /calc con un motor de cálculo totalmente local, resultados paso a paso y enlaces que abren los resultados correspondientes en los laboratorios Ternary, Qutrit y CPU, además de un enlace para compartir en /cpu.",
+      "Commit a37ab81 on 2026-12-29. It adds a new /calc page with a fully local calculation engine, step-by-step results, and links that open matching results in the Ternary, Qutrit, and CPU labs, plus a share link for /cpu. Pull request #59.",
+      "Commit a37ab81 del 2026-12-29. Añade la página /calc con un motor de cálculo totalmente local, resultados paso a paso y enlaces que abren los resultados correspondientes en los laboratorios Ternary, Qutrit y CPU, además de un enlace para compartir en /cpu. Pull request #59.",
     ),
     date: "2026-12-29",
     committedAt: "2026-12-30T03:20:48.000Z",
