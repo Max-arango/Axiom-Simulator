@@ -183,6 +183,22 @@ function parseWord9(token: string): number[] | null {
   );
 }
 
+const SHARED_TERNARY_GATES = new Set(["NEG", "MIN", "MAX"]);
+const TRIT_LITERAL = /^(?:[Tt]|[+-]|[+-]?[01])$/;
+
+/** True when a mnemonic shared with the ternary lab is applied to trit literals only. */
+function isTernaryGateCall(mnemonic: string, operands: string): boolean {
+  if (!SHARED_TERNARY_GATES.has(mnemonic)) return false;
+  const parts = operands
+    .trim()
+    .replace(/^\(/, "")
+    .replace(/\)$/, "")
+    .split(",")
+    .map((part) => part.trim());
+  const expected = mnemonic === "NEG" ? 1 : 2;
+  return parts.length === expected && parts.every((part) => TRIT_LITERAL.test(part));
+}
+
 function looksLikeInstruction(chunk: string): boolean {
   const first = chunk.split(/\s+/)[0].toUpperCase().replace(/:$/, "");
   return MNEMONIC_SET.has(first) || /^\.[A-Z]+$/.test(first) || chunk.includes(":");
@@ -268,6 +284,45 @@ function explain(query: string, mnemonic: string, operandSource?: string): CalcR
   );
 }
 
+/**
+ * True when OUT_OF_BOUNDS happened only because execution walked past the last
+ * loaded word (no HALT) and then off the end of RAM, instead of a bad jump or access.
+ */
+function fellOffProgramEnd(
+  trace: readonly { pc: number }[],
+  origin: number,
+  wordCount: number,
+  finalPc: number,
+): boolean {
+  if (finalPc !== 729 || wordCount === 0) return false;
+  const end = origin + wordCount;
+  if (end > 729) return false;
+  // Every executed step from the first address at/after the program end must be
+  // sequential fall-through; a jump landing past the end is a real bounds error.
+  let sawEnd = false;
+  for (let i = 0; i < trace.length; i++) {
+    const pc = trace[i].pc;
+    if (pc >= end) {
+      if (!sawEnd && pc !== end) return false;
+      sawEnd = true;
+      if (pc !== end + (i - firstIndexAtOrAfter(trace, end))) return false;
+    }
+  }
+  if (!sawEnd) {
+    // Program ends exactly at the top of RAM: the step after the last word traps.
+    const last = trace[trace.length - 1];
+    return end === 729 && last !== undefined && last.pc === end - 1;
+  }
+  return true;
+}
+
+function firstIndexAtOrAfter(trace: readonly { pc: number }[], end: number): number {
+  for (let i = 0; i < trace.length; i++) {
+    if (trace[i].pc >= end) return i;
+  }
+  return trace.length;
+}
+
 function runProgram(query: string, source: string): CalcResult {
   if (source.length > CALC_LIMITS.maxCpuSourceChars) {
     return failure(
@@ -283,9 +338,17 @@ function runProgram(query: string, source: string): CalcResult {
     const cpu = createCpu();
     loadProgram(cpu, assembled.words, assembled.origin);
     const runResult = run(cpu, CALC_LIMITS.maxCpuCycles, { recordTrace: true });
-    const status: Localized = runResult.trap
-      ? TRAP_TEXT[runResult.trap]
-      : bi("Halted normally.", "Detenido normalmente.");
+    const ranPastEnd =
+      runResult.trap === "OUT_OF_BOUNDS" &&
+      fellOffProgramEnd(runResult.trace, assembled.origin, assembled.words.length, cpu.pc);
+    const status: Localized = ranPastEnd
+      ? bi(
+          "Stopped: the program reached its end without a HALT instruction.",
+          "Detenido: el programa llegó a su final sin una instrucción HALT.",
+        )
+      : runResult.trap
+        ? TRAP_TEXT[runResult.trap]
+        : bi("Halted normally.", "Detenido normalmente.");
     const stateDetail = bi(
       `PC=${cpu.pc}, SP=${cpu.sp}, SF=${cpu.sf}, OF=${cpu.of ? 1 : 0}, cycles=${cpu.cycles}. ${status.en}`,
       `PC=${cpu.pc}, SP=${cpu.sp}, SF=${cpu.sf}, OF=${cpu.of ? 1 : 0}, ciclos=${cpu.cycles}. ${status.es}`,
@@ -426,6 +489,8 @@ function fall(query: string): CalcResult | null {
 
   const single = /^([A-Z][A-Z0-9]{1,5})(?:\s+(.+))?$/i.exec(q);
   if (single && MNEMONIC_SET.has(single[1].toUpperCase())) {
+    // NEG/MIN/MAX are also ternary gates: "NEG 1", "MIN 1, T" are gate calls, not instructions.
+    if (single[2] && isTernaryGateCall(single[1].toUpperCase(), single[2])) return null;
     if (!single[2] || /\b(?:R[0-8]|[+-]?\d+)\b/i.test(single[2])) {
       return explain(query, single[1].toUpperCase(), single[2] ? q : undefined);
     }

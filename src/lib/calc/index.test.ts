@@ -212,3 +212,63 @@ describe("history persistence", () => {
     expect(loadCalcHistory()).toEqual(["a", "b"]);
   });
 });
+
+describe("classification regressions", () => {
+  const domainOf = (q: string): string => {
+    const res = evaluateQuery(q);
+    return res.ok ? res.domain : `error:${res.code}`;
+  };
+  const resultOf = (q: string): string => {
+    const res = evaluateQuery(q);
+    return res.ok ? res.result.en : res.error.en;
+  };
+
+  it("runs a single-line prefixed program", () => {
+    expect(domainOf("run JMP 0")).toBe("cpu");
+    expect(resultOf("run JMP 0")).toContain("MAX_CYCLES");
+  });
+
+  it("solves 'resuelve 3x = 9'", () => {
+    expect(domainOf("resuelve 3x = 9")).toBe("algebra");
+    expect(resultOf("resuelve 3x = 9")).toBe("x = 3");
+  });
+
+  it("accepts the reversed truth-table form", () => {
+    expect(domainOf("consensus truth table")).toBe("ternary");
+    expect(resultOf("consensus truth table")).toContain("CONSENSUS");
+  });
+
+  it("routes shared NEG/MIN/MAX names with trit literals to ternary gates", () => {
+    for (const [q, expected] of [
+      ["NEG 1", "NEG(1) = T"],
+      ["NEG 0", "NEG(0) = 0"],
+      ["NEG -1", "NEG(-1) = 1"],
+      ["MIN 1, T", "MIN(1, T) = T"],
+      ["MAX 1, -1", "MAX(1, -1) = 1"],
+    ] as const) {
+      expect(domainOf(q)).toBe("ternary");
+      expect(resultOf(q)).toContain(expected);
+    }
+  });
+
+  it("keeps shared NEG/MIN/MAX names with registers on the CPU side", () => {
+    expect(domainOf("MIN R1, R2, R3")).toBe("cpu");
+    expect(domainOf("NEG")).toBe("cpu");
+    expect(domainOf("run NEG R1, R2")).toBe("cpu");
+  });
+
+  it("explains a CPU program that ends without HALT instead of reporting OUT_OF_BOUNDS", () => {
+    for (const q of ["run MIN R1, R2, R3", "LDI R0, 5\nADD R0, R0, R0", "run\nLDI R0, 5\nADD R0, R0, R0"]) {
+      expect(domainOf(q)).toBe("cpu");
+      expect(resultOf(q)).toContain("without a HALT");
+      expect(resultOf(q)).not.toContain("OUT_OF_BOUNDS");
+      const res = evaluateQuery(q);
+      expect(res.ok && res.result.es).toContain("sin una instrucción HALT");
+    }
+  });
+
+  it("still reports real OUT_OF_BOUNDS traps", () => {
+    expect(resultOf("run\nJMP 700")).toContain("OUT_OF_BOUNDS");
+    expect(resultOf("run\nLDI R0, 800\nLOAD R1, R0, R0")).toContain("OUT_OF_BOUNDS");
+  });
+});

@@ -31,6 +31,11 @@ const SECONDARY_BUTTON =
   "focusable inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-line bg-card px-3.5 py-2 text-sm font-medium text-ink shadow-xs transition hover:border-vermilion/50 hover:text-vermilion-deep dark:hover:text-vermilion-200";
 const DOMAIN_ORDER: readonly CalcDomain[] = ["arithmetic", "algebra", "ternary", "qutrit", "cpu"];
 
+/** Engines already prefix interpretations ("Interpreted as: ..."); the label is rendered separately. */
+function stripInterpretationPrefix(text: string): string {
+  return text.replace(/^\s*(?:interpreted as|interpretado como)\s*:?\s*/i, "");
+}
+
 function fallbackFailure(raw: string): CalcFailure {
   return {
     ok: false,
@@ -43,7 +48,13 @@ function fallbackFailure(raw: string): CalcFailure {
 
 function ResultTable({ table, lang }: { table: CalcTable; lang: "en" | "es" }) {
   return (
-    <div className="mt-5 max-w-full overflow-x-auto rounded-lg border border-line" data-testid="calc-table">
+    <div
+      className="mt-5 max-w-full overflow-x-auto rounded-lg border border-line"
+      data-testid="calc-table"
+      tabIndex={0}
+      role="region"
+      aria-label={table.caption ? calcText(table.caption, lang) : lang === "es" ? "Tabla de resultados" : "Results table"}
+    >
       <table className="w-full border-collapse text-left text-sm">
         {table.caption ? (
           <caption className="border-b border-line bg-paper px-3 py-2 text-left text-xs text-graphite">
@@ -107,7 +118,7 @@ function ResultView({ result, lang, copied, fallbackText, onCopyResult, onShare 
         </p>
         {result.hint ? (
           <p
-            className="mt-2 break-words text-sm text-graphite [overflow-wrap:anywhere]"
+            className="mt-2 break-words text-sm text-ink [overflow-wrap:anywhere]"
             data-testid="calc-error-hint"
           >
             {t(result.hint)}
@@ -135,7 +146,7 @@ function ResultView({ result, lang, copied, fallbackText, onCopyResult, onShare 
           {t(CALC_UI.interpretedAs)}
         </span>
         <span className="break-words text-ink [overflow-wrap:anywhere]">
-          {t(result.interpretation)}
+          {stripInterpretationPrefix(t(result.interpretation))}
         </span>
       </p>
 
@@ -183,7 +194,12 @@ function ResultView({ result, lang, copied, fallbackText, onCopyResult, onShare 
                   </div>
                 ) : null}
                 {step.mono ? (
-                  <pre className="mt-2 max-w-full overflow-x-auto whitespace-pre rounded-md border border-line/60 bg-card p-3 font-mono text-xs text-ink">
+                  <pre
+                    tabIndex={0}
+                    role="region"
+                    aria-label={t(step.title)}
+                    className="mt-2 max-w-full overflow-x-auto whitespace-pre rounded-md border border-line/60 bg-card p-3 font-mono text-xs text-ink"
+                  >
                     {step.mono}
                   </pre>
                 ) : null}
@@ -281,7 +297,12 @@ export function CalcApp() {
       if (typeof window !== "undefined") {
         try {
           const hash = encodeCalcQuery(query);
-          window.history.replaceState(null, "", hash || window.location.pathname);
+          if (hash && window.location.hash !== hash) {
+            // Push so browser Back/Forward move between calculations.
+            window.history.pushState(null, "", hash);
+          } else if (!hash && window.location.hash) {
+            window.history.replaceState(null, "", window.location.pathname);
+          }
         } catch {
           // History API unavailable: keep the calculation in memory.
         }
@@ -289,14 +310,38 @@ export function CalcApp() {
     }
   }, []);
 
+  const dropHash = () => {
+    if (typeof window === "undefined" || !window.location.hash) return;
+    try {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    } catch {
+      // History API unavailable: nothing to clean.
+    }
+  };
+
   useEffect(() => {
     const applyHash = () => {
       const query = decodeCalcHash(window.location.hash);
       if (query !== null) compute(query);
     };
+    const applyPop = () => {
+      const query = decodeCalcHash(window.location.hash);
+      if (query !== null) {
+        compute(query);
+        return;
+      }
+      setInput("");
+      setResult(null);
+      setFallbackText(null);
+      setCopied(null);
+    };
     applyHash();
     window.addEventListener("hashchange", applyHash);
-    return () => window.removeEventListener("hashchange", applyHash);
+    window.addEventListener("popstate", applyPop);
+    return () => {
+      window.removeEventListener("hashchange", applyHash);
+      window.removeEventListener("popstate", applyPop);
+    };
   }, [compute]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -315,10 +360,12 @@ export function CalcApp() {
     setResult(null);
     setFallbackText(null);
     setCopied(null);
+    dropHash();
   };
 
   const handleClearHistory = () => {
     clearCalcHistory();
+    dropHash();
   };
 
   const shareUrlFor = (query: string): string => {

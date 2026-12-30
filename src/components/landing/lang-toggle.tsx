@@ -33,7 +33,7 @@ export function LangToggle({ lang, onChange, className }: LangToggleProps) {
             onClick={() => onChange(option.id)}
             className={cn(
               "focusable rounded-[5px] px-2.5 py-1 text-xs font-semibold tracking-wide transition-colors",
-              selected ? "bg-vermilion text-cream" : "text-graphite hover:bg-secondary hover:text-ink"
+              selected ? "bg-vermilion-deep text-cream" : "text-graphite hover:bg-secondary hover:text-ink"
             )}
           >
             {option.label}
