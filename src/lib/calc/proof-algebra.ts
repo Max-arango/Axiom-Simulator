@@ -1693,6 +1693,14 @@ function solveGeometricInduction(spec: GeometricSumSpec, raw: string): CalcResul
     const baseRhsVal = baseVal ?? RAT_ZERO;
     const steps: CalcStep[] = [
       {
+        title: { en: "Condition", es: "Condición" },
+        detail: {
+          en: `The ratio must satisfy ${baseDisplay} ≠ 1; otherwise the closed form has denominator 0.`,
+          es: `La razón debe cumplir ${baseDisplay} ≠ 1; de lo contrario la forma cerrada tiene denominador 0.`,
+        },
+        latex: `${baseDisplay} \\neq 1`,
+      },
+      {
         title: { en: "Base case", es: "Caso base" },
         detail: {
           en: spec.base.kind === "symbolic"
@@ -1726,12 +1734,12 @@ function solveGeometricInduction(spec: GeometricSumSpec, raw: string): CalcResul
       domain: "proof",
       query: raw,
       interpretation: {
-        en: `Induction for the geometric sum of ${baseDisplay}^${indexVar} from k = ${spec.lower} to n.`,
-        es: `Inducción para la suma geométrica de ${baseDisplay}^${indexVar} desde k = ${spec.lower} hasta n.`,
+        en: `Induction for the geometric sum of ${baseDisplay}^${indexVar} from k = ${spec.lower} to n, with ratio ${baseDisplay} ≠ 1.`,
+        es: `Inducción para la suma geométrica de ${baseDisplay}^${indexVar} desde k = ${spec.lower} hasta n, con razón ${baseDisplay} ≠ 1.`,
       },
       result: {
-        en: `Proved: the formula holds for all n ≥ ${spec.lower} where the ratio is defined.`,
-        es: `Demostrado: la fórmula se cumple para todo n ≥ ${spec.lower} donde la razón está definida.`,
+        en: `Proved: the formula holds for all n ≥ ${spec.lower} and ratio ${baseDisplay} ≠ 1.`,
+        es: `Demostrado: la fórmula se cumple para todo n ≥ ${spec.lower} y razón ${baseDisplay} ≠ 1.`,
       },
       steps: capSteps(steps),
       proof: { verdict: "proved", method: { en: "Induction", es: "Inducción" } },
