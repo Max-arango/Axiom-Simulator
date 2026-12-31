@@ -66,6 +66,52 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "calc-local-calculator",
+    milestone: "Local calculator",
+    title: copy("Local calculator for ternary, qutrit, Axiom-T9 CPU, and algebra", "Calculadora local para ternario, qutrits, CPU Axiom-T9 y álgebra"),
+    summary: copy(
+      "Commit a37ab81 on 2026-12-29. It adds a new /calc page with a fully local calculation engine, step-by-step results, and links that open matching results in the Ternary, Qutrit, and CPU labs, plus a share link for /cpu. Pull request #59.",
+      "Commit a37ab81 del 2026-12-29. Añade la página /calc con un motor de cálculo totalmente local, resultados paso a paso y enlaces que abren los resultados correspondientes en los laboratorios Ternary, Qutrit y CPU, además de un enlace para compartir en /cpu. Pull request #59.",
+    ),
+    date: "2026-12-29",
+    committedAt: "2026-12-30T03:20:48.000Z",
+    commit: "a37ab81",
+    commitFull: "a37ab81d4e93ce3376de9add9c4b24f120df5787",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "calc-page",
+        category: "added",
+        title: copy("Calculator page /calc", "Página de calculadora /calc"),
+        detail: copy(
+          "/calc evaluates arithmetic with exact fractions, linear and quadratic equations, polynomial simplification, balanced ternary conversions, arithmetic and gates, qutrit gates and states, and Axiom-T9 encoding, instruction explanations, and programs. Every result shows the interpretation, the answer, and step-by-step details in English and Spanish. The page keeps a local history, supports share links with #q=, and offers example queries for each domain. When a result corresponds to a lab, an Open in lab link loads it in /ternary, /qutrit, or /cpu. Commit: a37ab81.",
+          "/calc evalúa aritmética con fracciones exactas, ecuaciones lineales y cuadráticas, simplificación de polinomios, conversiones de ternario balanceado, aritmética y compuertas, compuertas y estados de qutrits, y codificación, explicación de instrucciones y programas de Axiom-T9. Cada resultado muestra la interpretación, la respuesta y los pasos en inglés y español. La página guarda un historial local, admite enlaces para compartir con #q= y ofrece consultas de ejemplo para cada dominio. Cuando un resultado corresponde a un laboratorio, el enlace Abrir en el laboratorio lo carga en /ternary, /qutrit o /cpu. Commit: a37ab81.",
+        ),
+        commits: ["a37ab81"],
+      },
+      {
+        id: "calc-cpu-share",
+        category: "added",
+        title: copy("Share links for the Virtual CPU", "Enlaces para compartir de la CPU virtual"),
+        detail: copy(
+          "/cpu gains a Share button and #s= links that load a shared program, with readable errors for invalid links in English and Spanish. Commit: a37ab81.",
+          "/cpu incorpora un botón Compartir y enlaces #s= que cargan un programa compartido, con errores legibles para enlaces no válidos en inglés y español. Commit: a37ab81.",
+        ),
+        commits: ["a37ab81"],
+      },
+      {
+        id: "calc-classification-robustness",
+        category: "fixed",
+        title: copy("Calculator query classification and robustness", "Clasificación de consultas y robustez de la calculadora"),
+        detail: copy(
+          "NEG, MIN, and MAX with trit literals are evaluated as ternary gates instead of CPU instructions, single-line run programs, resuelve equations, and reversed truth-table queries are recognized, and a CPU program that runs past its last instruction without HALT ends with a clear explanation instead of an OUT_OF_BOUNDS trap. Clear and Clear history remove the #q= hash so a reload does not restore the cleared query, browser Back and Forward move between calculations, the interpretation label is shown once, over-limit input is not stored in history or the URL, and a blocked localStorage no longer raises an error. Scrollable result tables and traces are keyboard focusable, and the active language button meets WCAG AA contrast. Follow-up fixes: a multiline arithmetic expression such as 2 + 3 * 4 followed by + 1 on the next line is evaluated as arithmetic unless the lines look like real T9 assembly, arithmetic results show intermediate reductions in precedence order (2 + 3 * 4 becomes 2 + 12, then 14), and the shared theme toggle label follows the selected language in English and Spanish. Commit: 17b11b5. Commit: a37ab81.",
+          "NEG, MIN y MAX con literales trit se evalúan como compuertas ternarias en lugar de instrucciones de la CPU; se reconocen los programas run de una línea, las ecuaciones con resuelve y las consultas de tabla de verdad en orden inverso, y un programa de CPU que pasa de su última instrucción sin HALT termina con una explicación clara en lugar de una trampa OUT_OF_BOUNDS. Limpiar y Borrar historial quitan el hash #q= para que al recargar no vuelva la consulta borrada, los botones Atrás y Adelante del navegador recorren los cálculos, la etiqueta de interpretación aparece una sola vez, las entradas que superan el límite no se guardan en el historial ni en la URL, y un localStorage bloqueado ya no genera un error. Las tablas de resultados y las trazas con desplazamiento reciben el foco del teclado, y el botón de idioma activo cumple el contraste WCAG AA. Correcciones posteriores: una expresión aritmética de varias líneas, como 2 + 3 * 4 seguida de + 1 en la línea siguiente, se evalúa como aritmética salvo que las líneas parezcan ensamblador T9 real, los resultados aritméticos muestran reducciones intermedias en orden de precedencia (2 + 3 * 4 pasa a 2 + 12 y luego a 14), y la etiqueta del botón de tema compartido sigue el idioma seleccionado en inglés y español. Commit: 17b11b5. Commit: a37ab81.",
+        ),
+        commits: ["a37ab81", "17b11b5"],
+      },
+    ],
+  },
+  {
     id: "labs-qa-p2-stability",
     milestone: "Labs QA P2 stability fixes",
     title: copy("Stability, accessibility, and performance fixes across Ternary, Qutrit, and CPU labs", "Correcciones de estabilidad, accesibilidad y rendimiento en los laboratorios Ternary, Qutrit y CPU"),

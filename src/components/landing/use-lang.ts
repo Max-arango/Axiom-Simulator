@@ -26,8 +26,13 @@ function emit(): void {
 }
 
 function readStored(): Lang {
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  return isLang(stored) ? stored : "en";
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    return isLang(stored) ? stored : "en";
+  } catch {
+    // Storage blocked (private mode / SecurityError): fall back to English.
+    return "en";
+  }
 }
 
 function publish(next: Lang): void {
@@ -62,7 +67,11 @@ function getServerSnapshot(): Lang {
 }
 
 function setLang(next: Lang): void {
-  window.localStorage.setItem(STORAGE_KEY, next);
+  try {
+    window.localStorage.setItem(STORAGE_KEY, next);
+  } catch {
+    // Storage blocked: keep the choice in memory for this session.
+  }
   publish(next);
 }
 

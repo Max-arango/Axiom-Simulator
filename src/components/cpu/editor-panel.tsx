@@ -15,6 +15,7 @@ import {
   CPU_SOURCE_TOO_MANY_LINES,
   type CpuAssemblySync,
 } from "@/lib/cpu";
+import { buildCpuShareUrl } from "@/lib/cpu/share-state";
 
 const STORAGE_PREFIX = "axiom.cpu.";
 const SAVED_EVENT = "axiom-cpu-saved-change";
@@ -155,6 +156,8 @@ export function CpuEditorPanel({
   const t = cpuText(lang);
   const [ioError, setIoError] = useState<CpuIoError | null>(null);
   const [isIsaOpen, setIsIsaOpen] = useState(false);
+  const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
   const savedNames = useSyncExternalStore(subscribeSaved, readSavedNames, serverSavedNames);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -172,6 +175,8 @@ export function CpuEditorPanel({
   ) {
     setSeenSource({ source, errorResetKey, lang });
     if (ioError !== null) setIoError(null);
+    if (shareStatus !== "idle") setShareStatus("idle");
+    if (shareUrl !== null) setShareUrl(null);
   }
 
   const handleScroll = () => {
@@ -256,6 +261,29 @@ export function CpuEditorPanel({
     URL.revokeObjectURL(url);
   };
 
+  const shareProgram = async () => {
+    const name = activePreset ? activePreset.name : "CpuProgram";
+    const result = buildCpuShareUrl({
+      name,
+      source,
+      baseUrl: typeof window !== "undefined" ? `${window.location.origin}/cpu` : "/cpu",
+    });
+    if (!result.ok) {
+      setShareStatus("failed");
+      setShareUrl(null);
+      return;
+    }
+    const url = result.url;
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareStatus("copied");
+      setShareUrl(null);
+    } catch {
+      setShareStatus("failed");
+      setShareUrl(url);
+    }
+  };
+
   const importJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -324,6 +352,14 @@ export function CpuEditorPanel({
             className="focusable inline-flex min-h-[40px] items-center rounded border border-line bg-muted px-2.5 py-1 font-mono text-[10px] text-graphite hover:text-ink sm:min-h-0"
           >
             {t.export}
+          </button>
+          <button
+            type="button"
+            data-testid="cpu-share"
+            onClick={() => void shareProgram()}
+            className="focusable inline-flex min-h-[40px] items-center rounded border border-line bg-muted px-2.5 py-1 font-mono text-[10px] text-graphite hover:text-ink sm:min-h-0"
+          >
+            {t.share}
           </button>
           <button
             type="button"
@@ -417,6 +453,30 @@ export function CpuEditorPanel({
           >
             <span aria-hidden="true">×</span>
           </button>
+        </div>
+      )}
+
+      {shareStatus !== "idle" && (
+        <div
+          data-testid="cpu-share-status"
+          role="status"
+          className={`flex flex-col gap-2 rounded border px-3 py-1.5 font-mono text-[11px] ${
+            shareStatus === "copied"
+              ? "border-teal/30 bg-teal/10 text-teal"
+              : "border-vermilion/30 bg-vermilion/10 text-vermilion"
+          }`}
+        >
+          <span>{shareStatus === "copied" ? t.shareCopied : t.shareCopyFailed}</span>
+          {shareUrl && (
+            <input
+              data-testid="cpu-share-url"
+              readOnly
+              value={shareUrl}
+              aria-label="Share URL"
+              className="w-full rounded border border-line bg-muted px-2 py-1 font-mono text-[10px] text-ink"
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          )}
         </div>
       )}
 

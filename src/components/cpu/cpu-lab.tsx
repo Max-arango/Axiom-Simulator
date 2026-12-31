@@ -16,6 +16,7 @@ import {
   cpuAssemblySync,
   cpuCanExecute,
 } from "@/lib/cpu";
+import { decodeCpuHash, type CpuShareDecodeResult } from "@/lib/cpu/share-state";
 import { CpuEditorPanel } from "./editor-panel";
 import { CpuControlsPanel } from "./controls-panel";
 import { CpuMetricsBar } from "./metrics-bar";
@@ -134,6 +135,10 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT" || target.isContentEditable;
 }
 
+function readCpuShareFromHash(hash: string): CpuShareDecodeResult | null {
+  return decodeCpuHash(hash);
+}
+
 function diffRamAddresses(prevRam: number[], nextRam: number[]): number[] {
   const changed: number[] = [];
   for (let i = 0; i < nextRam.length; i++) {
@@ -184,11 +189,67 @@ export default function CpuLab() {
     };
   }, [lang]);
 
+  const [shareNotice, setShareNotice] = useState<
+    | { tone: "ok"; code: "loaded" }
+    | { tone: "error"; code: "empty" | "unreadable" | "invalid-program" | "too-large" }
+    | null
+  >(null);
+
+  const shareNoticeText = shareNotice
+    ? shareNotice.code === "loaded"
+      ? t.shareLoaded
+      : shareNotice.code === "empty"
+        ? t.shareInvalidEmpty
+        : shareNotice.code === "unreadable"
+          ? t.shareInvalidUnreadable
+          : shareNotice.code === "too-large"
+            ? t.shareInvalidTooLarge
+            : t.shareInvalidProgram
+    : null;
+
   const toggleTheme = useCallback(() => {
     setCpuTheme(theme === "dark" ? "light" : "dark");
   }, [theme]);
   const toggleHelp = useCallback(() => setHelpOpen((prev) => !prev), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
+
+  const applySharedProgram = useCallback((name: string, nextSource: string) => {
+    setIsPlaying(false);
+    setErrorResetKey((key) => key + 1);
+    const built = buildAssembledState(nextSource);
+    setSource(nextSource);
+    setSelectedPresetId(null);
+    setState(built.state);
+    setAssembledWordCount(built.wordCount);
+    setErrors(built.errors);
+    setSourceMap(built.sourceMap);
+    setAssembledSource(built.errors.length === 0 ? nextSource : null);
+    setLastRegisters(undefined);
+    setLastPc(undefined);
+    setLastSp(undefined);
+    setLastWrittenAddrs([]);
+    setStatus("READY");
+    setTrapReason(null);
+    setTrace([]);
+    void name;
+  }, []);
+
+  useEffect(() => {
+    const applyHash = () => {
+      const decoded = readCpuShareFromHash(window.location.hash);
+      if (decoded === null) return;
+      if (decoded.ok) {
+        applySharedProgram(decoded.name, decoded.source);
+        setShareNotice({ tone: "ok", code: "loaded" });
+      } else {
+        setShareNotice({ tone: "error", code: decoded.reason });
+      }
+    };
+
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, [applySharedProgram]);
 
   const handleSourceChange = useCallback((nextSource: string) => {
     setSource(nextSource);
@@ -451,6 +512,20 @@ export default function CpuLab() {
         trapReason={trapReason}
         assembledWordCount={assembledWordCount}
       />
+
+      {shareNotice && shareNoticeText && (
+        <div
+          data-testid="cpu-share-notice"
+          role="status"
+          className={`rounded border px-3 py-2 font-mono text-[11px] ${
+            shareNotice.tone === "ok"
+              ? "border-teal/30 bg-teal/10 text-teal"
+              : "border-vermilion/30 bg-vermilion/10 text-vermilion"
+          }`}
+        >
+          {shareNoticeText}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-5">
