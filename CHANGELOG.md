@@ -4,6 +4,18 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## Step-by-step proofs in the local calculator — 2026-12-30
+
+Anchor: [`9f19ef9`](https://github.com/Max-arango/Axiom-Simulator/commit/9f19ef9cc317ad568f8af72ce29d2ad3d6719cbc) (step-by-step proofs commit on `feat/calc-proofs`). It adds step-by-step proofs to /calc with numbered justifications, bilingual proof examples, and verifiable checks across algebra, ternary logic, qutrit gates, and the Axiom-T9 CPU. Package version 0.2.1.
+
+### Added
+
+- **Step-by-step proofs in /calc** (`9f19ef9`). /calc recognizes proof queries triggered by demuestra, demostrar, prueba que, prove, show that, verify, or verifica and returns Proved, False with a counterexample, or Not proved within limits. Proofs show numbered steps with justifications rendered in KaTeX. The engine checks polynomial and rational identities with the denominator domain stated, induction for sums of k, k^2, k^3 and geometric sums, exhaustive ternary case tables, qutrit unitarity and matrix identities with exact Q(ω) arithmetic or a stated numeric tolerance, and T9 range facts and programs verified by execution. Results link to /ternary, /qutrit, and /cpu, and the Proofs / Demostraciones example chips cover each proof kind.
+
+### Fixed
+
+- **Proof soundness and false equation guidance** (`9f19ef9`). Proof checking was hardened so conjunctions, negations, trapped T9 programs, sqrt, and qualifiers cannot produce false Proved verdicts. Equations that are not identities are reported as not an identity with a counterexample and a suggestion to use solve, in English and Spanish.
+
 ## Local calculator for ternary, qutrit, Axiom-T9 CPU, and algebra — 2026-12-29
 
 Anchor: [`a37ab81`](https://github.com/Max-arango/Axiom-Simulator/commit/a37ab81d4e93ce3376de9add9c4b24f120df5787) (calculator fixes commit on `feat/calc-wolfram`, pull request #59). It adds a new /calc page with a fully local calculation engine, step-by-step results, and links that open matching results in the Ternary, Qutrit, and CPU labs, plus a share link for /cpu. Package version 0.2.1.

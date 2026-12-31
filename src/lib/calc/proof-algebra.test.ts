@@ -41,10 +41,30 @@ describe("proof-algebra polynomial and rational identities", () => {
     expect(r.proof?.counterexample?.en).toContain("right = 2");
   });
 
-  it("treats a non-identity equation as false for all values", () => {
+  it("treats a non-identity equation as false for all values and suggests solving it", () => {
     const r = ok("2x + 3 = 7");
     expect(r.proof?.verdict).toBe("false");
     expect(r.proof?.counterexample?.en).toContain("Does not hold for all values");
+    expect(r.result.en).toContain("False: the equality is not an identity (it does not hold for all values).");
+    expect(r.result.en).toContain("If you want to find the values of x that satisfy it, use: solve 2x + 3 = 7");
+    expect(r.result.es).toContain("Falso: la igualdad no es una identidad (no se cumple para todos los valores).");
+    expect(r.result.es).toContain("Si quieres encontrar los valores de x que la satisfacen, usa: resuelve 2x + 3 = 7");
+    expect(r.copyText).toContain("If you want to find the values of x that satisfy it, use: solve 2x + 3 = 7");
+    const last = r.steps[r.steps.length - 1];
+    expect(last.title.en).toBe("Solve the equation");
+    expect(last.detail?.es).toContain("resuelve 2x + 3 = 7");
+  });
+
+  it("suggests solving x^2 + 1 = 0 and omits the suggestion for variable-free false equalities", () => {
+    const r = ok("x^2 + 1 = 0");
+    expect(r.proof?.verdict).toBe("false");
+    expect(r.result.en).toContain("solve x^2 + 1 = 0");
+    expect(r.result.es).toContain("resuelve x^2 + 1 = 0");
+    const constant = ok("1 = 2");
+    expect(constant.proof?.verdict).toBe("false");
+    expect(constant.result.en).toBe("False: the equality is not an identity (it does not hold for all values).");
+    expect(constant.result.es).toBe("Falso: la igualdad no es una identidad (no se cumple para todos los valores).");
+    expect(constant.steps.some((s) => s.title.en === "Solve the equation")).toBe(false);
   });
 
   it("proves rational identities and refutes false ones", () => {

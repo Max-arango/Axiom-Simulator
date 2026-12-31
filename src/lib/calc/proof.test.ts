@@ -312,6 +312,23 @@ describe("proof soundness regressions (P0/P1/P2)", () => {
     if (!unknown.ok) expect(unknown.code).toBe("unsupported");
   });
 
+  it("suggests solve queries that evaluateQuery accepts in EN and ES", () => {
+    const en = okProof(evaluateQuery("prove x^2 + 1 = 0"));
+    expect(en.result.en).toContain("use: solve x^2 + 1 = 0");
+    expect(en.result.es).toContain("usa: resuelve x^2 + 1 = 0");
+    const es = okProof(evaluateQuery("demuestra que 2x + 3 = 7"));
+    expect(es.result.en).toContain("use: solve 2x + 3 = 7");
+    expect(es.result.es).toContain("usa: resuelve 2x + 3 = 7");
+    for (const query of ["solve x^2 + 1 = 0", "resuelve x^2 + 1 = 0", "solve 2x + 3 = 7", "resuelve 2x + 3 = 7"]) {
+      const res = evaluateQuery(query);
+      expect(res.ok, query).toBe(true);
+      if (res.ok) expect(res.domain).toBe("algebra");
+    }
+    const linear = evaluateQuery("resuelve 2x + 3 = 7");
+    expect(linear.ok).toBe(true);
+    if (linear.ok) expect(linear.result.es).toBe("x = 2");
+  });
+
   it("checks chained equalities and algebra conjunctions", () => {
     expect(verdictOf("prove x+1 = 1+x = x+1")).toBe("proved");
     expect(verdictOf("prove x+1 = 1+x and x*0 = 0")).toBe("proved");

@@ -66,6 +66,42 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "calc-step-by-step-proofs",
+    milestone: "Step-by-step proofs",
+    title: copy("Step-by-step proofs in the local calculator", "Demostraciones paso a paso en la calculadora local"),
+    summary: copy(
+      "Commit 9f19ef9 on 2026-12-30. It adds step-by-step proofs to /calc with numbered justifications, bilingual proof examples, and verifiable checks across algebra, ternary logic, qutrit gates, and the Axiom-T9 CPU. Package version 0.2.1.",
+      "Commit 9f19ef9 del 2026-12-30. Añade demostraciones paso a paso a /calc con justificaciones numeradas, ejemplos bilingües y comprobaciones verificables de álgebra, lógica ternaria, compuertas qutrit y la CPU Axiom-T9. Versión del paquete 0.2.1.",
+    ),
+    date: "2026-12-30",
+    committedAt: "2026-12-31T04:30:47.000Z",
+    commit: "9f19ef9",
+    commitFull: "9f19ef9cc317ad568f8af72ce29d2ad3d6719cbc",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "calc-proofs",
+        category: "added",
+        title: copy("Step-by-step proofs in /calc", "Demostraciones paso a paso en /calc"),
+        detail: copy(
+          "/calc recognizes proof queries triggered by demuestra, demostrar, prueba que, prove, show that, verify, or verifica and returns Proved, False with a counterexample, or Not proved within limits. Proofs show numbered steps with justifications rendered in KaTeX. The engine checks polynomial and rational identities with the denominator domain stated, induction for sums of k, k^2, k^3 and geometric sums, exhaustive ternary case tables, qutrit unitarity and matrix identities with exact Q(ω) arithmetic or a stated numeric tolerance, and T9 range facts and programs verified by execution. Results link to /ternary, /qutrit, and /cpu, and the Proofs / Demostraciones example chips cover each proof kind. Commit: 9f19ef9.",
+          "/calc reconoce consultas de demostración que empiezan por demuestra, demostrar, prueba que, prove, show that, verify o verifica y devuelve Demostrado, Falso con un contraejemplo o No demostrado dentro de los límites. Las demostraciones muestran pasos numerados con justificaciones renderizadas en KaTeX. El motor comprueba identidades polinómicas y racionales con el dominio de los denominadores indicado, inducción para sumas de k, k^2, k^3 y sumas geométricas, tablas de casos ternarios exhaustivas, unitariedad y identidades matriciales qutrit con aritmética exacta en Q(ω) o una tolerancia numérica indicada, y el rango y los programas T9 verificados por ejecución. Los resultados enlazan a /ternary, /qutrit y /cpu, y los ejemplos Demostraciones / Proofs cubren cada tipo de demostración. Commit: 9f19ef9.",
+        ),
+        commits: ["9f19ef9"],
+      },
+      {
+        id: "calc-proof-soundness",
+        category: "fixed",
+        title: copy("Proof soundness and false equation guidance", "Solidez de las demostraciones y guía para ecuaciones falsas"),
+        detail: copy(
+          "Proof checking was hardened so conjunctions, negations, trapped T9 programs, sqrt, and qualifiers cannot produce false Proved verdicts. Equations that are not identities are reported as not an identity with a counterexample and a suggestion to use solve, in English and Spanish. Commit: 9f19ef9.",
+          "Se reforzó la comprobación de demostraciones para que las conjunciones, las negaciones, los programas T9 atrapados, sqrt y los calificativos no puedan producir veredictos Demostrado falsos. Las ecuaciones que no son identidades se informan como no una identidad con un contraejemplo y una sugerencia para usar solve, en inglés y español. Commit: 9f19ef9.",
+        ),
+        commits: ["9f19ef9"],
+      },
+    ],
+  },
+  {
     id: "calc-local-calculator",
     milestone: "Local calculator",
     title: copy("Local calculator for ternary, qutrit, Axiom-T9 CPU, and algebra", "Calculadora local para ternario, qutrits, CPU Axiom-T9 y álgebra"),

@@ -1258,6 +1258,22 @@ function solveIdentity(statement: string, raw: string): CalcResult | null {
           en: `The two sides are not equal${pairNote.en}: left = ${leftVal}, right = ${rightVal}.`,
           es: `Los dos lados no son iguales${pairNote.es}: izquierda = ${leftVal}, derecha = ${rightVal}.`,
         };
+  const solveSuggestion: Localized | null =
+    vars.length > 0
+      ? {
+          en: `If you want to find the values of ${vars.join(", ")} that satisfy it, use: solve ${statement}`,
+          es: `Si quieres encontrar los valores de ${vars.join(", ")} que la satisfacen, usa: resuelve ${statement}`,
+        }
+      : null;
+  const result: Localized = solveSuggestion
+    ? {
+        en: `False: the equality is not an identity (it does not hold for all values). ${solveSuggestion.en}`,
+        es: `Falso: la igualdad no es una identidad (no se cumple para todos los valores). ${solveSuggestion.es}`,
+      }
+    : {
+        en: "False: the equality is not an identity (it does not hold for all values).",
+        es: "Falso: la igualdad no es una identidad (no se cumple para todos los valores).",
+      };
   const steps: CalcStep[] = [
     ...expandSteps,
     {
@@ -1265,18 +1281,21 @@ function solveIdentity(statement: string, raw: string): CalcResult | null {
       detail: cexDetail,
     },
   ];
+  if (solveSuggestion) {
+    steps.push({
+      title: { en: "Solve the equation", es: "Resolver la ecuación" },
+      detail: solveSuggestion,
+    });
+  }
   return {
     ok: true,
     domain: "proof",
     query: raw,
     interpretation,
-    result: {
-      en: "False: the equality is not an identity (it does not hold for all values).",
-      es: "Falso: la igualdad no es una identidad (no se cumple para todos los valores).",
-    },
+    result,
     steps: capSteps(steps),
     proof: { verdict: "false", method: { en: "Counterexample", es: "Contraejemplo" }, counterexample },
-    copyText: `False: ${counterexample.en}`,
+    copyText: `False: ${counterexample.en}${solveSuggestion ? ` ${solveSuggestion.en}` : ""}`,
   };
 }
 
