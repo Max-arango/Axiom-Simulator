@@ -6,7 +6,7 @@ The same entries render in the app at [`/changelog`](https://axiom-simulator.ver
 
 ## Step-by-step proofs in the local calculator — 2026-12-30
 
-Anchor: [`9f19ef9`](https://github.com/Max-arango/Axiom-Simulator/commit/9f19ef9cc317ad568f8af72ce29d2ad3d6719cbc) (step-by-step proofs commit on `feat/calc-proofs`). It adds step-by-step proofs to /calc with numbered justifications, bilingual proof examples, and verifiable checks across algebra, ternary logic, qutrit gates, and the Axiom-T9 CPU. Package version 0.2.1.
+Anchor: [`9f19ef9`](https://github.com/Max-arango/Axiom-Simulator/commit/9f19ef9cc317ad568f8af72ce29d2ad3d6719cbc) (step-by-step proofs commit on `feat/calc-proofs`, pull request #60). It adds step-by-step proofs to /calc with numbered justifications, bilingual proof examples, and verifiable checks across algebra, ternary logic, qutrit gates, and the Axiom-T9 CPU. Package version 0.2.1.
 
 ### Added
 
