@@ -250,9 +250,35 @@ describe("solveCpu: program execution", () => {
 
 describe("solveCpu: classifier boundaries", () => {
   it("returns null for non-CPU queries", () => {
-    for (const q of ["", "   ", "2 + 2", "MIN(1, T)", "NOT T", "H3|0>", "hello", "@@@"]) {
+    for (const q of [
+      "",
+      "   ",
+      "2 + 2",
+      "MIN(1, T)",
+      "NOT T",
+      "H3|0>",
+      "hello",
+      "@@@",
+      "2 + 3 * 4\n+ 1",
+      "(1/3)\n+ 1/6",
+      "solve 2x + 3\n= 7",
+      "LDI R0, 5\n+ 1",
+    ]) {
       expect(solveCpu(q)).toBeNull();
     }
+  });
+
+  it("accepts multiline assembly with comments, labels, and directives", () => {
+    const withComments = ok(solveCpu("; add\nstart: LDI R0, 5\nloop: ADDI R0, 2 ; inc\nHALT"));
+    expect(withComments.table?.rows[0][1]).toBe("7");
+    expect(withComments.result.en).toContain("cycles=3");
+
+    const labelOnly = ok(solveCpu("start:\nLDI R0, 5\nHALT"));
+    expect(labelOnly.table?.rows[0][1]).toBe("5");
+
+    const directive = ok(solveCpu(".org 10\nLDI R0, 5\nHALT"));
+    expect(directive.table?.rows[0][1]).toBe("5");
+    expect(directive.result.en).toContain("Halted normally");
   });
 
   it("never throws on arbitrary strings", () => {

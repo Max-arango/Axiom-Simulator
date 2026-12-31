@@ -15,6 +15,10 @@ function err(q: string) {
   return r;
 }
 
+function stepMono(q: string): (string | undefined)[] {
+  return ok(q).steps.map((s) => s.mono);
+}
+
 describe("solveAlgebra arithmetic", () => {
   it("basic precedence and unary minus", () => {
     const r = ok("2 + 3 * 4");
@@ -94,6 +98,46 @@ describe("solveAlgebra arithmetic", () => {
   it("right-assoc power", () => {
     const r = ok("2^3^2");
     expect(r.copyText).toBe("512");
+  });
+
+  it("shows precedence reductions", () => {
+    expect(stepMono("2 + 3 * 4")).toEqual(["2 + 3 * 4", "2 + 12", "14"]);
+    expect(stepMono("2 + 3 * 4 - 6 / 3")).toEqual([
+      "2 + 3 * 4 - 6 / 3",
+      "2 + 12 - 6 / 3",
+      "2 + 12 - 2",
+      "14 - 2",
+      "12",
+    ]);
+  });
+
+  it("resolves parentheses first in steps", () => {
+    expect(stepMono("(2 + 3) * 4")).toEqual(["(2 + 3) * 4", "5 * 4", "20"]);
+  });
+
+  it("reduces powers right-associatively in steps", () => {
+    expect(stepMono("2^3^2")).toEqual(["2^3^2", "2^9", "512"]);
+    expect(stepMono("-2^2")).toEqual(["-2^2", "-4"]);
+  });
+
+  it("shows exact fraction reductions in steps", () => {
+    expect(stepMono("(1/3) + 1/6")).toEqual(["1/3 + 1/6", "1/2"]);
+  });
+
+  it("reduces sqrt and abs naturally in steps", () => {
+    expect(stepMono("sqrt(9) + 1")).toEqual(["sqrt(9) + 1", "3 + 1", "4"]);
+    expect(stepMono("abs(-5)")).toEqual(["abs(-5)", "5"]);
+  });
+
+  it("arithmetic steps are bilingual with mono text", () => {
+    const r = ok("2 + 3 * 4");
+    for (const step of r.steps) {
+      expect(step.title.en.length).toBeGreaterThan(0);
+      expect(step.title.es.length).toBeGreaterThan(0);
+      expect(step.detail?.en.length ?? 0).toBeGreaterThan(0);
+      expect(step.detail?.es.length ?? 0).toBeGreaterThan(0);
+      expect(step.mono?.length ?? 0).toBeGreaterThan(0);
+    }
   });
 });
 

@@ -551,6 +551,369 @@ function toRationalConst(expr: Expr): Rational | null {
   return null;
 }
 
+// ---- arithmetic trace (precedence reductions) ----
+
+type RawExpr =
+  | { readonly kind: "rat"; readonly value: Rational }
+  | { readonly kind: "var"; readonly name: "x" }
+  | { readonly kind: "add" | "sub" | "mul" | "div"; readonly left: RawExpr; readonly right: RawExpr }
+  | { readonly kind: "neg"; readonly arg: RawExpr }
+  | { readonly kind: "pow"; readonly base: RawExpr; readonly exp: RawExpr }
+  | { readonly kind: "func"; readonly name: "sqrt" | "abs"; readonly arg: RawExpr };
+
+class RawParser {
+  private readonly toks: Tok[];
+  private pos = 0;
+
+  constructor(toks: Tok[]) {
+    this.toks = toks;
+  }
+
+  private peek(): Tok {
+    return this.toks[this.pos];
+  }
+
+  private take(): Tok {
+    const t = this.toks[this.pos];
+    this.pos++;
+    return t;
+  }
+
+  private expect(t: Tok["t"]): void {
+    if (this.peek().t !== t) throw new Error("raw parse");
+    this.take();
+  }
+
+  parse(): RawExpr {
+    const expr = this.parseAdd();
+    if (this.peek().t !== "eof") throw new Error("raw parse");
+    return expr;
+  }
+
+  private parseAdd(): RawExpr {
+    let node = this.parseMul();
+    while (true) {
+      const t = this.peek();
+      if (t.t === "op" && (t.v === "+" || t.v === "-")) {
+        this.take();
+        const rhs = this.parseMul();
+        node = { kind: t.v === "+" ? "add" : "sub", left: node, right: rhs };
+        continue;
+      }
+      break;
+    }
+    return node;
+  }
+
+  private parseMul(): RawExpr {
+    let node = this.parseUnary();
+    while (true) {
+      const t = this.peek();
+      if (t.t === "op" && (t.v === "*" || t.v === "/")) {
+        this.take();
+        const rhs = this.parseUnary();
+        node = { kind: t.v === "*" ? "mul" : "div", left: node, right: rhs };
+        continue;
+      }
+      if (t.t === "lpar" || t.t === "ident") {
+        const rhs = this.parseUnary();
+        node = { kind: "mul", left: node, right: rhs };
+        continue;
+      }
+      break;
+    }
+    return node;
+  }
+
+  private parseUnary(): RawExpr {
+    const t = this.peek();
+    if (t.t === "op" && (t.v === "+" || t.v === "-")) {
+      this.take();
+      const inner = this.parseUnary();
+      if (t.v === "+") return inner;
+      if (inner.kind === "rat") return { kind: "rat", value: ratNeg(inner.value) };
+      return { kind: "neg", arg: inner };
+    }
+    return this.parsePow();
+  }
+
+  private parsePow(): RawExpr {
+    const base = this.parsePrimary();
+    const t = this.peek();
+    if (t.t === "op" && t.v === "^") {
+      this.take();
+      const exp = this.parseUnary();
+      return { kind: "pow", base, exp };
+    }
+    return base;
+  }
+
+  private parsePrimary(): RawExpr {
+    const t = this.peek();
+    if (t.t === "num") {
+      this.take();
+      return { kind: "rat", value: parseNumberToken(t.v) };
+    }
+    if (t.t === "ident") {
+      this.take();
+      const lower = t.v.toLowerCase();
+      if (lower === "x") return { kind: "var", name: "x" };
+      if (lower === "sqrt" || lower === "abs") {
+        this.expect("lpar");
+        const arg = this.parseAdd();
+        this.expect("rpar");
+        return { kind: "func", name: lower, arg };
+      }
+      throw new Error("raw parse");
+    }
+    if (t.t === "lpar") {
+      this.take();
+      const inner = this.parseAdd();
+      this.expect("rpar");
+      return inner;
+    }
+    throw new Error("raw parse");
+  }
+}
+
+function tryReduceRaw(node: RawExpr): Rational | null {
+  switch (node.kind) {
+    case "rat":
+    case "var":
+      return null;
+    case "neg":
+      return node.arg.kind === "rat" ? ratNeg(node.arg.value) : null;
+    case "add":
+    case "sub":
+    case "mul":
+    case "div": {
+      if (node.left.kind !== "rat" || node.right.kind !== "rat") return null;
+      const a = node.left.value;
+      const b = node.right.value;
+      if (node.kind === "add") return ratAdd(a, b);
+      if (node.kind === "sub") return ratSub(a, b);
+      if (node.kind === "mul") return ratMul(a, b);
+      if (isZero(b)) return null;
+      return ratDiv(a, b);
+    }
+    case "pow": {
+      if (node.base.kind !== "rat" || node.exp.kind !== "rat") return null;
+      if (!isInteger(node.exp.value)) return null;
+      try {
+        return ratPowInt(node.base.value, node.exp.value.n);
+      } catch {
+        return null;
+      }
+    }
+    case "func": {
+      if (node.arg.kind !== "rat") return null;
+      if (node.name === "abs") return ratAbs(node.arg.value);
+      if (node.arg.value.n < 0n) return null;
+      return exactSqrtRational(node.arg.value);
+    }
+  }
+}
+
+function rawPrec(node: RawExpr): number {
+  switch (node.kind) {
+    case "add":
+    case "sub":
+      return 1;
+    case "mul":
+    case "div":
+      return 2;
+    case "neg":
+      return 3;
+    case "pow":
+      return 4;
+    case "rat":
+    case "var":
+    case "func":
+      return 5;
+  }
+}
+
+function rawIsNegative(node: RawExpr): boolean {
+  return (node.kind === "rat" && node.value.n < 0n) || node.kind === "neg";
+}
+
+function rawFmtChild(node: RawExpr, minPrec: number, forRight: boolean): string {
+  const text = rawToPlainString(node);
+  const needsParens = rawPrec(node) < minPrec || (forRight && rawIsNegative(node));
+  return needsParens ? `(${text})` : text;
+}
+
+function rawToPlainString(node: RawExpr): string {
+  switch (node.kind) {
+    case "rat":
+      return ratToPlainString(node.value);
+    case "var":
+      return "x";
+    case "neg": {
+      const inner = rawToPlainString(node.arg);
+      return rawPrec(node.arg) < 3 ? `-(${inner})` : `-${inner}`;
+    }
+    case "add":
+    case "sub": {
+      const left = rawFmtChild(node.left, 1, false);
+      const right = rawFmtChild(node.right, 2, true);
+      return `${left} ${node.kind === "add" ? "+" : "-"} ${right}`;
+    }
+    case "mul": {
+      const left = rawFmtChild(node.left, 2, false);
+      const right = rawFmtChild(node.right, 3, true);
+      return `${left} * ${right}`;
+    }
+    case "div": {
+      if (node.left.kind === "rat" && node.right.kind === "rat" && !isZero(node.right.value)) {
+        const q = ratDiv(node.left.value, node.right.value);
+        if (!isInteger(q)) return ratToPlainString(q);
+      }
+      const left = rawFmtChild(node.left, 2, false);
+      const right = rawFmtChild(node.right, 3, true);
+      return `${left} / ${right}`;
+    }
+    case "pow": {
+      const baseText = rawToPlainString(node.base);
+      const base = rawPrec(node.base) < 4 || (node.base.kind === "rat" && node.base.value.n < 0n) ? `(${baseText})` : baseText;
+      const expText = rawToPlainString(node.exp);
+      const exp = node.exp.kind !== "rat" && node.exp.kind !== "pow" ? `(${expText})` : expText;
+      return `${base}^${exp}`;
+    }
+    case "func":
+      return `${node.name}(${rawToPlainString(node.arg)})`;
+  }
+}
+
+type RawChildKey = "left" | "right" | "base" | "exp" | "arg";
+
+interface RawCandidate {
+  readonly path: readonly RawChildKey[];
+  readonly prec: number;
+  readonly order: number;
+  readonly value: Rational;
+}
+
+function collectRawCandidates(
+  node: RawExpr,
+  path: readonly RawChildKey[],
+  out: RawCandidate[],
+  counter: { n: number },
+): void {
+  const value = tryReduceRaw(node);
+  if (value) {
+    out.push({ path, prec: rawPrec(node), order: counter.n++, value });
+    return;
+  }
+  switch (node.kind) {
+    case "rat":
+    case "var":
+      return;
+    case "neg":
+      collectRawCandidates(node.arg, [...path, "arg"], out, counter);
+      return;
+    case "pow":
+      collectRawCandidates(node.base, [...path, "base"], out, counter);
+      collectRawCandidates(node.exp, [...path, "exp"], out, counter);
+      return;
+    case "func":
+      collectRawCandidates(node.arg, [...path, "arg"], out, counter);
+      return;
+    case "add":
+    case "sub":
+    case "mul":
+    case "div":
+      collectRawCandidates(node.left, [...path, "left"], out, counter);
+      collectRawCandidates(node.right, [...path, "right"], out, counter);
+      return;
+  }
+}
+
+function applyRawReduction(
+  node: RawExpr,
+  path: readonly RawChildKey[],
+  index: number,
+  value: Rational,
+): RawExpr {
+  if (index === path.length) return { kind: "rat", value };
+  const key = path[index];
+  switch (node.kind) {
+    case "rat":
+    case "var":
+      return node;
+    case "neg":
+      return { kind: "neg", arg: applyRawReduction(node.arg, path, index + 1, value) };
+    case "pow": {
+      if (key === "base") {
+        return { ...node, base: applyRawReduction(node.base, path, index + 1, value) };
+      }
+      return { ...node, exp: applyRawReduction(node.exp, path, index + 1, value) };
+    }
+    case "func":
+      return { ...node, arg: applyRawReduction(node.arg, path, index + 1, value) };
+    case "add":
+    case "sub":
+    case "mul":
+    case "div": {
+      if (key === "left") {
+        return { ...node, left: applyRawReduction(node.left, path, index + 1, value) };
+      }
+      return { ...node, right: applyRawReduction(node.right, path, index + 1, value) };
+    }
+  }
+}
+
+function traceArithmeticSteps(exprText: string, expected: Rational): CalcStep[] | null {
+  let root: RawExpr;
+  try {
+    root = new RawParser(tokenize(exprText)).parse();
+  } catch {
+    return null;
+  }
+  const initial = rawToPlainString(root);
+  const steps: CalcStep[] = [
+    {
+      title: { en: "Precedence", es: "Precedencia" },
+      detail: {
+        en: "Apply operator precedence: parentheses, powers, multiplication/division, then addition/subtraction. Exact rational arithmetic.",
+        es: "Aplica la precedencia: paréntesis, potencias, multiplicación/división y luego suma/resta. Aritmética racional exacta.",
+      },
+      mono: initial,
+    },
+  ];
+  let last = initial;
+  const maxIterations = exprText.length * 2 + 32;
+  for (let guard = 0; guard < maxIterations; guard++) {
+    const candidates: RawCandidate[] = [];
+    collectRawCandidates(root, [], candidates, { n: 0 });
+    if (candidates.length === 0) break;
+    let best = candidates[0];
+    for (const candidate of candidates) {
+      if (
+        candidate.prec > best.prec ||
+        (candidate.prec === best.prec && candidate.order < best.order)
+      ) {
+        best = candidate;
+      }
+    }
+    root = applyRawReduction(root, best.path, 0, best.value);
+    const text = rawToPlainString(root);
+    if (text !== last) {
+      last = text;
+      steps.push({
+        title: { en: "Reduce", es: "Reducir" },
+        detail: {
+          en: "Reduce one operation using exact rational arithmetic.",
+          es: "Reduce una operación con aritmética racional exacta.",
+        },
+        mono: text,
+      });
+    }
+  }
+  if (root.kind !== "rat" || !ratEq(root.value, expected)) return null;
+  return steps;
+}
+
 // ---- polynomial / simplify ----
 
 function polyZero(): Poly {
@@ -1260,7 +1623,7 @@ export function solveAlgebra(q: string): CalcResult | null {
 
     // constant arithmetic
     if (domain === "arithmetic") {
-      return solveArithmetic(expr, raw, steps);
+      return solveArithmetic(expr, raw, exprText, steps);
     }
 
     // algebraic but non-polynomial (e.g. sqrt(x)) -> unsupported
@@ -1327,16 +1690,21 @@ function solvePolyEquation(poly: Poly, raw: string, exprText: string): CalcResul
   return { ...res, query: raw };
 }
 
-function solveArithmetic(expr: Expr, raw: string, steps: CalcStep[]): CalcResult {
+function solveArithmetic(expr: Expr, raw: string, exprText: string, steps: CalcStep[]): CalcResult {
   // try exact rational
   const exact = tryEvalConst(expr);
   if (exact.ok) {
     const v = exact.value;
-    steps.push({
-      title: { en: "Evaluate", es: "Evaluar" },
-      detail: { en: "Apply operator precedence and exact rational arithmetic.", es: "Aplica precedencia de operadores y aritmética racional exacta." },
-      latex: `${exprToLatex(expr)} = ${ratToLatex(v)}`,
-    });
+    const traced = traceArithmeticSteps(exprText, v);
+    if (traced) {
+      for (const step of traced) steps.push(step);
+    } else {
+      steps.push({
+        title: { en: "Evaluate", es: "Evaluar" },
+        detail: { en: "Apply operator precedence and exact rational arithmetic.", es: "Aplica precedencia de operadores y aritmética racional exacta." },
+        latex: `${exprToLatex(expr)} = ${ratToLatex(v)}`,
+      });
+    }
     const plain = ratToPlainString(v);
     const dec = ratToDecimalString(v);
     const resultText = dec !== plain ? `${plain} (${dec})` : plain;

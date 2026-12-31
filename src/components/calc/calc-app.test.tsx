@@ -93,7 +93,7 @@ describe("CalcApp", () => {
     expect(screen.getByTestId("calc-submit").textContent).toContain("Calculate");
     expect(screen.getByTestId("calc-clear").textContent).toContain("Clear");
     expect(screen.getByTestId("lang-en").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByLabelText("Cambiar tema claro u oscuro")).toBeTruthy();
+    expect(screen.getByLabelText("Toggle light or dark theme")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Simulator/ }).getAttribute("href")).toBe("/simulator");
 
     expect(screen.getByTestId("calc-examples")).toBeTruthy();

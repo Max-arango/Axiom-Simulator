@@ -273,4 +273,25 @@ describe("classification regressions", () => {
     expect(resultOf("run\nJMP 700")).toContain("OUT_OF_BOUNDS");
     expect(resultOf("run\nLDI R0, 800\nLOAD R1, R0, R0")).toContain("OUT_OF_BOUNDS");
   });
+
+  it("routes multiline math to arithmetic and algebra instead of CPU", () => {
+    expect(domainOf("2 + 3 * 4\n+ 1")).toBe("arithmetic");
+    expect(resultOf("2 + 3 * 4\n+ 1")).toBe("15");
+    expect(domainOf("(1/3)\n+ 1/6")).toBe("arithmetic");
+    expect(resultOf("(1/3)\n+ 1/6")).toContain("1/2");
+    expect(domainOf("solve 2x + 3\n= 7")).toBe("algebra");
+    expect(resultOf("solve 2x + 3\n= 7")).toBe("x = 2");
+  });
+
+  it("keeps real multiline assembly on the CPU side", () => {
+    for (const q of [
+      "LDI R0, 5\nHALT",
+      "start: LDI R0, 5\nHALT",
+      ".org 10\nLDI R0, 5\nHALT",
+      "run\nLDI R0, 5\nHALT",
+      "ejecuta\nNOP",
+    ]) {
+      expect(domainOf(q)).toBe("cpu");
+    }
+  });
 });

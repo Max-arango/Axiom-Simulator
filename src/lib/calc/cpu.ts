@@ -204,6 +204,44 @@ function looksLikeInstruction(chunk: string): boolean {
   return MNEMONIC_SET.has(first) || /^\.[A-Z]+$/.test(first) || chunk.includes(":");
 }
 
+function stripAsmComment(line: string): string {
+  const idx = line.indexOf(";");
+  return (idx >= 0 ? line.slice(0, idx) : line).trim();
+}
+
+function isMathLike(code: string): boolean {
+  return (
+    /[=+*/^%()]/.test(code) ||
+    /\d\s*-\s*\d/.test(code) ||
+    /^[+-]\s*\d/.test(code) ||
+    /\b(?:solve|resolver|resuelve|resuelva|simplify|simplifica|expand|explay)\b/i.test(code)
+  );
+}
+
+function classifyAsmLine(line: string): "asm" | "math" | "other" {
+  const code = stripAsmComment(line);
+  if (!code) return "other";
+  const label = /^[A-Za-z_][A-Za-z0-9_]*\s*:(.*)$/.exec(code);
+  const rest = label ? label[1].trim() : code;
+  if (label && rest.length === 0) return "asm";
+  const first = rest.split(/\s+/)[0]?.toUpperCase() ?? "";
+  if (/^\.[A-Za-z]+(?:\s|$)/.test(rest)) return "asm";
+  if (MNEMONIC_SET.has(first)) return "asm";
+  if (isMathLike(code)) return "math";
+  if (label) return "asm";
+  return "other";
+}
+
+function looksLikeMultilineProgram(body: string): boolean {
+  let sawAsm = false;
+  for (const line of body.split(/\r?\n/)) {
+    const kind = classifyAsmLine(line);
+    if (kind === "math") return false;
+    if (kind === "asm") sawAsm = true;
+  }
+  return sawAsm;
+}
+
 function extractProgram(q: string): { source: string; explicitRun: boolean } | null {
   const runPrefix = /^(?:run|ejecuta|ejecutar|asm|cpu|t9\s+program|programa\s+t9)\s+/i;
   const explicitRun = runPrefix.test(q);
@@ -220,7 +258,9 @@ function extractProgram(q: string): { source: string; explicitRun: boolean } | n
     }
     return { source: body, explicitRun: true };
   }
-  if (body.includes("\n")) return { source: body, explicitRun: false };
+  if (body.includes("\n")) {
+    return looksLikeMultilineProgram(body) ? { source: body, explicitRun: false } : null;
+  }
   if (body.includes(";")) {
     const chunks = body
       .split(";")
