@@ -10,6 +10,7 @@ import { QutritCircuitDocumentSchema } from "@/lib/qutrit/serialization";
 import { CpuProgramDocumentSchema, parseCpuProgramDocument } from "@/lib/cpu/serialization";
 import { CalcApp } from "./calc-app";
 import { CalcTex } from "./calc-katex";
+import { CALC_PROOF_EXAMPLES } from "./calc-proof-examples";
 import {
   CALC_EXAMPLES,
   decodeCalcHash,
@@ -183,6 +184,147 @@ describe("CalcApp", () => {
     expect(labLink.textContent).toContain("Ternary Lab");
     expect(screen.getByTestId("calc-copy-result").textContent).toContain("Copy result");
     expect(screen.getByTestId("calc-share").textContent).toContain("Share");
+  });
+
+  it("renders proof verdict badge, method and ordered steps", () => {
+    engine.evaluateQuery.mockReturnValue(
+      success({
+        domain: "proof",
+        interpretation: {
+          en: "Interpreted as: prove (x+1)^2 = x^2+2x+1",
+          es: "Interpretado como: demuestra (x+1)^2 = x^2+2x+1",
+        },
+        proof: {
+          verdict: "proved",
+          method: { en: "Polynomial identity", es: "Identidad polinómica" },
+        },
+        steps: [
+          {
+            title: { en: "Expand left side", es: "Expandir lado izquierdo" },
+            detail: { en: "(x+1)^2 = x^2+2x+1", es: "(x+1)^2 = x^2+2x+1" },
+            latex: "(x+1)^2 = x^2+2x+1",
+          },
+          {
+            title: { en: "Compare coefficients", es: "Comparar coeficientes" },
+            detail: { en: "Both sides are equal", es: "Ambos lados coinciden" },
+          },
+        ],
+      }),
+    );
+    render(<CalcApp />);
+    fireEvent.change(screen.getByTestId("calc-input"), {
+      target: { value: "prove (x+1)^2 = x^2+2x+1" },
+    });
+    fireEvent.click(screen.getByTestId("calc-submit"));
+
+    const badge = screen.getByTestId("calc-proof-verdict");
+    expect(badge.getAttribute("data-verdict")).toBe("proved");
+    expect(badge.textContent).toBe("Proved");
+    const method = screen.getByTestId("calc-proof-method");
+    expect(method.textContent).toContain("Method");
+    expect(method.textContent).toContain("Polynomial identity");
+    expect(screen.queryByTestId("calc-proof-counterexample")).toBeNull();
+
+    const steps = screen.getByTestId("calc-steps");
+    expect(steps.querySelectorAll("ol > li")).toHaveLength(2);
+    expect(steps.querySelectorAll("ol > li")[0].textContent).toContain("Expand left side");
+    expect(steps.querySelectorAll("ol > li")[1].textContent).toContain("Compare coefficients");
+
+    fireEvent.click(screen.getByTestId("lang-es"));
+    expect(screen.getByTestId("calc-proof-verdict").textContent).toBe("Demostrado");
+    expect(screen.getByTestId("calc-proof-method").textContent).toContain("Método");
+    expect(screen.getByTestId("calc-proof-method").textContent).toContain(
+      "Identidad polinómica",
+    );
+  });
+
+  it("renders false verdict labels and counterexample in both languages", () => {
+    engine.evaluateQuery.mockReturnValue(
+      success({
+        domain: "proof",
+        proof: {
+          verdict: "false",
+          method: { en: "Polynomial identity", es: "Identidad polinómica" },
+          counterexample: {
+            en: "x = 1: left side is 4, right side is 2",
+            es: "x = 1: el lado izquierdo es 4, el derecho es 2",
+          },
+        },
+      }),
+    );
+    render(<CalcApp />);
+    fireEvent.change(screen.getByTestId("calc-input"), {
+      target: { value: "prove (x+1)^2 = x^2+1" },
+    });
+    fireEvent.click(screen.getByTestId("calc-submit"));
+
+    const badge = screen.getByTestId("calc-proof-verdict");
+    expect(badge.getAttribute("data-verdict")).toBe("false");
+    expect(badge.textContent).toBe("False");
+    const counterexample = screen.getByTestId("calc-proof-counterexample");
+    expect(counterexample.textContent).toContain("Counterexample");
+    expect(counterexample.textContent).toContain("x = 1: left side is 4, right side is 2");
+
+    fireEvent.click(screen.getByTestId("lang-es"));
+    expect(screen.getByTestId("calc-proof-verdict").textContent).toBe("Falso");
+    expect(screen.getByTestId("calc-proof-counterexample").textContent).toContain(
+      "Contraejemplo",
+    );
+    expect(screen.getByTestId("calc-proof-counterexample").textContent).toContain(
+      "el lado izquierdo es 4, el derecho es 2",
+    );
+  });
+
+  it("renders unproved verdict labels in both languages", () => {
+    engine.evaluateQuery.mockReturnValue(
+      success({
+        domain: "proof",
+        proof: {
+          verdict: "unproved",
+          method: { en: "Numeric check (tolerance 1e-9)", es: "Verificación numérica (tolerancia 1e-9)" },
+        },
+      }),
+    );
+    render(<CalcApp />);
+    fireEvent.change(screen.getByTestId("calc-input"), {
+      target: { value: "prove something hard" },
+    });
+    fireEvent.click(screen.getByTestId("calc-submit"));
+
+    const badge = screen.getByTestId("calc-proof-verdict");
+    expect(badge.getAttribute("data-verdict")).toBe("unproved");
+    expect(badge.textContent).toBe("Not proved within limits");
+
+    fireEvent.click(screen.getByTestId("lang-es"));
+    expect(screen.getByTestId("calc-proof-verdict").textContent).toBe(
+      "No demostrado dentro de los límites",
+    );
+    expect(screen.getByTestId("calc-proof-method").textContent).toContain(
+      "Verificación numérica (tolerancia 1e-9)",
+    );
+  });
+
+  it("renders the Proofs example chips group in EN and ES", () => {
+    render(<CalcApp />);
+    const group = screen.getByTestId("calc-examples-proof");
+    expect(group.textContent).toContain("Proofs");
+    expect(CALC_PROOF_EXAMPLES).toHaveLength(6);
+    const chips = group.querySelectorAll<HTMLButtonElement>('button[data-domain="proof"]');
+    expect(chips).toHaveLength(CALC_PROOF_EXAMPLES.length);
+    CALC_PROOF_EXAMPLES.forEach((example, index) => {
+      const chip = screen.getByTestId(`calc-example-${CALC_EXAMPLES.length + index}`);
+      expect(chip.getAttribute("title")).toBe(example.query);
+      expect(chip.textContent).toBe(example.label.en);
+    });
+
+    fireEvent.click(chips[0]);
+    expect(engine.evaluateQuery).toHaveBeenCalledWith(CALC_PROOF_EXAMPLES[0].query);
+
+    fireEvent.click(screen.getByTestId("lang-es"));
+    expect(screen.getByTestId("calc-examples-proof").textContent).toContain("Demostraciones");
+    expect(screen.getByTestId(`calc-example-${CALC_EXAMPLES.length}`).textContent).toBe(
+      CALC_PROOF_EXAMPLES[0].label.es,
+    );
   });
 
   it("computes on Calculate click and clears input and result with Clear", () => {

@@ -8,7 +8,17 @@ export interface Localized {
   readonly es: string;
 }
 
-export type CalcDomain = "arithmetic" | "algebra" | "ternary" | "qutrit" | "cpu";
+export type CalcDomain = "arithmetic" | "algebra" | "ternary" | "qutrit" | "cpu" | "proof";
+
+export type ProofVerdict = "proved" | "false" | "unproved";
+
+export interface CalcProof {
+  readonly verdict: ProofVerdict;
+  /** How it was established, e.g. "Polynomial identity", "Induction", "Exhaustive case analysis (27 cases)", "Exact matrix arithmetic", "Numeric check (tolerance 1e-9)", "Verified by execution". */
+  readonly method: Localized;
+  /** Present for verdict "false": concrete counterexample, bilingual. */
+  readonly counterexample?: Localized;
+}
 
 export type LabId = "ternary" | "qutrit" | "cpu";
 
@@ -54,6 +64,7 @@ export interface CalcSuccess {
   readonly steps: readonly CalcStep[];
   readonly table?: CalcTable;
   readonly lab?: LabLink;
+  readonly proof?: CalcProof;
   /** Plain text copied by the "Copy result" button. */
   readonly copyText: string;
 }

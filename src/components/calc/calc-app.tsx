@@ -14,6 +14,7 @@ import {
   type CalcSuccess,
   type CalcTable,
   type Localized,
+  type ProofVerdict,
 } from "@/lib/calc/types";
 import {
   CALC_EXAMPLES,
@@ -24,12 +25,19 @@ import {
 import { addCalcHistory, clearCalcHistory, useCalcHistory } from "./calc-history";
 import { CalcTex } from "./calc-katex";
 import { CALC_UI, calcText } from "./calc-i18n";
+import { CALC_PROOF_EXAMPLES } from "./calc-proof-examples";
 
 const PRIMARY_BUTTON =
   "focusable inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-vermilion-deep bg-vermilion-deep px-4 py-2 text-sm font-semibold text-cream shadow-xs transition hover:bg-vermilion-deep/90 disabled:opacity-50";
 const SECONDARY_BUTTON =
   "focusable inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-line bg-card px-3.5 py-2 text-sm font-medium text-ink shadow-xs transition hover:border-vermilion/50 hover:text-vermilion-deep dark:hover:text-vermilion-200";
-const DOMAIN_ORDER: readonly CalcDomain[] = ["arithmetic", "algebra", "ternary", "qutrit", "cpu"];
+const DOMAIN_ORDER: readonly CalcDomain[] = ["arithmetic", "algebra", "ternary", "qutrit", "cpu", "proof"];
+const PROOF_BADGE: Record<ProofVerdict, string> = {
+  proved: "border-teal/40 bg-teal-soft text-ink dark:border-teal/50",
+  false:
+    "border-destructive/40 bg-vermilion-soft text-vermilion-deep dark:border-destructive/50 dark:text-vermilion-200",
+  unproved: "border-line bg-secondary text-ink",
+};
 
 /** Engines already prefix interpretations ("Interpreted as: ..."); the label is rendered separately. */
 function stripInterpretationPrefix(text: string): string {
@@ -163,6 +171,35 @@ function ResultView({ result, lang, copied, fallbackText, onCopyResult, onShare 
           {t(result.result)}
         </p>
       </div>
+
+      {result.proof ? (
+        <div className="mt-4 rounded-lg border border-line/60 bg-paper px-4 py-3" data-testid="calc-proof">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              data-testid="calc-proof-verdict"
+              data-verdict={result.proof.verdict}
+              className={`mono-label inline-flex items-center rounded-full border px-2.5 py-1 ${PROOF_BADGE[result.proof.verdict]}`}
+            >
+              {t(CALC_UI.proofVerdicts[result.proof.verdict])}
+            </span>
+            <span className="text-sm text-graphite" data-testid="calc-proof-method">
+              <span className="mono-label mr-2 text-graphite">{t(CALC_UI.method)}</span>
+              {t(result.proof.method)}
+            </span>
+          </div>
+          {result.proof.counterexample ? (
+            <p
+              className="mt-2 break-words text-sm text-ink [overflow-wrap:anywhere]"
+              data-testid="calc-proof-counterexample"
+            >
+              <span className="mono-label mr-2 text-vermilion-deep dark:text-vermilion-200">
+                {t(CALC_UI.counterexample)}
+              </span>
+              {t(result.proof.counterexample)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {result.table ? <ResultTable table={result.table} lang={lang} /> : null}
 
@@ -406,12 +443,25 @@ export function CalcApp() {
   };
 
   const t = (copy: Localized) => calcText(copy, lang);
-  const exampleGroups = DOMAIN_ORDER.map((domain) => ({
-    domain,
-    items: CALC_EXAMPLES.map((example, index) => ({ ...example, index })).filter(
-      (example) => example.domain === domain,
-    ),
-  })).filter((group) => group.items.length > 0);
+  const exampleGroups = DOMAIN_ORDER.map((domain) => {
+    if (domain === "proof") {
+      return {
+        domain,
+        label: CALC_UI.proofsExamples,
+        items: CALC_PROOF_EXAMPLES.map((example, index) => ({
+          ...example,
+          index: CALC_EXAMPLES.length + index,
+        })),
+      };
+    }
+    return {
+      domain,
+      label: CALC_UI.domains[domain],
+      items: CALC_EXAMPLES.map((example, index) => ({ ...example, index })).filter(
+        (example) => example.domain === domain,
+      ),
+    };
+  }).filter((group) => group.items.length > 0);
 
   return (
     <div data-testid="calc-root" lang={lang} className="min-h-screen bg-paper text-ink">
@@ -512,7 +562,7 @@ export function CalcApp() {
                 {exampleGroups.map((group) => (
                   <div key={group.domain} data-testid={`calc-examples-${group.domain}`}>
                     <h3 className="mono-label text-vermilion-deep dark:text-vermilion-200">
-                      {t(CALC_UI.domains[group.domain])}
+                      {t(group.label)}
                     </h3>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {group.items.map((example) => (
