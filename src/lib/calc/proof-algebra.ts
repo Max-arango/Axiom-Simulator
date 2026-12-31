@@ -1801,8 +1801,11 @@ function isOutOfScope(statement: string): boolean {
   return /\b(?:trit|trits|t9|ternary|ternario|ternaria|ternarios|ternarias|qutrit|qutrits|qudit|qudits|ldi|halt|add|sub|cpu|register|registro|registros|balanced|balanceado|balanceada|neg|min|max|h3|x3|z3|omega|unitary|unitaria|unitario|matrix|matriz|matrices|circuit|circuito|compuerta|gate)\b/i.test(statement) || /\br\d+\b/i.test(statement);
 }
 
+const PROOF_TRIGGER = /^(?:demuestra\s+que|demuestra|demostrar\s+que|demostrar|prueba\s+que|prueba|prove\s+that|prove|show\s+that|verify\s+that|verify|verifica\s+que|verifica)\b[\s:]*/i;
+
 export function solveProofAlgebra(statement: string, raw: string): CalcResult | null {
-  const text = normalizeQuery(statement).trim();
+  const normalized = normalizeQuery(statement).trim();
+  const text = normalized.replace(PROOF_TRIGGER, "").trim();
   if (text.length === 0) return null;
   if (isOutOfScope(text)) return null;
   try {
