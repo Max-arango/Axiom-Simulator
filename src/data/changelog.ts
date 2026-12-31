@@ -70,8 +70,8 @@ export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
     milestone: "Step-by-step proofs",
     title: copy("Step-by-step proofs in the local calculator", "Demostraciones paso a paso en la calculadora local"),
     summary: copy(
-      "Commit 9f19ef9 on 2026-12-30. It adds step-by-step proofs to /calc with numbered justifications, bilingual proof examples, and verifiable checks across algebra, ternary logic, qutrit gates, and the Axiom-T9 CPU. Package version 0.2.1.",
-      "Commit 9f19ef9 del 2026-12-30. Añade demostraciones paso a paso a /calc con justificaciones numeradas, ejemplos bilingües y comprobaciones verificables de álgebra, lógica ternaria, compuertas qutrit y la CPU Axiom-T9. Versión del paquete 0.2.1.",
+      "Commit 9f19ef9 on 2026-12-30. Pull request #60. It adds step-by-step proofs to /calc with numbered justifications, bilingual proof examples, and verifiable checks across algebra, ternary logic, qutrit gates, and the Axiom-T9 CPU. Package version 0.2.1.",
+      "Commit 9f19ef9 del 2026-12-30. Pull request #60. Añade demostraciones paso a paso a /calc con justificaciones numeradas, ejemplos bilingües y comprobaciones verificables de álgebra, lógica ternaria, compuertas qutrit y la CPU Axiom-T9. Versión del paquete 0.2.1.",
     ),
     date: "2026-12-30",
     committedAt: "2026-12-31T04:30:47.000Z",
