@@ -32,6 +32,7 @@ import {
   ratToPlainString,
   type Rational,
 } from "./rational";
+import { combineProofConjunction, splitProofConjunction } from "./proof-combine";
 import {
   CALC_LIMITS,
   calcError,
@@ -1390,6 +1391,31 @@ function solveUnitaryGateTargets(
   );
 }
 
+function validateGateListText(text: string): void {
+  const refs = findGateRefs(text).sort((a, b) => a.start - b.start);
+  let cursor = 0;
+  let leftover = "";
+  for (const ref of refs) {
+    if (ref.start < cursor) continue;
+    leftover += text.slice(cursor, ref.start);
+    cursor = ref.end;
+  }
+  leftover += text.slice(cursor);
+  const cleaned = leftover
+    .replace(
+      /\b(?:and|y|dagger|adjoint|the|matrix|matriz|matrices|gate|gates|compuerta|compuertas|unitary|unitaria|unitario|unitarias|unitarios|is|are|es|son|operators?|operadores?)\b/gi,
+      "",
+    )
+    .replace(/[\s,()*·]/g, "");
+  if (cleaned.length > 0) {
+    throw new QutritProofError(
+      "unsupported",
+      `Unrecognized text in qutrit statement: "${leftover.trim()}".`,
+      `Texto no reconocido en la declaración qutrit: "${leftover.trim()}".`,
+    );
+  }
+}
+
 function solveUnitarity(statement: string, raw: string): CalcResult | null {
   const unitaryWord = /\bunitar(?:y|ia|io|ias|ios)\b/i.test(statement);
   const hasDagger = /†|\^\s*\{?\s*\\?dagger\s*\}?|\^\s*dagger\b|\bdagger\b/i.test(statement);
@@ -1405,6 +1431,20 @@ function solveUnitarity(statement: string, raw: string): CalcResult | null {
       /([\s\S]*?)\b(?:is|are|es|son)\s+(?:a\s+|an\s+|una\s+|un\s+)?(?:unitary|unitari[ao]s?)\b/i.exec(
         statement,
       );
+    if (subjectMatch) {
+      const trailing = statement
+        .slice(subjectMatch.index + subjectMatch[0].length)
+        .replace(/[.?!\s]+$/g, "")
+        .trim();
+      if (trailing.length > 0) {
+        throw new QutritProofError(
+          "unsupported",
+          `Unrecognized trailing text in qutrit statement: "${trailing}".`,
+          `Texto final no reconocido en la declaración qutrit: "${trailing}".`,
+        );
+      }
+      validateGateListText(subjectMatch[1]);
+    }
     const subject = subjectMatch ? subjectMatch[1] : statement;
     let refs = findGateRefs(subject);
     if (refs.length === 0) refs = findGateRefs(statement);
@@ -1803,9 +1843,14 @@ function numericNorm2(entries: readonly Complex[]): number {
   return sum;
 }
 
-function findTupleState(
-  text: string,
-): { rep: StateRep; label: string } | null {
+interface FoundState {
+  readonly rep: StateRep;
+  readonly label: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+function findTupleState(text: string): FoundState | null {
   for (let i = 0; i < text.length; i++) {
     if (text[i] !== "(") continue;
     const group = extractParenGroup(text, i);
@@ -1838,6 +1883,8 @@ function findTupleState(
           label,
         },
         label,
+        start: i,
+        end: group.end,
       };
     }
     const entries = cells.map((cell) =>
@@ -1855,12 +1902,14 @@ function findTupleState(
         label,
       },
       label,
+      start: i,
+      end: group.end,
     };
   }
   return null;
 }
 
-function findKetState(text: string): { rep: StateRep; label: string } | null {
+function findKetState(text: string): FoundState | null {
   const match = /\|([^|<>⟩]+)[>⟩]/.exec(text);
   if (!match) return null;
   const key = match[1].replace(/\s+/g, "");
@@ -1877,45 +1926,288 @@ function findKetState(text: string): { rep: StateRep; label: string } | null {
       label,
     },
     label,
+    start: match.index,
+    end: match.index + match[0].length,
   };
 }
+
+function parseRationalToken(text: string): Rational | null {
+  const trimmed = text.trim();
+  const frac = /^(-?\d+)\s*\/\s*(\d+)$/.exec(trimmed);
+  if (frac) {
+    const d = BigInt(frac[2]);
+    if (d === 0n) return null;
+    return rat(BigInt(frac[1]), d);
+  }
+  if (/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(trimmed)) {
+    try {
+      return ratFromDecimalString(trimmed);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function rationalApprox(r: Rational): number {
+  return Number(r.n) / Number(r.d);
+}
+
+function cleanStatePrefix(pre: string): string {
+  let s = pre.trim();
+  for (let i = 0; i < 5; i++) {
+    const before = s;
+    s = s
+      .replace(/^(?:the|el|la|los|las)\s+/i, "")
+      .replace(/^(?:state|estado|vector)\s+/i, "")
+      .replace(
+        /^(?:normalize[d]?|normalizing|normalizando|normalizar|normaliza|normalization|normalizaci[oó]n)(?:\s+(?:of|de))?(?:\s+|$)/i,
+        "",
+      )
+      .trim();
+    if (s === before) break;
+  }
+  return s.trim();
+}
+
+const ALLOWED_SUFFIX_WORDS = new Set([
+  "is",
+  "are",
+  "es",
+  "son",
+  "está",
+  "esta",
+  "están",
+  "estan",
+  "normalized",
+  "normalizado",
+  "normalizada",
+  "normalizados",
+  "normalizadas",
+  "has",
+  "have",
+  "with",
+  "tiene",
+  "tienen",
+  "con",
+  "norm",
+  "norma",
+  "unit",
+  "unitaria",
+  "unitario",
+  "unitarias",
+  "unitarios",
+  "unitary",
+  "state",
+  "estado",
+  "vector",
+  "of",
+  "de",
+  "a",
+  "an",
+  "un",
+  "una",
+  "el",
+  "la",
+  "the",
+  "normalize",
+  "normalizing",
+  "normalizando",
+  "normalizar",
+  "normaliza",
+  "normalization",
+  "normalización",
+  "normalizacion",
+  "squared",
+  "al",
+  "cuadrado",
+  "cuadrada",
+  "value",
+  "valor",
+]);
+
+function validateStateSuffix(suffix: string): void {
+  const words = suffix.toLowerCase().match(/[a-záéíóúñ_]+/gi) ?? [];
+  for (const word of words) {
+    if (!ALLOWED_SUFFIX_WORDS.has(word)) {
+      throw new QutritProofError(
+        "unsupported",
+        `Unrecognized text after the qutrit state: "${word}".`,
+        `Texto no reconocido después del estado qutrit: "${word}".`,
+      );
+    }
+  }
+}
+
+function validateStatePrefix(prefix: string): GateRef[] {
+  const refs = findGateRefs(prefix).sort((a, b) => a.start - b.start);
+  let cursor = 0;
+  let leftover = "";
+  for (const ref of refs) {
+    if (ref.start < cursor) continue;
+    leftover += prefix.slice(cursor, ref.start);
+    cursor = ref.end;
+  }
+  leftover += prefix.slice(cursor);
+  const cleaned = leftover
+    .replace(/\b(?:dagger|adjoint)\b/gi, "")
+    .replace(/[\s()*·]/g, "");
+  if (cleaned.length > 0) {
+    throw new QutritProofError(
+      "unsupported",
+      `Unrecognized text before the qutrit state: "${leftover.trim()}".`,
+      `Texto no reconocido antes del estado qutrit: "${leftover.trim()}".`,
+    );
+  }
+  return refs;
+}
+
+function applyGateToExactState(
+  rep: Extract<StateRep, { kind: "exact" }>,
+  gate: ScaledMatrix,
+): Extract<StateRep, { kind: "exact" }> {
+  if (rep.entries.length !== gate.m[0]?.length) {
+    throw new QutritProofError(
+      "domain",
+      "Gate and state dimensions do not match.",
+      "Las dimensiones de la compuerta y el estado no coinciden.",
+    );
+  }
+  const entries: QW[] = [];
+  for (let i = 0; i < gate.m.length; i++) {
+    let acc = QW_ZERO;
+    for (let k = 0; k < gate.m[i].length; k++) {
+      acc = qwAdd(acc, qwMul(gate.m[i][k], rep.entries[k]));
+    }
+    entries.push(acc);
+  }
+  const scaleSq = ratMul(rep.scaleSq, gate.scaleSq);
+  return {
+    kind: "exact",
+    scaleSq,
+    entries,
+    norm2: exactNorm2(scaleSq, entries),
+    label: rep.label,
+  };
+}
+
+function applyGateRefs(rep: StateRep, refs: readonly GateRef[]): StateRep {
+  if (refs.length === 0) return rep;
+  if (rep.kind !== "exact") {
+    throw new QutritProofError(
+      "unsupported",
+      "Gate prefixes are only supported for exact qutrit states.",
+      "Los prefijos de compuerta solo se admiten para estados qutrit exactos.",
+    );
+  }
+  let current = rep;
+  for (let i = refs.length - 1; i >= 0; i--) {
+    const target = targetFromRef(refs[i]);
+    if (!target.exact) {
+      throw new QutritProofError(
+        "unsupported",
+        `Parametric gate ${refs[i].base} is not supported in state norms.`,
+        `La compuerta paramétrica ${refs[i].base} no se admite en normas de estado.`,
+      );
+    }
+    current = applyGateToExactState(current, target.exact);
+  }
+  return current;
+}
+
+const CLAIMED_NORM_RE =
+  /\b(?:norm|norma)\b\s*(?:=|is|es|of|de)?\s*(-?(?:\d+(?:\.\d+)?|\.\d+)(?:\s*\/\s*\d+)?)/i;
 
 function solveStateNorm(statement: string, raw: string): CalcResult | null {
   const ket = findKetState(statement);
   const tuple = ket ? null : findTupleState(statement);
-  if (!ket && !tuple) return null;
   const state = ket ?? tuple;
   if (!state) return null;
+
   const normAction =
-    /\b(?:normali[sz]e|normaliza(?:r)?|normalizing|normalizando|normalization|normalizaci[oó]n)\b/i.test(
+    /\b(?:normali[sz]e|normalizar|normaliza|normalizing|normalizando|normalization|normalizaci[oó]n)\b/i.test(
       statement,
     );
-  const normClaim =
-    /\b(?:normalized|normalizado|normalizada|unit\s+norm|norma\s+unitaria|unitary\s+norm|has\s+(?:unit\s+)?norm|tiene\s+(?:norma\s+)?(?:unitaria|1)|norm\s*(?:=|is|es)\s*1|norma\s*(?:=|es)\s*1|norm\s+1|norma\s+1|unit\s+state|unit\s+vector|estado\s+unitario|vector\s+unitario)\b/i.test(
+  const normalizedWord =
+    /\b(?:normalized|normalizado|normalizada|normalizados|normalizadas|unit\s+norm|norma\s+unitaria|unitary\s+norm|unit\s+state|unit\s+vector|estado\s+unitario|vector\s+unitario)\b/i.test(
       statement,
     );
-  if (!normAction && !normClaim) return null;
+  const hasNormWord = /\b(?:norm|norma)\b/i.test(statement);
+  const claimedMatch = CLAIMED_NORM_RE.exec(statement);
+  const claimedNorm = claimedMatch ? parseRationalToken(claimedMatch[1]) : null;
+  if (!normAction && !normalizedWord && !hasNormWord) return null;
+
+  validateStateSuffix(statement.slice(state.end));
+  if (hasNormWord && !normalizedWord && !normAction && claimedNorm === null) {
+    throw new QutritProofError(
+      "unsupported",
+      "Could not read the claimed norm value.",
+      "No se pudo leer el valor de norma indicado.",
+    );
+  }
 
   const query = queryOf(statement, raw);
-  const label = state.label;
-  const rep = state.rep;
+  let rep = state.rep;
+  let label = state.label;
+  const prefix = cleanStatePrefix(statement.slice(0, state.start));
+  if (prefix.length > 0) {
+    const refs = validateStatePrefix(prefix);
+    if (refs.length === 0) {
+      throw new QutritProofError(
+        "unsupported",
+        `Unrecognized text before the qutrit state: "${prefix}".`,
+        `Texto no reconocido antes del estado qutrit: "${prefix}".`,
+      );
+    }
+    rep = applyGateRefs(rep, refs);
+    label = `${prefix.replace(/\s+/g, "")}${label}`;
+    rep = { ...rep, label };
+  }
+
   const methodExact = bi("Exact arithmetic in Q(ω)", "Aritmética exacta en Q(ω)");
   const methodNumeric = bi(
     `Numeric check (tolerance ${NUM_TOL})`,
     `Comprobación numérica (tolerancia ${NUM_TOL})`,
   );
+  const method = rep.kind === "exact" ? methodExact : methodNumeric;
 
-  if (rep.kind === "exact") {
-    const norm2 = rep.norm2;
-    if (normAction) {
+  if (normAction) {
+    if (claimedNorm !== null && !ratEq(claimedNorm, RAT_ONE)) {
+      const claimText = claimedMatch?.[1]?.trim() ?? ratToPlainString(claimedNorm);
+      const ce = bi(
+        `The normalized state has norm 1, not ${claimText}.`,
+        `El estado normalizado tiene norma 1, no ${claimText}.`,
+      );
+      const result = bi(
+        `False: normalizing ${label} yields unit norm, not ${claimText}.`,
+        `Falso: normalizar ${label} produce norma unitaria, no ${claimText}.`,
+      );
+      return proofSuccess(
+        query,
+        bi(`Interpreted as: normalization of state ${label}.`, `Interpretado como: normalización del estado ${label}.`),
+        result,
+        [
+          {
+            title: bi("Normalized state", "Estado normalizado"),
+            detail: bi(
+              `Dividing a nonzero vector by its norm makes |v|² = 1.`,
+              `Dividir un vector no nulo por su norma hace |v|² = 1.`,
+            ),
+            latex: `\\|v\\|^2 = 1`,
+          },
+          { title: bi("Counterexample", "Contraejemplo"), detail: ce },
+        ],
+        { verdict: "false", method, counterexample: ce },
+        { copyText: result.en },
+      );
+    }
+    if (rep.kind === "exact") {
+      const norm2 = rep.norm2;
       if (ratCmp(norm2, RAT_ZERO) <= 0) {
         return calcError(
           query,
           "domain",
-          bi(
-            "Cannot normalize the zero vector.",
-            "No se puede normalizar el vector cero.",
-          ),
+          bi("Cannot normalize the zero vector.", "No se puede normalizar el vector cero."),
         );
       }
       const normText = ratToPlainString(norm2);
@@ -1947,78 +2239,86 @@ function solveStateNorm(statement: string, raw: string): CalcResult | null {
           ),
           latex: `\\left\\|\\frac{v}{\\|v\\|}\\right\\|^2 = \\frac{${ratToLatex(norm2)}}{${ratToLatex(norm2)}} = 1`,
         },
-        {
-          title: bi("Conclusion", "Conclusión"),
-          detail: result,
-        },
+        { title: bi("Conclusion", "Conclusión"), detail: result },
       ];
       return proofSuccess(
         query,
-        bi(
-          `Interpreted as: normalization of state ${label}.`,
-          `Interpretado como: normalización del estado ${label}.`,
-        ),
+        bi(`Interpreted as: normalization of state ${label}.`, `Interpretado como: normalización del estado ${label}.`),
         result,
         steps,
         { verdict: "proved", method: methodExact },
         { copyText: result.en },
       );
     }
-    const isUnit = ratEq(norm2, RAT_ONE);
-    const normText = ratToPlainString(norm2);
-    if (isUnit) {
-      const result = bi(
-        `Proved: state ${label} is normalized (|v|² = 1).`,
-        `Demostrado: el estado ${label} está normalizado (|v|² = 1).`,
-      );
-      const steps: CalcStep[] = [
-        {
-          title: bi("Interpretation", "Interpretación"),
-          detail: bi(
-            `Check whether state ${label} has unit norm.`,
-            `Comprobar si el estado ${label} tiene norma unitaria.`,
-          ),
-        },
-        {
-          title: bi("Squared norm", "Norma al cuadrado"),
-          detail: bi(
-            `Compute |v|² = ${normText} exactly in Q(ω).`,
-            `Calcular |v|² = ${normText} exactamente en Q(ω).`,
-          ),
-          latex: `\\|v\\|^2 = ${ratToLatex(norm2)} = 1`,
-        },
-        {
-          title: bi("Conclusion", "Conclusión"),
-          detail: result,
-          latex: `\\|v\\|^2 = 1`,
-        },
-      ];
-      return proofSuccess(
+    const norm2 = rep.norm2;
+    if (norm2 <= 1e-12) {
+      return calcError(
         query,
-        bi(
-          `Interpreted as: normalization of state ${label}.`,
-          `Interpretado como: normalización del estado ${label}.`,
-        ),
-        result,
-        steps,
-        { verdict: "proved", method: methodExact },
-        { copyText: result.en },
+        "domain",
+        bi("Cannot normalize the zero vector.", "No se puede normalizar el vector cero."),
       );
     }
-    const ce = bi(
-      `Counterexample: |v|² = ${normText} ≠ 1 for state ${label}.`,
-      `Contraejemplo: |v|² = ${normText} ≠ 1 para el estado ${label}.`,
-    );
+    const normText = fmtRealNum(norm2);
     const result = bi(
-      `False: state ${label} is not normalized (|v|² = ${normText} ≠ 1).`,
-      `Falso: el estado ${label} no está normalizado (|v|² = ${normText} ≠ 1).`,
+      `Proved: the normalized state of ${label} has unit norm (numeric, tolerance ${NUM_TOL}).`,
+      `Demostrado: el estado normalizado de ${label} tiene norma unitaria (numérico, tolerancia ${NUM_TOL}).`,
     );
     const steps: CalcStep[] = [
       {
         title: bi("Interpretation", "Interpretación"),
         detail: bi(
-          `Check whether state ${label} has unit norm.`,
-          `Comprobar si el estado ${label} tiene norma unitaria.`,
+          `Normalization of state ${label}: scale so the squared norm is 1.`,
+          `Normalización del estado ${label}: escala para que la norma al cuadrado sea 1.`,
+        ),
+      },
+      {
+        title: bi("Squared norm", "Norma al cuadrado"),
+        detail: bi(`|v|² ≈ ${normText}.`, `|v|² ≈ ${normText}.`),
+        latex: `\\|v\\|^2 \\approx ${normText}`,
+      },
+      {
+        title: bi("Scale to unit norm", "Escalar a norma unitaria"),
+        detail: bi(
+          `Multiply by 1/√${normText}; the normalized squared norm is 1 within tolerance ${NUM_TOL}.`,
+          `Multiplicar por 1/√${normText}; la norma al cuadrado normalizada es 1 dentro de la tolerancia ${NUM_TOL}.`,
+        ),
+      },
+      { title: bi("Conclusion", "Conclusión"), detail: result },
+    ];
+    return proofSuccess(
+      query,
+      bi(`Interpreted as: normalization of state ${label}.`, `Interpretado como: normalización del estado ${label}.`),
+      result,
+      steps,
+      { verdict: "proved", method: methodNumeric },
+      { copyText: result.en },
+    );
+  }
+
+  if (rep.kind === "exact") {
+    const norm2 = rep.norm2;
+    const normText = ratToPlainString(norm2);
+    const target = claimedNorm ? ratMul(claimedNorm, claimedNorm) : RAT_ONE;
+    const targetText = ratToPlainString(target);
+    const claimText = claimedMatch?.[1]?.trim() ?? null;
+    const negativeClaim = claimedNorm !== null && ratCmp(claimedNorm, RAT_ZERO) < 0;
+    const holds = !negativeClaim && ratEq(norm2, target);
+    const conditionEn = claimText
+      ? `state ${label} has norm ${claimText}`
+      : `state ${label} is normalized`;
+    const conditionEs = claimText
+      ? `el estado ${label} tiene norma ${claimText}`
+      : `el estado ${label} está normalizado`;
+    const steps: CalcStep[] = [
+      {
+        title: bi("Interpretation", "Interpretación"),
+        detail: bi(
+          claimText
+            ? `Check whether ${conditionEn}.`
+            : `Check whether state ${label} has unit norm.`,
+          claimText
+            ? `Comprobar si ${conditionEs}.`
+            : `Comprobar si el estado ${label} tiene norma unitaria.`,
         ),
       },
       {
@@ -2029,13 +2329,63 @@ function solveStateNorm(statement: string, raw: string): CalcResult | null {
         ),
         latex: `\\|v\\|^2 = ${ratToLatex(norm2)}`,
       },
-      { title: bi("Counterexample", "Contraejemplo"), detail: ce },
     ];
+    if (holds) {
+      const result = bi(
+        claimText
+          ? `Proved: ${conditionEn} (|v|² = ${normText} = ${targetText}).`
+          : `Proved: state ${label} is normalized (|v|² = 1).`,
+        claimText
+          ? `Demostrado: ${conditionEs} (|v|² = ${normText} = ${targetText}).`
+          : `Demostrado: el estado ${label} está normalizado (|v|² = 1).`,
+      );
+      steps.push({
+        title: bi("Conclusion", "Conclusión"),
+        detail: result,
+        latex: claimText ? `\\|v\\|^2 = ${ratToLatex(target)}` : `\\|v\\|^2 = 1`,
+      });
+      return proofSuccess(
+        query,
+        bi(
+          claimText
+            ? `Interpreted as: norm claim for state ${label}.`
+            : `Interpreted as: normalization of state ${label}.`,
+          claimText
+            ? `Interpretado como: afirmación de norma para el estado ${label}.`
+            : `Interpretado como: normalización del estado ${label}.`,
+        ),
+        result,
+        steps,
+        { verdict: "proved", method: methodExact },
+        { copyText: result.en },
+      );
+    }
+    const ce = bi(
+      claimText
+        ? `Counterexample: |v|² = ${normText}, so |v| ≠ ${claimText} for state ${label} (expected squared norm ${targetText}).`
+        : `Counterexample: |v|² = ${normText} ≠ 1 for state ${label}.`,
+      claimText
+        ? `Contraejemplo: |v|² = ${normText}, así que |v| ≠ ${claimText} para el estado ${label} (norma al cuadrado esperada ${targetText}).`
+        : `Contraejemplo: |v|² = ${normText} ≠ 1 para el estado ${label}.`,
+    );
+    const result = bi(
+      claimText
+        ? `False: ${conditionEn} is not true (|v|² = ${normText}).`
+        : `False: state ${label} is not normalized (|v|² = ${normText} ≠ 1).`,
+      claimText
+        ? `Falso: ${conditionEs} no es cierto (|v|² = ${normText}).`
+        : `Falso: el estado ${label} no está normalizado (|v|² = ${normText} ≠ 1).`,
+    );
+    steps.push({ title: bi("Counterexample", "Contraejemplo"), detail: ce });
     return proofSuccess(
       query,
       bi(
-        `Interpreted as: normalization of state ${label}.`,
-        `Interpretado como: normalización del estado ${label}.`,
+        claimText
+          ? `Interpreted as: norm claim for state ${label}.`
+          : `Interpreted as: normalization of state ${label}.`,
+        claimText
+          ? `Interpretado como: afirmación de norma para el estado ${label}.`
+          : `Interpretado como: normalización del estado ${label}.`,
       ),
       result,
       steps,
@@ -2046,90 +2396,58 @@ function solveStateNorm(statement: string, raw: string): CalcResult | null {
 
   const norm2 = rep.norm2;
   const normText = fmtRealNum(norm2);
-  if (normAction) {
-    if (norm2 <= 1e-12) {
-      return calcError(
-        query,
-        "domain",
-        bi(
-          "Cannot normalize the zero vector.",
-          "No se puede normalizar el vector cero.",
-        ),
-      );
-    }
-    const result = bi(
-      `Proved: the normalized state of ${label} has unit norm (numeric, tolerance ${NUM_TOL}).`,
-      `Demostrado: el estado normalizado de ${label} tiene norma unitaria (numérico, tolerancia ${NUM_TOL}).`,
-    );
-    const steps: CalcStep[] = [
-      {
-        title: bi("Interpretation", "Interpretación"),
-        detail: bi(
-          `Normalization of state ${label}: scale so the squared norm is 1.`,
-          `Normalización del estado ${label}: escalar para que la norma al cuadrado sea 1.`,
-        ),
-      },
-      {
-        title: bi("Squared norm", "Norma al cuadrado"),
-        detail: bi(
-          `|v|² ≈ ${normText}.`,
-          `|v|² ≈ ${normText}.`,
-        ),
-        latex: `\\|v\\|^2 \\approx ${normText}`,
-      },
-      {
-        title: bi("Scale to unit norm", "Escalar a norma unitaria"),
-        detail: bi(
-          `Multiply by 1/√${normText}; the normalized squared norm is 1 within tolerance ${NUM_TOL}.`,
-          `Multiplicar por 1/√${normText}; la norma al cuadrado normalizada es 1 dentro de la tolerancia ${NUM_TOL}.`,
-        ),
-      },
-      {
-        title: bi("Conclusion", "Conclusión"),
-        detail: result,
-      },
-    ];
-    return proofSuccess(
-      query,
-      bi(
-        `Interpreted as: normalization of state ${label}.`,
-        `Interpretado como: normalización del estado ${label}.`,
+  const targetNum = claimedNorm
+    ? rationalApprox(ratMul(claimedNorm, claimedNorm))
+    : 1;
+  const claimText = claimedMatch?.[1]?.trim() ?? null;
+  const negativeClaim = claimedNorm !== null && ratCmp(claimedNorm, RAT_ZERO) < 0;
+  const holds = !negativeClaim && Math.abs(norm2 - targetNum) <= NUM_TOL;
+  const conditionEn = claimText
+    ? `state ${label} has norm ${claimText}`
+    : `state ${label} is normalized`;
+  const conditionEs = claimText
+    ? `el estado ${label} tiene norma ${claimText}`
+    : `el estado ${label} está normalizado`;
+  const steps: CalcStep[] = [
+    {
+      title: bi("Interpretation", "Interpretación"),
+      detail: bi(
+        claimText
+          ? `Check whether ${conditionEn}.`
+          : `Check whether state ${label} has unit norm.`,
+        claimText
+          ? `Comprobar si ${conditionEs}.`
+          : `Comprobar si el estado ${label} tiene norma unitaria.`,
       ),
-      result,
-      steps,
-      { verdict: "proved", method: methodNumeric },
-      { copyText: result.en },
-    );
-  }
-  const isUnit = Math.abs(norm2 - 1) <= NUM_TOL;
-  if (isUnit) {
+    },
+    {
+      title: bi("Squared norm", "Norma al cuadrado"),
+      detail: bi(
+        `|v|² ≈ ${normText}.`,
+        `|v|² ≈ ${normText}.`,
+      ),
+      latex: `\\|v\\|^2 \\approx ${normText}`,
+    },
+  ];
+  if (holds) {
     const result = bi(
-      `Proved: state ${label} is normalized (|v|² ≈ 1 within tolerance ${NUM_TOL}).`,
-      `Demostrado: el estado ${label} está normalizado (|v|² ≈ 1 dentro de la tolerancia ${NUM_TOL}).`,
+      claimText
+        ? `Proved: ${conditionEn} (|v|² ≈ ${normText} within tolerance ${NUM_TOL}).`
+        : `Proved: state ${label} is normalized (|v|² ≈ 1 within tolerance ${NUM_TOL}).`,
+      claimText
+        ? `Demostrado: ${conditionEs} (|v|² ≈ ${normText} dentro de la tolerancia ${NUM_TOL}).`
+        : `Demostrado: el estado ${label} está normalizado (|v|² ≈ 1 dentro de la tolerancia ${NUM_TOL}).`,
     );
-    const steps: CalcStep[] = [
-      {
-        title: bi("Interpretation", "Interpretación"),
-        detail: bi(
-          `Check whether state ${label} has unit norm.`,
-          `Comprobar si el estado ${label} tiene norma unitaria.`,
-        ),
-      },
-      {
-        title: bi("Squared norm", "Norma al cuadrado"),
-        detail: bi(`|v|² ≈ ${normText} (within tolerance ${NUM_TOL} of 1).`, `|v|² ≈ ${normText} (dentro de la tolerancia ${NUM_TOL} de 1).`),
-        latex: `\\|v\\|^2 \\approx ${normText}`,
-      },
-      {
-        title: bi("Conclusion", "Conclusión"),
-        detail: result,
-      },
-    ];
+    steps.push({ title: bi("Conclusion", "Conclusión"), detail: result });
     return proofSuccess(
       query,
       bi(
-        `Interpreted as: normalization of state ${label}.`,
-        `Interpretado como: normalización del estado ${label}.`,
+        claimText
+          ? `Interpreted as: norm claim for state ${label}.`
+          : `Interpreted as: normalization of state ${label}.`,
+        claimText
+          ? `Interpretado como: afirmación de norma para el estado ${label}.`
+          : `Interpretado como: normalización del estado ${label}.`,
       ),
       result,
       steps,
@@ -2138,31 +2456,160 @@ function solveStateNorm(statement: string, raw: string): CalcResult | null {
     );
   }
   const ce = bi(
-    `Counterexample: |v|² ≈ ${normText} ≠ 1 for state ${label} (tolerance ${NUM_TOL}).`,
-    `Contraejemplo: |v|² ≈ ${normText} ≠ 1 para el estado ${label} (tolerancia ${NUM_TOL}).`,
+    claimText
+      ? `Counterexample: |v|² ≈ ${normText}, so |v| ≠ ${claimText} for state ${label} (tolerance ${NUM_TOL}).`
+      : `Counterexample: |v|² ≈ ${normText} ≠ 1 for state ${label} (tolerance ${NUM_TOL}).`,
+    claimText
+      ? `Contraejemplo: |v|² ≈ ${normText}, así que |v| ≠ ${claimText} para el estado ${label} (tolerancia ${NUM_TOL}).`
+      : `Contraejemplo: |v|² ≈ ${normText} ≠ 1 para el estado ${label} (tolerancia ${NUM_TOL}).`,
   );
   const result = bi(
-    `False: state ${label} is not normalized (|v|² ≈ ${normText} ≠ 1).`,
-    `Falso: el estado ${label} no está normalizado (|v|² ≈ ${normText} ≠ 1).`,
+    claimText
+      ? `False: ${conditionEn} is not true (|v|² ≈ ${normText}).`
+      : `False: state ${label} is not normalized (|v|² ≈ ${normText} ≠ 1).`,
+    claimText
+      ? `Falso: ${conditionEs} no es cierto (|v|² ≈ ${normText}).`
+      : `Falso: el estado ${label} no está normalizado (|v|² ≈ ${normText} ≠ 1).`,
   );
+  steps.push({ title: bi("Counterexample", "Contraejemplo"), detail: ce });
   return proofSuccess(
     query,
     bi(
-      `Interpreted as: normalization of state ${label}.`,
-      `Interpretado como: normalización del estado ${label}.`,
+      claimText
+        ? `Interpreted as: norm claim for state ${label}.`
+        : `Interpreted as: normalization of state ${label}.`,
+      claimText
+        ? `Interpretado como: afirmación de norma para el estado ${label}.`
+        : `Interpretado como: normalización del estado ${label}.`,
     ),
     result,
-    [
-      {
-        title: bi("Squared norm", "Norma al cuadrado"),
-        detail: bi(`|v|² ≈ ${normText}.`, `|v|² ≈ ${normText}.`),
-        latex: `\\|v\\|^2 \\approx ${normText}`,
-      },
-      { title: bi("Counterexample", "Contraejemplo"), detail: ce },
-    ],
+    steps,
     { verdict: "false", method: methodNumeric, counterexample: ce },
     { copyText: result.en },
   );
+}
+
+function extractQutritNegation(statement: string): { inner: string; negated: boolean } {
+  let s = statement;
+  let negated = false;
+  s = s.replace(
+    /^\s*(?:it\s+is\s+not\s+true\s+that|no\s+es\s+cierto\s+que)\s+/i,
+    () => {
+      negated = !negated;
+      return "";
+    },
+  );
+  const notEqualMatches = s.match(/≠|!=/g);
+  if (notEqualMatches) {
+    if (notEqualMatches.length % 2 === 1) negated = !negated;
+    s = s.replace(/≠|!=/g, "=");
+  }
+  s = s.replace(/\b(?:is|es)\s+not\s+true\b/gi, () => {
+    negated = !negated;
+    return "";
+  });
+  s = s.replace(/\b(?:is|are|isn't|aren't)\s+not\b|\b(?:isn't|aren't)\b/gi, (m) => {
+    negated = !negated;
+    const lower = m.toLowerCase();
+    if (lower.startsWith("is") || lower.startsWith("isn")) return "is";
+    return "are";
+  });
+  s = s.replace(/\bno\s+(?:es|son)\b/gi, (m) => {
+    negated = !negated;
+    return m.toLowerCase().includes("son") ? "son" : "es";
+  });
+  s = s.replace(/\bno\s+(?:está|esta)\b/gi, () => {
+    negated = !negated;
+    return "está";
+  });
+  s = s.replace(
+    /\b(?:not|no)\s+(?=unitary|unitari|normaliz|normali|norm\b|norma\b|unit\b)/gi,
+    () => {
+      negated = !negated;
+      return "";
+    },
+  );
+  return { inner: s.replace(/\s+/g, " ").trim(), negated };
+}
+
+function invertProofResult(
+  inner: CalcSuccess,
+  raw: string,
+  original: string,
+): CalcSuccess {
+  const proof = inner.proof;
+  if (!proof) return inner;
+  if (proof.verdict === "unproved") {
+    return {
+      ...inner,
+      query: queryOf(original, raw),
+      proof: { ...proof, verdict: "unproved" },
+    };
+  }
+  const stripPrefix = (text: string, prefix: string): string => {
+    const trimmed = text.trim();
+    return trimmed.toLowerCase().startsWith(prefix.toLowerCase())
+      ? trimmed.slice(prefix.length).trim()
+      : trimmed;
+  };
+  if (proof.verdict === "proved") {
+    const factEn = stripPrefix(inner.result.en, "Proved:");
+    const factEs = stripPrefix(inner.result.es, "Demostrado:");
+    const ce = bi(
+      `Negation fails: ${factEn}`,
+      `La negación falla: ${factEs}`,
+    );
+    const result = bi(
+      `False: the negated statement does not hold; ${factEn}`,
+      `Falso: la afirmación negada no se cumple; ${factEs}`,
+    );
+    return {
+      ...inner,
+      query: queryOf(original, raw),
+      interpretation: bi(
+        `Negated statement: ${inner.interpretation.en}`,
+        `Afirmación negada: ${inner.interpretation.es}`,
+      ),
+      result,
+      steps: capSteps([
+        ...inner.steps,
+        { title: bi("Negation", "Negación"), detail: result },
+      ]),
+      proof: { verdict: "false", method: proof.method, counterexample: ce },
+      copyText: result.en,
+    };
+  }
+  const evidenceEn =
+    proof.counterexample?.en ?? stripPrefix(inner.result.en, "False:");
+  const evidenceEs =
+    proof.counterexample?.es ?? stripPrefix(inner.result.es, "Falso:");
+  const result = bi(
+    `Proved: the negated statement holds; ${evidenceEn}`,
+    `Demostrado: la afirmación negada se cumple; ${evidenceEs}`,
+  );
+  return {
+    ...inner,
+    query: queryOf(original, raw),
+    interpretation: bi(
+      `Negated statement: ${inner.interpretation.en}`,
+      `Afirmación negada: ${inner.interpretation.es}`,
+    ),
+    result,
+    steps: capSteps([
+      ...inner.steps,
+      { title: bi("Negation", "Negación"), detail: result },
+    ]),
+    proof: { verdict: "proved", method: proof.method },
+    copyText: result.en,
+  };
+}
+
+function solveQutritPositive(statement: string, raw: string): CalcResult | null {
+  const unitary = solveUnitarity(statement, raw);
+  if (unitary) return unitary;
+  const stateNorm = solveStateNorm(statement, raw);
+  if (stateNorm) return stateNorm;
+  return solveMatrixEquation(statement, raw);
 }
 
 export function solveProofQutrit(statement: string, raw: string): CalcResult | null {
@@ -2172,13 +2619,20 @@ export function solveProofQutrit(statement: string, raw: string): CalcResult | n
     if (!s) return null;
     if (s.length > CALC_LIMITS.maxInputChars) return null;
 
-    const unitary = solveUnitarity(s, raw);
-    if (unitary) return unitary;
-    const stateNorm = solveStateNorm(s, raw);
-    if (stateNorm) return stateNorm;
-    const equation = solveMatrixEquation(s, raw);
-    if (equation) return equation;
-    return null;
+    const parts = splitProofConjunction(s);
+    if (parts) {
+      const results = parts.map((part) => solveProofQutrit(part, raw));
+      if (results.some((result) => result === null)) return null;
+      return combineProofConjunction(queryOf(s, raw), parts, results as CalcResult[]);
+    }
+    const negation = extractQutritNegation(s);
+    if (negation.negated) {
+      const inner = solveQutritPositive(negation.inner, raw);
+      if (!inner) return null;
+      if (inner.ok && inner.proof) return invertProofResult(inner, raw, s);
+      return inner;
+    }
+    return solveQutritPositive(s, raw);
   } catch (err) {
     const query =
       typeof raw === "string" && raw.trim().length > 0

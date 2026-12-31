@@ -2,6 +2,7 @@ import { calcError, type CalcResult, type Localized } from "./types";
 import { solveProofAlgebra } from "./proof-algebra";
 import { solveProofCpu, solveProofTernary } from "./proof-ternary";
 import { solveProofQutrit } from "./proof-qutrit";
+import { combineProofConjunction, splitProofConjunction } from "./proof-combine";
 
 const TRIGGERS = [
   "demuestra que",
@@ -24,8 +25,11 @@ const PROOF_HINT: Localized = {
   es: "Prueba: demuestra que (x+1)^2 = x^2+2x+1, demuestra que la suma de k desde 1 hasta n = n(n+1)/2, demuestra que NEG(NEG(a)) = a, demuestra que H3_DAG H3 = I, o demuestra que el rango T9 es de -9841 a 9841.",
 };
 
-const TRAILING_QUALIFIER =
-  /(?:^|[\s,]+)(?:for\s+(?:all|every|any)|para\s+(?:todo|toda|todos|todas)|∀|\\forall)\s*[^=]*$/i;
+const TRAILING_QUALIFIERS: readonly RegExp[] = [
+  /(?:^|[\s,]+)(?:(?:for\s+(?:all|every|any)|para\s+(?:todo|toda|todos|todas))\s+.+|(?:∀|\\forall)\s*.*)$/i,
+  /(?:^|[\s,]+)(?:where|donde)\s+[A-Za-z][A-Za-z0-9_\s,]*?\s+(?:is|es|are|son)\s+(?:a\s+|an\s+|un\s+|una\s+)?(?:real(?:es)?|integer(?:s)?|entero(?:s)?|entera(?:s)?|natural(?:es)?|n[uú]meros?\s+real(?:es)?)(?:\s+numbers?)?\s*$/i,
+  /(?:^|[\s,]+)(?:for|para)\s+[A-Za-z]\s*(?:>=|≥|>|<=|≤|<)\s*-?\d+\s*$/i,
+];
 
 const CPU_RE =
   /\bt9\b|9[-\s]?trits?\b|\bregister(?:s)?\b|\bregistros?\b|\bprogram(?:a|me|s)?\b|\bends?\s+(?:with|at)\b|\btermina\s+(?:con|en)\b|\bfinaliza\s+con\b|\bacaba\s+con\b/i;
@@ -62,14 +66,45 @@ function stripTrigger(q: string): string | null {
   return null;
 }
 
+function stripTrailingPunctuation(statement: string): string {
+  return statement.replace(/[.?!]+\s*$/, "").trim();
+}
+
 function stripTrailingQualifiers(statement: string): string {
   let s = statement.trim();
-  for (let i = 0; i < 2; i++) {
-    const next = s.replace(TRAILING_QUALIFIER, "").trim();
-    if (next === s) break;
-    s = next;
+  for (let i = 0; i < 4; i++) {
+    const before = s;
+    s = stripTrailingPunctuation(s);
+    for (const re of TRAILING_QUALIFIERS) {
+      const next = s.replace(re, "").trim();
+      if (next !== s) {
+        s = next;
+        break;
+      }
+    }
+    if (s === before) break;
   }
-  return s;
+  return stripTrailingPunctuation(s);
+}
+
+function runEngines(statement: string, raw: string): CalcResult | null {
+  for (const engine of route(statement)) {
+    try {
+      const result = engine.run(statement, raw);
+      if (result) return result;
+    } catch {
+      return calcError(
+        raw,
+        "syntax",
+        {
+          en: "The proof could not be completed.",
+          es: "No se pudo completar la demostración.",
+        },
+        PROOF_HINT,
+      );
+    }
+  }
+  return null;
 }
 
 function route(statement: string): Engine[] {
@@ -105,22 +140,24 @@ export function solveProof(q: string): CalcResult | null {
         PROOF_HINT,
       );
     }
-    for (const engine of route(statement)) {
-      try {
-        const result = engine.run(statement, q);
-        if (result) return result;
-      } catch {
+    const parts = splitProofConjunction(statement);
+    if (parts) {
+      const results = parts.map((part) => runEngines(part, q));
+      if (results.some((result) => result === null)) {
         return calcError(
           q,
-          "syntax",
+          "unsupported",
           {
-            en: "The proof could not be completed.",
-            es: "No se pudo completar la demostración.",
+            en: "I couldn't check every part of this conjunction.",
+            es: "No pude comprobar todas las partes de esta conjunción.",
           },
           PROOF_HINT,
         );
       }
+      return combineProofConjunction(q, parts, results as CalcResult[]);
     }
+    const result = runEngines(statement, q);
+    if (result) return result;
     return calcError(
       q,
       "unsupported",

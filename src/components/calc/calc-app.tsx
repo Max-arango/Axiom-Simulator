@@ -184,6 +184,7 @@ function ResultView({ result, lang, copied, fallbackText, onCopyResult, onShare 
             </span>
             <span className="text-sm text-graphite" data-testid="calc-proof-method">
               <span className="mono-label mr-2 text-graphite">{t(CALC_UI.method)}</span>
+              {" "}
               {t(result.proof.method)}
             </span>
           </div>

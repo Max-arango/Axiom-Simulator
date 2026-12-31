@@ -18,6 +18,7 @@ import {
   type CpuState,
   type TrapReason,
 } from "@/lib/cpu";
+import { combineProofConjunction, splitProofConjunction } from "./proof-combine";
 import {
   CALC_LIMITS,
   calcError,
@@ -287,28 +288,37 @@ function queryOf(statement: string, raw: string): string {
   return raw.trim().length > 0 ? raw : statement;
 }
 
-function repProperty(statement: string): "flip" | "sumzero" | null {
+type RepPropertyKind = "flip" | "sumzero";
+
+function repProperty(
+  statement: string,
+): { kind: RepPropertyKind; negated: boolean } | "unsupported" | null {
   const lower = statement.toLowerCase();
   const tritWord =
     /\btrits?\b/.test(lower) || /ternar/.test(lower) || /\bword\b/.test(lower);
   const mentionsNegation =
     /\b(?:negat(?:e|es|ed|ing|ion)|negaci[oó]n|negar|niega|opuesto|opposite)\b/.test(lower);
   if (!mentionsNegation) return null;
-  if (
+  const isFlip =
     /\b(?:flip|flips|flipping|invert|inverts|inverting|swap|swaps|change|changes|turn|turns|reverse|reverses|inviert\w*|voltea\w*|cambia\w*)\b/.test(
       lower,
-    ) &&
-    tritWord
-  ) {
-    return "flip";
-  }
-  if (
+    ) && tritWord;
+  const isSumZero =
     /\b(?:sum|sums|add|adds|plus|suma\w*|a[nñ]ad\w*)\b/.test(lower) &&
-    /\b(?:zero|cero)\b|(?:=\s*0\b)/.test(lower)
+    (/\b(?:zero|cero)\b/.test(lower) || /(?:=\s*0\b)/.test(lower));
+  if (!isFlip && !isSumZero) return null;
+  if (
+    /\b(?:only|some|most|many|half|occasionally|sometimes|solo|sólo|algun[oa]s?|mitad|pocos|varios)\b/.test(
+      lower,
+    )
   ) {
-    return "sumzero";
+    return "unsupported";
   }
-  return null;
+  const negated =
+    /\b(?:does\s+not|doesn't|do\s+not|don't|is\s+not|isn't|not|never|no|nunca)\b/.test(
+      lower,
+    );
+  return { kind: isFlip ? "flip" : "sumzero", negated };
 }
 
 function padded9(n: number): TritValue[] {
@@ -321,7 +331,8 @@ function padded9(n: number): TritValue[] {
 function solveRepProperty(
   statement: string,
   raw: string,
-  kind: "flip" | "sumzero",
+  kind: RepPropertyKind,
+  negated: boolean,
 ): CalcResult {
   const query = queryOf(statement, raw);
   const count = MAX_WORD - MIN_WORD + 1;
@@ -364,9 +375,21 @@ function solveRepProperty(
     `Comprobación exhaustiva sobre todas las palabras de 9 trits (${MIN_WORD} a ${MAX_WORD}, ${count} valores)`,
   );
   const propertyEn =
-    kind === "flip" ? "negation flips every trit" : "a number and its negation sum to zero";
+    kind === "flip"
+      ? negated
+        ? "negation does not flip every trit"
+        : "negation flips every trit"
+      : negated
+        ? "a number and its negation do not sum to zero"
+        : "a number and its negation sum to zero";
   const propertyEs =
-    kind === "flip" ? "la negación invierte cada trit" : "un número y su negación suman cero";
+    kind === "flip"
+      ? negated
+        ? "la negación no invierte cada trit"
+        : "la negación invierte cada trit"
+      : negated
+        ? "un número y su negación no suman cero"
+        : "un número y su negación suman cero";
   const steps: CalcStep[] = [
     {
       title: bi("Interpretation", "Interpretación"),
@@ -394,11 +417,32 @@ function solveRepProperty(
       ),
     },
   ];
-  if (counterexample) {
-    const ce = counterexample as { n: number; detail: Localized };
+  const baseHolds = counterexample === null;
+  const holds = negated ? !baseHolds : baseHolds;
+  if (!holds) {
+    let ceDetail: Localized;
+    if (counterexample) {
+      ceDetail = counterexample.detail;
+    } else {
+      const witness = 1;
+      const wtrits = padded9(witness);
+      const wneg = wtrits.map((t) => (0 - t) as TritValue);
+      if (kind === "flip") {
+        ceDetail = bi(
+          `n = ${witness}: trits ${wtrits.map(tritName).join("")} negate to ${wneg.map(tritName).join("")}, matching the trits of ${-witness}; negation does flip every trit.`,
+          `n = ${witness}: los trits ${wtrits.map(tritName).join("")} niegan a ${wneg.map(tritName).join("")}, que coinciden con los trits de ${-witness}; la negación sí invierte cada trit.`,
+        );
+      } else {
+        const sum = addTrace(wtrits as Trit[], padded9(-witness) as Trit[]).result;
+        ceDetail = bi(
+          `n = ${witness}: ${wtrits.map(tritName).join("")} + ${padded9(-witness).map(tritName).join("")} = ${sum.map(tritName).join("")} (zero); a number and its negation do sum to zero.`,
+          `n = ${witness}: ${wtrits.map(tritName).join("")} + ${padded9(-witness).map(tritName).join("")} = ${sum.map(tritName).join("")} (cero); un número y su negación sí suman cero.`,
+        );
+      }
+    }
     const result = bi(
-      `False: ${propertyEn} fails at n = ${ce.n}.`,
-      `Falso: ${propertyEs} falla en n = ${ce.n}.`,
+      `False: ${propertyEn} fails. ${ceDetail.en}`,
+      `Falso: ${propertyEs} falla. ${ceDetail.es}`,
     );
     return proofSuccess(
       query,
@@ -409,9 +453,9 @@ function solveRepProperty(
       result,
       [
         ...steps,
-        { title: bi("Counterexample", "Contraejemplo"), detail: ce.detail },
+        { title: bi("Counterexample", "Contraejemplo"), detail: ceDetail },
       ],
-      { verdict: "false", method, counterexample: ce.detail },
+      { verdict: "false", method, counterexample: ceDetail },
       { lab: "ternary", href: "/ternary" },
     );
   }
@@ -864,6 +908,34 @@ function solveProgramClaim(statement: string, raw: string): CalcResult | null {
     headers: [bi("Register", "Registro"), bi("Decimal", "Decimal"), bi("T9", "T9")],
     rows: cpu.registers.map((v, i) => [`R${i}`, String(v), formatTrits9(v, "T01")]),
   };
+  if (runResult.trap || !runResult.halted) {
+    const reason = runResult.trap
+      ? status
+      : bi(
+          "Execution did not halt normally.",
+          "La ejecución no se detuvo normalmente.",
+        );
+    const ce = bi(
+      `Execution did not halt normally: ${reason.en} Claimed ${claimedText} is not established.`,
+      `La ejecución no se detuvo normalmente: ${reason.es} No se establece ${claimedText}.`,
+    );
+    const result = bi(
+      `False: ${reason.en} The program did not finish normally, so the claimed final state (${claimedText}) is not proved.`,
+      `Falso: ${reason.es} El programa no terminó normalmente, así que el estado final afirmado (${claimedText}) no queda demostrado.`,
+    );
+    return proofSuccess(
+      query,
+      bi(
+        "Interpreted as: Axiom-T9 program result checked by execution.",
+        "Interpretado como: resultado de programa Axiom-T9 comprobado por ejecución.",
+      ),
+      result,
+      [...steps, { title: bi("Trap", "Trampa"), detail: ce }],
+      { verdict: "false", method, counterexample: ce },
+      { lab: "cpu", href: "/cpu" },
+      { table: registers },
+    );
+  }
   if (mismatches.length > 0) {
     const ce = bi(
       `Claimed ${claimedText}, but execution gives ${actualText}.`,
@@ -913,8 +985,24 @@ export function solveProofTernary(statement: string, raw: string): CalcResult | 
     if (typeof statement !== "string") return null;
     const s = statement.trim();
     if (!s) return null;
+    const parts = splitProofConjunction(s);
+    if (parts) {
+      const results = parts.map((part) => solveProofTernary(part, raw));
+      if (results.some((result) => result === null)) return null;
+      return combineProofConjunction(queryOf(s, raw), parts, results as CalcResult[]);
+    }
     const prop = repProperty(s);
-    if (prop) return solveRepProperty(s, raw, prop);
+    if (prop === "unsupported") {
+      return calcError(
+        queryOf(s, raw),
+        "unsupported",
+        bi(
+          "Only the statement that negation flips every trit is supported for this ternary representation fact.",
+          "Para este hecho de representación ternaria solo se admite la afirmación de que la negación invierte cada trit.",
+        ),
+      );
+    }
+    if (prop) return solveRepProperty(s, raw, prop.kind, prop.negated);
     return solveLogicStatement(s, raw, s.replace(/\s+/g, " "));
   } catch {
     return calcError(

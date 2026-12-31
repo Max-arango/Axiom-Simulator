@@ -222,3 +222,104 @@ describe("proof examples all compute", () => {
     }
   });
 });
+
+describe("proof soundness regressions (P0/P1/P2)", () => {
+  function verdictOf(query: string): string | undefined {
+    const res = okProof(evaluateQuery(query));
+    return res.proof?.verdict;
+  }
+
+  it("checks both sides of qutrit and algebra conjunctions", () => {
+    expect(verdictOf("prove H3 is unitary and X3^2 = Z3")).toBe("false");
+    expect(verdictOf("prove H3 is unitary and 1 = 2")).toBe("false");
+    expect(verdictOf("prove H3 is unitary; X3^2 = Z3")).toBe("false");
+    expect(verdictOf("prove H3 is unitary and X3^3 = I")).toBe("proved");
+  });
+
+  it("handles qutrit unitarity negation correctly", () => {
+    expect(verdictOf("prove H3 is not unitary")).toBe("false");
+    expect(verdictOf("prove X3 is not unitary")).toBe("false");
+    expect(verdictOf("prove X3^2 = I is not true")).toBe("proved");
+    expect(verdictOf("prove X3^3 = I is not true")).toBe("false");
+  });
+
+  it("honors qutrit state norm claims, gate prefixes and negations", () => {
+    expect(verdictOf("prove H3|0> is not normalized")).toBe("false");
+    expect(verdictOf("prove H3|0> has norm 2")).toBe("false");
+    const conj = okProof(
+      evaluateQuery("prove H3|0> is normalized and X3 is not unitary"),
+    );
+    expect(conj.proof?.verdict).toBe("false");
+  });
+
+  it("does not prove trapped or non-halting T9 programs", () => {
+    for (const query of [
+      "prove\nLDI R0, 5\nPOP R1\nends with R0 = 5",
+      "prove\nLDI R0, 0\nJMP 0\nends with R0 = 0",
+      "prove\nLDI R0, 5\nends with R0 = 5",
+    ]) {
+      const res = okProof(evaluateQuery(query));
+      expect(res.proof?.verdict).toBe("false");
+    }
+  });
+
+  it("checks ternary negation claims and rejects unsupported qualifiers", () => {
+    expect(verdictOf("prove negation does not flip every trit")).toBe("false");
+    const unsupported = evaluateQuery("prove negation flips only some trits");
+    expect(unsupported.ok).toBe(false);
+    if (!unsupported.ok) expect(unsupported.code).toBe("unsupported");
+  });
+
+  it("supports sqrt and rejects arbitrary multi-letter identifiers", () => {
+    expect(verdictOf("prove sqrt(4) = 2")).toBe("proved");
+    expect(verdictOf("prove 2 = sqrt(4)")).toBe("proved");
+    expect(verdictOf("prove sqrt(x^2) = x")).toBe("false");
+    const unknown = evaluateQuery("prove FOO(a) = a");
+    expect(unknown.ok).toBe(false);
+    if (!unknown.ok) expect(unknown.code).toBe("unsupported");
+  });
+
+  it("states denominator domain conditions for rational identities in EN and ES", () => {
+    const en = okProof(evaluateQuery("prove x/x = 1"));
+    expect(en.proof?.verdict).toBe("proved");
+    expect(`${en.interpretation.en} ${en.result.en}`).toContain("denominators are nonzero");
+    const en2 = okProof(evaluateQuery("prove (x^2-1)/(x-1) = x+1"));
+    expect(en2.proof?.verdict).toBe("proved");
+    expect(`${en2.interpretation.en} ${en2.result.en}`).toContain("denominators are nonzero");
+    const es = okProof(evaluateQuery("demuestra que x/x = 1"));
+    expect(es.proof?.verdict).toBe("proved");
+    expect(`${es.interpretation.es} ${es.result.es}`).toContain("distintos de cero");
+  });
+
+  it("proves constant geometric sums without a false ratio condition", () => {
+    const res = okProof(evaluateQuery("prove sum 1^k from 0 to n = n+1"));
+    expect(res.proof?.verdict).toBe("proved");
+    expect(res.result.en).not.toContain("≠ 1");
+  });
+
+  it("strips trailing punctuation/domain qualifiers and rejects unknown qualifiers", () => {
+    for (const query of [
+      "prove (x+1)^2 = x^2+2x+1.",
+      "prove (x+1)^2 = x^2+2x+1?",
+      "prove (x+1)^2 = x^2+2x+1!",
+      "prove (x+1)^2 = x^2+2x+1 where x is real",
+      "prove (x+1)^2 = x^2+2x+1 for n >= 1",
+    ]) {
+      expect(verdictOf(query)).toBe("proved");
+    }
+    const unknown = evaluateQuery("prove (x+1)^2 = x^2+2x+1 under the sea");
+    expect(unknown.ok).toBe(false);
+    if (!unknown.ok) expect(unknown.code).toBe("unsupported");
+  });
+
+  it("checks chained equalities and algebra conjunctions", () => {
+    expect(verdictOf("prove x+1 = 1+x = x+1")).toBe("proved");
+    expect(verdictOf("prove x+1 = 1+x and x*0 = 0")).toBe("proved");
+    expect(
+      verdictOf(
+        "prove (x+1)^2 = x^2+2x+1 and (a+b)(a-b) = a^2-b^2",
+      ),
+    ).toBe("proved");
+    expect(verdictOf("prove x+1 = 1+x and 1 = 2")).toBe("false");
+  });
+});

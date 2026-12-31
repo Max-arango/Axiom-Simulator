@@ -1,5 +1,6 @@
 import { CALC_LIMITS, calcError, capSteps, type CalcResult, type CalcStep, type Localized } from "./types";
 import { normalizeQuery } from "./normalize";
+import { combineProofConjunction, splitProofConjunction } from "./proof-combine";
 import {
   RAT_ONE,
   RAT_ZERO,
@@ -61,6 +62,7 @@ function syntaxErr(): ProofError {
 type Ast =
   | { readonly kind: "num"; readonly value: Rational }
   | { readonly kind: "var"; readonly name: string }
+  | { readonly kind: "func"; readonly name: "sqrt" | "abs"; readonly arg: Ast }
   | { readonly kind: "neg"; readonly arg: Ast }
   | { readonly kind: "bin"; readonly op: "+" | "-" | "*" | "/" | "^"; readonly left: Ast; readonly right: Ast };
 
@@ -90,9 +92,11 @@ function tokenize(input: string): Token[] {
       i = j;
       continue;
     }
-    if (/[A-Za-z]/.test(ch)) {
-      toks.push({ kind: "var", text: ch });
-      i++;
+    if (/[A-Za-z_]/.test(ch)) {
+      let j = i + 1;
+      while (j < input.length && /[A-Za-z0-9_]/.test(input[j])) j++;
+      toks.push({ kind: "var", text: input.slice(i, j) });
+      i = j;
       continue;
     }
     if (ch === "(") {
@@ -143,6 +147,10 @@ class AstParser {
 
   private peek(): Token {
     return this.toks[this.pos];
+  }
+
+  private peekNext(): Token | undefined {
+    return this.toks[this.pos + 1];
   }
 
   private take(): Token {
@@ -234,6 +242,24 @@ class AstParser {
       return { kind: "num", value: parseNumber(t.text) };
     }
     if (t.kind === "var") {
+      const lower = t.text.toLowerCase();
+      if ((lower === "sqrt" || lower === "abs") && this.peekNext()?.kind === "lpar") {
+        this.take();
+        this.take();
+        this.enter();
+        const arg = this.parseAdd();
+        this.leave();
+        if (this.peek().kind !== "rpar") throw syntaxErr();
+        this.take();
+        return { kind: "func", name: lower, arg };
+      }
+      if (t.text.length !== 1) {
+        throw new ProofError(
+          "unsupported",
+          `Unsupported identifier "${t.text}"; only single-letter variables and sqrt/abs are supported.`,
+          `Identificador no admitido "${t.text}"; solo se admiten variables de una letra y sqrt/abs.`,
+        );
+      }
       this.take();
       return { kind: "var", name: t.text };
     }
@@ -256,12 +282,43 @@ function parseAst(input: string): Ast {
   return new AstParser(tokenize(trimmed)).parse();
 }
 
+function bigintSqrt(n: bigint): bigint | null {
+  if (n < 0n) return null;
+  if (n === 0n) return 0n;
+  let x = n;
+  let y = (x + 1n) / 2n;
+  while (y < x) {
+    x = y;
+    y = (x + n / x) / 2n;
+  }
+  return x * x === n ? x : null;
+}
+
+function rationalSqrt(r: Rational): Rational | null {
+  if (r.n < 0n) return null;
+  const sn = bigintSqrt(r.n);
+  const sd = bigintSqrt(r.d);
+  if (sn === null || sd === null) return null;
+  return rat(sn, sd);
+}
+
+function sqrtUnsupportedErr(): ProofError {
+  return new ProofError(
+    "unsupported",
+    "Only square roots of exact rational perfect squares are supported in proof identities.",
+    "En las identidades solo se admiten raíces cuadradas exactas de cuadrados racionales perfectos.",
+  );
+}
+
 function collectVars(ast: Ast, out: Set<string>): void {
   switch (ast.kind) {
     case "num":
       return;
     case "var":
       out.add(ast.name);
+      return;
+    case "func":
+      collectVars(ast.arg, out);
       return;
     case "neg":
       collectVars(ast.arg, out);
@@ -279,6 +336,8 @@ function substituteVar(ast: Ast, name: string, replacement: Ast): Ast {
       return ast;
     case "var":
       return ast.name === name ? replacement : ast;
+    case "func":
+      return { kind: "func", name: ast.name, arg: substituteVar(ast.arg, name, replacement) };
     case "neg":
       return { kind: "neg", arg: substituteVar(ast.arg, name, replacement) };
     case "bin":
@@ -297,6 +356,12 @@ function evalConstAst(ast: Ast): Rational | null {
       return ast.value;
     case "var":
       return null;
+    case "func": {
+      const v = evalConstAst(ast.arg);
+      if (v === null) return null;
+      if (ast.name === "abs") return v.n < 0n ? ratNeg(v) : v;
+      return rationalSqrt(v);
+    }
     case "neg": {
       const v = evalConstAst(ast.arg);
       return v === null ? null : ratNeg(v);
@@ -353,6 +418,11 @@ function linearInVar(ast: Ast, varName: string): { a: bigint; b: bigint } | null
       return isInteger(ast.value) ? { a: 0n, b: ast.value.n } : null;
     case "var":
       return ast.name === varName ? { a: 1n, b: 0n } : null;
+    case "func": {
+      const v = evalConstAst(ast);
+      if (v === null || !isInteger(v)) return null;
+      return { a: 0n, b: v.n };
+    }
     case "neg": {
       const v = linearInVar(ast.arg, varName);
       return v === null ? null : { a: -v.a, b: -v.b };
@@ -391,6 +461,12 @@ function evalAst(ast: Ast, env: ReadonlyMap<string, Rational>): Rational | null 
       return ast.value;
     case "var":
       return env.get(ast.name) ?? null;
+    case "func": {
+      const v = evalAst(ast.arg, env);
+      if (v === null) return null;
+      if (ast.name === "abs") return v.n < 0n ? ratNeg(v) : v;
+      return rationalSqrt(v);
+    }
     case "neg": {
       const v = evalAst(ast.arg, env);
       return v === null ? null : ratNeg(v);
@@ -427,6 +503,10 @@ function astToLatex(ast: Ast): string {
       return ratToLatex(ast.value);
     case "var":
       return ast.name;
+    case "func":
+      return ast.name === "sqrt"
+        ? `\\sqrt{${astToLatex(ast.arg)}}`
+        : `\\left|${astToLatex(ast.arg)}\\right|`;
     case "neg":
       return `-${astToLatex(ast.arg)}`;
     case "bin": {
@@ -753,6 +833,11 @@ function astToRatPoly(ast: Ast, vars: readonly string[]): RatPoly {
       return ratPolyConst(vars, ast.value);
     case "var":
       return ratPolyFromPoly(polyVar(vars, ast.name));
+    case "func": {
+      const v = evalConstAst(ast);
+      if (v === null) throw sqrtUnsupportedErr();
+      return ratPolyConst(vars, v);
+    }
     case "neg":
       return ratPolyNeg(astToRatPoly(ast.arg, vars));
     case "bin": {
@@ -870,19 +955,49 @@ function isRationalExpression(a: RatPoly): boolean {
   return polyDegree(a.den) > 0;
 }
 
-function solveIdentity(statement: string, raw: string): CalcResult | null {
-  const eqIdx = statement.indexOf("=");
-  if (eqIdx < 0) return null;
-  if (statement.indexOf("=", eqIdx + 1) >= 0) return null;
-  const leftText = statement.slice(0, eqIdx).trim();
-  const rightText = statement.slice(eqIdx + 1).trim();
-  if (leftText.length === 0 || rightText.length === 0) return null;
+function splitEqualitySides(statement: string): string[] | null {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < statement.length; i++) {
+    const ch = statement[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") {
+      depth--;
+      if (depth < 0) return null;
+    } else if (depth === 0 && (ch === "=" || ch === "≡")) {
+      if (ch === "=" && statement[i - 1] === "!") return null;
+      parts.push(statement.slice(start, i).trim());
+      if (ch === "=" && statement[i + 1] === "=") i++;
+      start = i + 1;
+    }
+  }
+  if (depth !== 0) return null;
+  parts.push(statement.slice(start).trim());
+  if (parts.length < 2 || parts.some((part) => part.length === 0)) return null;
+  return parts;
+}
 
-  const leftAst = parseAst(leftText);
-  const rightAst = parseAst(rightText);
+function containsNonConstFunc(ast: Ast): boolean {
+  switch (ast.kind) {
+    case "num":
+    case "var":
+      return false;
+    case "func":
+      return evalConstAst(ast.arg) === null || containsNonConstFunc(ast.arg);
+    case "neg":
+      return containsNonConstFunc(ast.arg);
+    case "bin":
+      return containsNonConstFunc(ast.left) || containsNonConstFunc(ast.right);
+  }
+}
+
+function solveRadicalIdentity(
+  raw: string,
+  asts: readonly Ast[],
+): CalcResult | null {
   const varSet = new Set<string>();
-  collectVars(leftAst, varSet);
-  collectVars(rightAst, varSet);
+  for (const ast of asts) collectVars(ast, varSet);
   if (varSet.size > MAX_VARS) {
     throw limitErr(
       `Too many variables (max ${MAX_VARS}).`,
@@ -890,50 +1005,172 @@ function solveIdentity(statement: string, raw: string): CalcResult | null {
     );
   }
   const vars = Array.from(varSet).sort();
-  const left = astToRatPoly(leftAst, vars);
-  const right = astToRatPoly(rightAst, vars);
-  assertDegreeLimit(left);
-  assertDegreeLimit(right);
+  const samples = [-3, -2, -1, 0, 1, 2, 3].map((n) => rat(BigInt(n), 1n));
+  const method: Localized = {
+    en: "Radical counterexample check",
+    es: "Comprobación de contraejemplo con radicales",
+  };
+  let mismatch: { values: Rational[]; left: Rational; right: Rational } | null = null;
+  const check = (index: number, values: Rational[]): void => {
+    if (mismatch) return;
+    if (index === vars.length) {
+      const env = new Map<string, Rational>();
+      vars.forEach((name, i) => env.set(name, values[i]));
+      const lhs = evalAst(asts[0], env);
+      const rhs = evalAst(asts[1], env);
+      if (lhs !== null && rhs !== null && !ratEq(lhs, rhs)) {
+        mismatch = { values: [...values], left: lhs, right: rhs };
+      }
+      return;
+    }
+    for (const sample of samples) {
+      check(index + 1, [...values, sample]);
+      if (mismatch) return;
+    }
+  };
+  if (asts.length === 2) check(0, []);
+  if (mismatch) {
+    const found = mismatch as { values: Rational[]; left: Rational; right: Rational };
+    const assignment = vars
+      .map((name, i) => `${name} = ${ratToPlainString(found.values[i])}`)
+      .join(", ");
+    const counterexample: Localized = {
+      en: `${assignment || "values"}: left = ${ratToPlainString(found.left)}, right = ${ratToPlainString(found.right)}.`,
+      es: `${assignment || "valores"}: izquierdo = ${ratToPlainString(found.left)}, derecho = ${ratToPlainString(found.right)}.`,
+    };
+    const result: Localized = {
+      en: `False: the radical identity fails with ${counterexample.en}`,
+      es: `Falso: la identidad con radicales falla con ${counterexample.es}`,
+    };
+    return {
+      ok: true,
+      domain: "proof",
+      query: raw,
+      interpretation: {
+        en: "Radical identity counterexample check: evaluating both sides at sample values.",
+        es: "Comprobación de contraejemplo con radicales: se evalúan ambos lados con valores de muestra.",
+      },
+      result,
+      steps: capSteps([
+        {
+          title: { en: "Counterexample", es: "Contraejemplo" },
+          detail: counterexample,
+        },
+      ]),
+      proof: { verdict: "false", method, counterexample },
+      copyText: result.en,
+    };
+  }
+  return {
+    ok: true,
+    domain: "proof",
+    query: raw,
+    interpretation: {
+      en: "Radical identity check: no counterexample was found at the sampled values.",
+      es: "Comprobación de identidad con radicales: no se encontró contraejemplo en los valores de muestra.",
+    },
+    result: {
+      en: "Not proved within limits.",
+      es: "No demostrado dentro de los límites.",
+    },
+    steps: capSteps([]),
+    proof: { verdict: "unproved", method },
+    copyText: "Not proved within limits.",
+  };
+}
 
-  const rational = isRationalExpression(left) || isRationalExpression(right);
-  const leftPlain = ratPolyToPlain(left);
-  const rightPlain = ratPolyToPlain(right);
-  const leftLatex = ratPolyToLatex(left);
-  const rightLatex = ratPolyToLatex(right);
-  const equal = ratPolyEqual(left, right);
+function solveIdentity(statement: string, raw: string): CalcResult | null {
+  const sides = splitEqualitySides(statement);
+  if (!sides) return null;
+
+  const asts = sides.map(parseAst);
+  if (asts.some(containsNonConstFunc)) {
+    return solveRadicalIdentity(raw, asts);
+  }
+  const varSet = new Set<string>();
+  for (const ast of asts) collectVars(ast, varSet);
+  if (varSet.size > MAX_VARS) {
+    throw limitErr(
+      `Too many variables (max ${MAX_VARS}).`,
+      `Demasiadas variables (máximo ${MAX_VARS}).`,
+    );
+  }
+  const vars = Array.from(varSet).sort();
+  const polys = asts.map((ast) => astToRatPoly(ast, vars));
+  for (const poly of polys) assertDegreeLimit(poly);
+
+  const rational = polys.some(isRationalExpression);
+  const plains = polys.map(ratPolyToPlain);
+  const latexs = polys.map(ratPolyToLatex);
+  const whereEn =
+    vars.length > 0
+      ? ` for all ${vars.join(", ")} where the denominators are nonzero`
+      : " where the denominators are nonzero";
+  const whereEs =
+    vars.length > 0
+      ? ` para todo ${vars.join(", ")} donde los denominadores sean distintos de cero`
+      : " donde los denominadores sean distintos de cero";
 
   const interpretation: Localized = rational
-    ? { en: "Rational identity check.", es: "Comprobación de identidad racional." }
+    ? {
+        en: `Rational identity check${whereEn}.`,
+        es: `Comprobación de identidad racional${whereEs}.`,
+      }
     : { en: "Polynomial identity check.", es: "Comprobación de identidad polinómica." };
 
-  const expandSteps: CalcStep[] = [
-    {
-      title: { en: "Expand left-hand side", es: "Expandir el lado izquierdo" },
-      detail: {
-        en: `Left-hand side in canonical form: ${leftPlain}`,
-        es: `Lado izquierdo en forma canónica: ${leftPlain}`,
+  const expandSteps: CalcStep[] = [];
+  if (sides.length === 2) {
+    expandSteps.push(
+      {
+        title: { en: "Expand left-hand side", es: "Expandir el lado izquierdo" },
+        detail: {
+          en: `Left-hand side in canonical form: ${plains[0]}`,
+          es: `Lado izquierdo en forma canónica: ${plains[0]}`,
+        },
+        latex: latexs[0],
       },
-      latex: leftLatex,
-    },
-    {
-      title: { en: "Expand right-hand side", es: "Expandir el lado derecho" },
-      detail: {
-        en: `Right-hand side in canonical form: ${rightPlain}`,
-        es: `Lado derecho en forma canónica: ${rightPlain}`,
+      {
+        title: { en: "Expand right-hand side", es: "Expandir el lado derecho" },
+        detail: {
+          en: `Right-hand side in canonical form: ${plains[1]}`,
+          es: `Lado derecho en forma canónica: ${plains[1]}`,
+        },
+        latex: latexs[1],
       },
-      latex: rightLatex,
-    },
-  ];
+    );
+  } else {
+    for (let i = 0; i < sides.length; i++) {
+      expandSteps.push({
+        title:
+          i === 0
+            ? { en: "Expand left-hand side", es: "Expandir el lado izquierdo" }
+            : { en: `Expand side ${i + 1}`, es: `Expandir el lado ${i + 1}` },
+        detail: {
+          en: `Side ${i + 1} in canonical form: ${plains[i]}`,
+          es: `Lado ${i + 1} en forma canónica: ${plains[i]}`,
+        },
+        latex: latexs[i],
+      });
+    }
+  }
 
-  if (equal) {
+  let firstMismatch = -1;
+  for (let i = 0; i < polys.length - 1; i++) {
+    if (!ratPolyEqual(polys[i], polys[i + 1])) {
+      firstMismatch = i;
+      break;
+    }
+  }
+
+  if (firstMismatch === -1) {
     const compareDetail: Localized = rational
       ? {
-          en: "Cross-multiplying the denominators and subtracting gives 0, so the rational identity holds wherever both sides are defined.",
-          es: "Al multiplicar en cruz los denominadores y restar se obtiene 0, así que la identidad racional se cumple donde ambos lados están definidos.",
+          en: `Cross-multiplying the denominators and subtracting gives 0, so the rational identity holds${whereEn}.`,
+          es: `Al multiplicar en cruz los denominadores y restar se obtiene 0, así que la identidad racional se cumple${whereEs}.`,
         }
       : {
-          en: "Subtracting the right-hand side from the left gives 0, so the identity holds for all values.",
-          es: "Al restar el lado derecho del izquierdo se obtiene 0, así que la identidad se cumple para todos los valores.",
+          en: "Subtracting each right-hand side from the left gives 0, so the identity holds for all values.",
+          es: "Al restar cada lado derecho del izquierdo se obtiene 0, así que la identidad se cumple para todos los valores.",
         };
     const steps: CalcStep[] = [
       ...expandSteps,
@@ -946,21 +1183,29 @@ function solveIdentity(statement: string, raw: string): CalcResult | null {
     const method: Localized = rational
       ? { en: "Rational identity", es: "Identidad racional" }
       : { en: "Polynomial identity", es: "Identidad polinómica" };
+    const result: Localized = rational
+      ? {
+          en: `Proved: both sides are identical${whereEn}.`,
+          es: `Demostrado: ambos lados son idénticos${whereEs}.`,
+        }
+      : {
+          en: "Proved: both sides are identical.",
+          es: "Demostrado: ambos lados son idénticos.",
+        };
     return {
       ok: true,
       domain: "proof",
       query: raw,
       interpretation,
-      result: {
-        en: "Proved: both sides are identical.",
-        es: "Demostrado: ambos lados son idénticos.",
-      },
+      result,
       steps: capSteps(steps),
       proof: { verdict: "proved", method },
-      copyText: `Proved: both sides are identical. (${leftPlain} = ${rightPlain})`,
+      copyText: `Proved: both sides are identical${whereEn}. (${plains.join(" = ")})`,
     };
   }
 
+  const left = polys[firstMismatch];
+  const right = polys[firstMismatch + 1];
   const cex = findCounterexample(left, right, vars.length);
   if (!cex) {
     return {
@@ -986,6 +1231,13 @@ function solveIdentity(statement: string, raw: string): CalcResult | null {
   const leftVal = ratToPlainString(cex.left);
   const rightVal = ratToPlainString(cex.right);
   const assign = assignmentFromValues(vars, cex.values);
+  const pairNote =
+    sides.length > 2
+      ? {
+          en: ` Between sides ${firstMismatch + 1} and ${firstMismatch + 2}:`,
+          es: ` Entre los lados ${firstMismatch + 1} y ${firstMismatch + 2}:`,
+        }
+      : { en: "", es: "" };
   const cexDetail: Localized =
     vars.length > 0
       ? {
@@ -999,12 +1251,12 @@ function solveIdentity(statement: string, raw: string): CalcResult | null {
   const counterexample: Localized =
     vars.length > 0
       ? {
-          en: `Does not hold for all values. Counterexample: ${assign}; left = ${leftVal}, right = ${rightVal}.`,
-          es: `No se cumple para todos los valores. Contraejemplo: ${assign}; izquierda = ${leftVal}, derecha = ${rightVal}.`,
+          en: `Does not hold for all values.${pairNote.en} Counterexample: ${assign}; left = ${leftVal}, right = ${rightVal}.`,
+          es: `No se cumple para todos los valores.${pairNote.es} Contraejemplo: ${assign}; izquierda = ${leftVal}, derecha = ${rightVal}.`,
         }
       : {
-          en: `The two sides are not equal: left = ${leftVal}, right = ${rightVal}.`,
-          es: `Los dos lados no son iguales: izquierda = ${leftVal}, derecha = ${rightVal}.`,
+          en: `The two sides are not equal${pairNote.en}: left = ${leftVal}, right = ${rightVal}.`,
+          es: `Los dos lados no son iguales${pairNote.es}: izquierda = ${leftVal}, derecha = ${rightVal}.`,
         };
   const steps: CalcStep[] = [
     ...expandSteps,
@@ -1545,6 +1797,9 @@ function basePowerExpr(ctx: GeomCtx, a: bigint, b: bigint): ExpPoly {
     );
   }
   const coeff = baseValuePower(ctx, b);
+  if (ctx.base.kind === "rational" && ratEq(ctx.base.q, RAT_ONE)) {
+    return expPolyFromPoly(coeff, 0);
+  }
   return expPolyFromPoly(coeff, Number(a));
 }
 
@@ -1568,6 +1823,11 @@ function normalizeGeomAst(ast: Ast, ctx: GeomCtx): RatOverT {
         num: expPolyFromPoly(polyVar(ctx.coeffVars, ast.name), 0),
         den: expPolyFromPoly(polyConst(ctx.coeffVars, RAT_ONE), 0),
       };
+    }
+    case "func": {
+      const v = evalConstAst(ast);
+      if (v === null) throw sqrtUnsupportedErr();
+      return ratOverTConst(ctx.coeffVars, v);
     }
     case "neg":
       return ratOverTNeg(normalizeGeomAst(ast.arg, ctx));
@@ -1681,6 +1941,7 @@ function solveGeometricInduction(spec: GeometricSumSpec, raw: string): CalcResul
   const basePlain = spec.base.kind === "rational" ? ratToPlainString(spec.base.q) : spec.base.name;
   const baseDisplay = spec.base.kind === "rational" && spec.base.q.d !== 1n ? `(${basePlain})` : basePlain;
   const indexVar = spec.indexVar;
+  const numericBaseIsOne = spec.base.kind === "rational" && ratEq(spec.base.q, RAT_ONE);
 
   if (baseHolds && stepHolds) {
     const closedLatex = astToLatex(spec.closedAst);
@@ -1691,15 +1952,16 @@ function solveGeometricInduction(spec: GeometricSumSpec, raw: string): CalcResul
       spec.lower,
     );
     const baseRhsVal = baseVal ?? RAT_ZERO;
-    const steps: CalcStep[] = [
-      {
-        title: { en: "Condition", es: "Condición" },
-        detail: {
-          en: `The ratio must satisfy ${baseDisplay} ≠ 1; otherwise the closed form has denominator 0.`,
-          es: `La razón debe cumplir ${baseDisplay} ≠ 1; de lo contrario la forma cerrada tiene denominador 0.`,
-        },
-        latex: `${baseDisplay} \\neq 1`,
+    const conditionStep: CalcStep = {
+      title: { en: "Condition", es: "Condición" },
+      detail: {
+        en: `The ratio must satisfy ${baseDisplay} ≠ 1; otherwise the closed form has denominator 0.`,
+        es: `La razón debe cumplir ${baseDisplay} ≠ 1; de lo contrario la forma cerrada tiene denominador 0.`,
       },
+      latex: `${baseDisplay} \\neq 1`,
+    };
+    const steps: CalcStep[] = [
+      ...(numericBaseIsOne ? [] : [conditionStep]),
       {
         title: { en: "Base case", es: "Caso base" },
         detail: {
@@ -1734,12 +1996,20 @@ function solveGeometricInduction(spec: GeometricSumSpec, raw: string): CalcResul
       domain: "proof",
       query: raw,
       interpretation: {
-        en: `Induction for the geometric sum of ${baseDisplay}^${indexVar} from k = ${spec.lower} to n, with ratio ${baseDisplay} ≠ 1.`,
-        es: `Inducción para la suma geométrica de ${baseDisplay}^${indexVar} desde k = ${spec.lower} hasta n, con razón ${baseDisplay} ≠ 1.`,
+        en: numericBaseIsOne
+          ? `Induction for the constant sum of ${baseDisplay}^${indexVar} from k = ${spec.lower} to n.`
+          : `Induction for the geometric sum of ${baseDisplay}^${indexVar} from k = ${spec.lower} to n, with ratio ${baseDisplay} ≠ 1.`,
+        es: numericBaseIsOne
+          ? `Inducción para la suma constante de ${baseDisplay}^${indexVar} desde k = ${spec.lower} hasta n.`
+          : `Inducción para la suma geométrica de ${baseDisplay}^${indexVar} desde k = ${spec.lower} hasta n, con razón ${baseDisplay} ≠ 1.`,
       },
       result: {
-        en: `Proved: the formula holds for all n ≥ ${spec.lower} and ratio ${baseDisplay} ≠ 1.`,
-        es: `Demostrado: la fórmula se cumple para todo n ≥ ${spec.lower} y razón ${baseDisplay} ≠ 1.`,
+        en: numericBaseIsOne
+          ? `Proved: the formula holds for all n ≥ ${spec.lower}.`
+          : `Proved: the formula holds for all n ≥ ${spec.lower} and ratio ${baseDisplay} ≠ 1.`,
+        es: numericBaseIsOne
+          ? `Demostrado: la fórmula se cumple para todo n ≥ ${spec.lower}.`
+          : `Demostrado: la fórmula se cumple para todo n ≥ ${spec.lower} y razón ${baseDisplay} ≠ 1.`,
       },
       steps: capSteps(steps),
       proof: { verdict: "proved", method: { en: "Induction", es: "Inducción" } },
@@ -1817,6 +2087,12 @@ export function solveProofAlgebra(statement: string, raw: string): CalcResult | 
   if (text.length === 0) return null;
   if (isOutOfScope(text)) return null;
   try {
+    const parts = splitProofConjunction(text);
+    if (parts) {
+      const results = parts.map((part) => solveProofAlgebra(part, raw));
+      if (results.some((result) => result === null)) return null;
+      return combineProofConjunction(raw, parts, results as CalcResult[]);
+    }
     if (looksLikeSumProof(text)) {
       const spec = parseSumStatement(text);
       if (!spec) return null;
@@ -1828,7 +2104,8 @@ export function solveProofAlgebra(statement: string, raw: string): CalcResult | 
     if (err instanceof ProofError) {
       if (err.kind === "limit") return calcError(raw, "limit", err.detail);
       if (err.kind === "div0") return calcError(raw, "division-by-zero", err.detail);
-      return null;
+      if (err.kind === "unsupported") return calcError(raw, "unsupported", err.detail);
+      return calcError(raw, "syntax", err.detail);
     }
     return null;
   }
