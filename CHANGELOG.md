@@ -6,15 +6,15 @@ The same entries render in the app at [`/changelog`](https://axiom-simulator.ver
 
 ## Axiom Calculator area in the simulator — 2027-01-02
 
-Anchor: [`085f32e`](https://github.com/Max-arango/Axiom-Simulator/commit/085f32e961b172e077bfd395648a7e4f246debee) (base commit on `feat/simulator-calc-area`; pull request pending). It adds an Axiom Calculator navigation entry and home card to /simulator with a quick calculation form that opens /calc, while keeping the existing graphing workspace /simulator/calculator unchanged. Package version 0.2.1.
+Anchor: [`7f0d463`](https://github.com/Max-arango/Axiom-Simulator/commit/7f0d463910f7739bdf7b0dabf9b5615764bc7200) (Axiom Calculator area commit on `feat/simulator-calc-area`, pull request #61). It adds an Axiom Calculator navigation entry and home card to /simulator with a quick calculation form that opens /calc, while keeping the existing graphing workspace /simulator/calculator unchanged. Package version 0.2.1.
 
 ### Added
 
-- **Axiom Calculator navigation, home card, and quick calculation form** (`085f32e`). /simulator now includes an Axiom Calculator / Calculadora Axiom navigation entry in both the SSR shell and interactive workspace navigation, plus a home card linking to /calc with an icon, description, and tags covering arithmetic, algebra, proofs (demostraciones), ternary, qutrits, and T9. A quick calculation form on the simulator home sends a typed query to /calc#q=<encoded query>. The area supports EN/ES and both themes, and the existing graphing workspace /simulator/calculator is unchanged.
+- **Axiom Calculator navigation, home card, and quick calculation form** (`7f0d463`). /simulator now includes an Axiom Calculator / Calculadora Axiom navigation entry in both the SSR shell and interactive workspace navigation, plus a home card linking to /calc with an icon, description, and tags covering arithmetic, algebra, proofs (demostraciones), ternary, qutrits, and T9. A quick calculation form on the simulator home sends a typed query to /calc#q=<encoded query>. The area supports EN/ES and both themes, and the existing graphing workspace /simulator/calculator is unchanged.
 
 ### Verified
 
-- **Simulator Calculator unit and e2e coverage** (`085f32e`). Adds src/simulator/simulator-index-calc.test.ts and e2e/simulator-calc.spec.ts covering the navigation entry, home card, quick calculation form, and bilingual/theme behavior.
+- **Simulator Calculator unit and e2e coverage** (`7f0d463`). Adds src/simulator/simulator-index-calc.test.ts and e2e/simulator-calc.spec.ts covering the navigation entry, home card, quick calculation form, and bilingual/theme behavior.
 
 ## Step-by-step proofs in the local calculator — 2026-12-30
 
