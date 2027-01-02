@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildFunctionPlot, buildImplicitConicPlot, buildTaylorPlot, solvePlot } from "./plot";
-import { symCall, symNum, symVar } from "./sym";
-import type { CalcFunctionDef } from "./types";
+import { symCall, symDiv, symNum, symVar } from "./sym";
+import type { CalcFunctionDef, CalcPlotData, CalcPlotCurve } from "./types";
 
 const F_DEF: readonly CalcFunctionDef[] = [
   { name: "f", params: ["x"], body: "x^2 + sin(x)" },
@@ -72,6 +72,26 @@ describe("buildFunctionPlot", () => {
     const result = buildFunctionPlot(exprs, [-10, 10]);
     expect(result).toBeDefined();
     expect(result?.curves).toBeDefined();
+  });
+
+  it("sin(x) is one continuous segment", () => {
+    const result = buildFunctionPlot([{ label: "sin(x)", expr: symCall("sin", symVar("x")) }], [-10, 10]);
+    expect(result.curves[0].segments).toHaveLength(1);
+    expect(result.curves[0].segments[0].length).toBe(401);
+  });
+
+  it("tan(x) splits at asymptotes", () => {
+    const result = buildFunctionPlot([{ label: "tan(x)", expr: symCall("tan", symVar("x")) }], [-10, 10]);
+    expect(result.curves[0].segments.length).toBeGreaterThan(5);
+    for (const seg of result.curves[0].segments) {
+      expect(seg.length).toBeGreaterThan(1);
+    }
+  });
+
+  it("1/x splits at its pole", () => {
+    const expr = symDiv(symNum(1), symVar("x"));
+    const result = buildFunctionPlot([{ label: "1/x", expr }], [-10, 10]);
+    expect(result.curves[0].segments.length).toBeGreaterThan(1);
   });
 });
 
@@ -168,5 +188,115 @@ describe("solvePlot definitions and unknown words", () => {
     const { points } = curvePoints("plot sin(x)");
     expect(points.length).toBeGreaterThan(10);
     expect(Math.max(...points.map((p) => p.y))).toBeLessThanOrEqual(1.001);
+  });
+
+  it("multiple plots contain data for every curve", () => {
+    const result = solvePlot("plot x^2, sin(x)");
+    expect(result?.ok).toBe(true);
+    if (!result || !result.ok) return;
+    const curves = result.pods?.[0]?.plot?.curves;
+    expect(curves).toHaveLength(2);
+    for (const curve of curves ?? []) {
+      const count = curve.segments.reduce((sum, seg) => sum + seg.length, 0);
+      expect(count, curve.label).toBeGreaterThan(100);
+      for (const seg of curve.segments) expect(seg.length).toBeGreaterThan(1);
+    }
+    const parabola = curves?.[0].segments.flat() ?? [];
+    expect(Math.min(...parabola.map((p) => p.y))).toBeGreaterThanOrEqual(-0.001);
+    const sine = curves?.[1].segments.flat() ?? [];
+    expect(Math.min(...sine.map((p) => p.y))).toBeCloseTo(-1, 2);
+    expect(Math.max(...sine.map((p) => p.y))).toBeCloseTo(1, 2);
+  });
+
+  it("multiple plots expand defined functions", () => {
+    const result = solvePlot("plot f(x), sin(x)", { definitions: F_DEF });
+    expect(result?.ok).toBe(true);
+    if (!result || !result.ok) return;
+    const curves = result.pods?.[0]?.plot?.curves ?? [];
+    expect(curves).toHaveLength(2);
+    const total = curves.reduce((sum, c) => sum + c.segments.reduce((s, seg) => s + seg.length, 0), 0);
+    expect(total).toBeGreaterThan(100);
+    expect(Math.max(...curves[0].segments.flat().map((p) => p.y))).toBeGreaterThan(90);
+  });
+});
+
+function conicSegments(plot: CalcPlotData): readonly (readonly { x: number; y: number }[])[] {
+  return plot.curves.flatMap((c: CalcPlotCurve) => c.segments);
+}
+
+function expectConicValid(
+  coeffs: { A: number; B: number; C: number; D: number; E: number; F: number },
+  plot: CalcPlotData,
+): void {
+  const { A, B, C, D, E, F } = coeffs;
+  const radius = Math.max(
+    Math.abs(plot.xRange[0]), Math.abs(plot.xRange[1]),
+    Math.abs(plot.yRange[0]), Math.abs(plot.yRange[1]),
+  );
+  const tol = 0.02 * ((Math.abs(A) + Math.abs(B) + Math.abs(C)) * radius * radius
+    + (Math.abs(D) + Math.abs(E)) * radius + Math.abs(F) + 1);
+  const maxStep = 2 * (plot.xRange[1] - plot.xRange[0] + plot.yRange[1] - plot.yRange[0]) / 48;
+  const segments = conicSegments(plot);
+  expect(segments.length).toBeGreaterThan(0);
+  let points = 0;
+  for (const seg of segments) {
+    expect(seg.length).toBeGreaterThan(1);
+    for (let i = 0; i < seg.length; i++) {
+      const { x, y } = seg[i];
+      expect(Number.isFinite(x)).toBe(true);
+      expect(Number.isFinite(y)).toBe(true);
+      const residual = A * x * x + B * x * y + C * y * y + D * x + E * y + F;
+      expect(Math.abs(residual), `(${x}, ${y})`).toBeLessThan(tol);
+      if (i > 0) {
+        const prev = seg[i - 1];
+        expect(Math.hypot(x - prev.x, y - prev.y), `gap at ${i}`).toBeLessThan(maxStep);
+      }
+    }
+    points += seg.length;
+  }
+  expect(points).toBeGreaterThan(20);
+}
+
+describe("conic contour extraction", () => {
+  it("circle, ellipse and rotated ellipse lie on the equation with close consecutive points", () => {
+    const cases = [
+      { A: 1, B: 0, C: 1, D: 0, E: 0, F: -1 },
+      { A: 1, B: 0, C: 4, D: 0, E: 0, F: -4 },
+      { A: 1, B: 1, C: 1, D: 0, E: 0, F: -1 },
+      { A: 1, B: 0, C: 1, D: -4, E: 6, F: -3 },
+    ];
+    for (const coeffs of cases) {
+      const plot = buildImplicitConicPlot(coeffs);
+      expectConicValid(coeffs, plot);
+      expect(conicSegments(plot)).toHaveLength(1);
+    }
+  });
+
+  it("hyperbola x^2/9 - y^2/4 = 1 has two smooth branches", () => {
+    const coeffs = { A: 1 / 9, B: 0, C: -1 / 4, D: 0, E: 0, F: -1 };
+    const plot = buildImplicitConicPlot(coeffs, "Hyperbola");
+    expectConicValid(coeffs, plot);
+    expect(conicSegments(plot)).toHaveLength(2);
+    expect(plot.xRange[0]).toBeLessThan(-3);
+    expect(plot.xRange[1]).toBeGreaterThan(3);
+  });
+
+  it("parabola y = x^2 - 4x + 3 lies on the equation", () => {
+    const coeffs = { A: -1, B: 0, C: 1, D: 4, E: -1, F: -3 };
+    const plot = buildImplicitConicPlot(coeffs, "Parabola");
+    expectConicValid(coeffs, plot);
+  });
+
+  it("empty and degenerate conics return finite ranges", () => {
+    for (const coeffs of [
+      { A: 1, B: 0, C: 1, D: 0, E: 0, F: 1 },
+      { A: 1, B: 0, C: 1, D: 0, E: 0, F: 0 },
+      { A: Number.NaN, B: 0, C: 1, D: 0, E: 0, F: 0 },
+    ]) {
+      const plot = buildImplicitConicPlot(coeffs);
+      for (const bound of [...plot.xRange, ...plot.yRange]) expect(Number.isFinite(bound)).toBe(true);
+      expect(plot.xRange[1]).toBeGreaterThan(plot.xRange[0]);
+      expect(plot.yRange[1]).toBeGreaterThan(plot.yRange[0]);
+    }
   });
 });
