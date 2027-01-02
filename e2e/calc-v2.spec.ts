@@ -37,7 +37,10 @@ test("trig exact value shows 1/2", async ({ page }) => {
   await calculate(page, "sin(pi/6)");
 
   await expect(page.getByTestId("calc-result")).toBeVisible();
-  await expect(page.getByTestId("calc-pod-exact")).toContainText("1/2");
+  await expect(page.getByTestId("calc-pod-exact")).toBeVisible();
+  await expect(page.getByTestId("calc-pod-exact").locator("annotation")).toHaveText(
+    "\\frac{1}{2}",
+  );
   await expect(page.getByTestId("calc-pod-input")).toBeVisible();
   expect(errors, errors.join("\n")).toEqual([]);
 });
@@ -107,7 +110,10 @@ test("solve tan(x) = 1 shows pi/4", async ({ page }) => {
   await page.goto("/calc");
   await calculate(page, "solve tan(x) = 1");
 
-  await expect(page.getByTestId("calc-result")).toContainText("π/4");
+  await expect(page.getByTestId("calc-pod-exact")).toBeVisible();
+  await expect(page.getByTestId("calc-pod-exact").locator("annotation")).toHaveText(
+    "x = \\frac{\\pi}{4} + \\pi \\cdot k,\\ k \\in \\mathbb{Z}",
+  );
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -174,5 +180,118 @@ test("Spanish UI evaluates derivada de x^2 en x=3 as 6", async ({ page }) => {
   await calculate(page, "derivada de x^2 en x=3");
 
   await expect(page.getByTestId("calc-pod-result")).toContainText("derivada en x = 3: 6");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("series Taylor, finite sum, infinite sum and convergence tests", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+
+  await calculate(page, "series sin(x) to order 7");
+  await expect(page.getByTestId("calc-pod-result")).toBeVisible();
+  await expect(page.getByTestId("calc-pod-result").locator("annotation")).toHaveText(
+    "x -\\frac{x^{3}}{6} + \\frac{x^{5}}{120} -\\frac{x^{7}}{5040}",
+  );
+
+  await calculate(page, "sum k^2 from k=1 to 10");
+  await expect(page.getByTestId("calc-pod-result")).toContainText("385");
+
+  await calculate(page, "sum 1/n^2 from n=1 to infinity");
+  await expect(page.getByTestId("calc-pod-result")).toBeVisible();
+  await expect(page.getByTestId("calc-pod-result").locator("annotation")).toHaveText(
+    "\\frac{\\pi^2}{6}",
+  );
+
+  await calculate(page, "does sum 1/n^2 converge");
+  await expect(page.getByTestId("calc-pod-result")).toContainText("converges");
+
+  await calculate(page, "does sum 1/n converge");
+  await expect(page.getByTestId("calc-pod-result")).toContainText("diverges");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("natural-language EN and ES derivatives show interpretation", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+
+  await calculate(page, "what is the derivative of x^2?");
+  await expect(page.getByTestId("calc-result")).toContainText("2*x");
+  await expect(page.getByTestId("calc-result")).toContainText("Interpreted as:");
+  await expect(page.getByTestId("calc-result")).toContainText("derivative of x^2");
+
+  await page.getByTestId("lang-es").click();
+  await calculate(page, "derivada de x al cuadrado");
+  await expect(page.getByTestId("calc-result")).toContainText("2*x");
+  await expect(page.getByTestId("calc-result")).toContainText("Interpretado como:");
+  await expect(page.getByTestId("calc-result")).toContainText("derivada de x^2");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("exact definite integral shows 1/3 with decimal approximation", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+  await calculate(page, "integrate x^2 from 0 to 1");
+
+  await expect(page.getByTestId("calc-pod-result")).toBeVisible();
+  await expect(page.getByTestId("calc-pod-result").locator("annotation")).toHaveText(
+    "\\frac{1}{3}",
+  );
+  await expect(
+    page.getByTestId("calc-pod-result").locator("p").filter({ hasText: "1/3" }),
+  ).toHaveCount(0);
+  await expect(page.getByTestId("calc-pod-decimal")).toContainText("0.333");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("Spanish hyperbola uses Spanish connectors and single-language tables", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+  await page.getByTestId("lang-es").click();
+  await calculate(page, "x^2/9 - y^2/4 = 1");
+
+  const result = page.getByTestId("calc-result");
+  await expect(result).toContainText("Hipérbola");
+  await expect(result).toContainText("focos (-sqrt(13), 0) y (sqrt(13), 0)");
+  const resultText = await result.innerText();
+  expect(resultText).not.toContain(" and ");
+
+  const table = page.getByTestId("calc-table");
+  await expect(table).toContainText("Tipo");
+  await expect(table).toContainText("hipérbola");
+  const tableText = await table.innerText();
+  expect(tableText).not.toContain("Type");
+  expect(tableText).not.toContain("hyperbola");
+  expect(tableText).not.toContain(" / ");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("tan plot clips the y-range and breaks segments at asymptotes", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+  await calculate(page, "plot tan(x)");
+
+  const svg = page.getByTestId("calc-plot").locator("svg");
+  await expect(svg).toBeVisible();
+  const height = Number(await svg.getAttribute("height"));
+  const yLabels = await svg.locator('text[text-anchor="end"]').allTextContents();
+  expect(yLabels.length).toBeGreaterThan(0);
+  for (const label of yLabels) {
+    const value = Number(label);
+    expect(Number.isFinite(value)).toBe(true);
+    expect(Math.abs(value)).toBeLessThanOrEqual(10);
+  }
+  const paths = await svg.locator("path").evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute("d") ?? ""),
+  );
+  const d = paths.find((value) => value.includes("M")) ?? "";
+  expect((d.match(/\bM/g) ?? []).length).toBeGreaterThan(5);
+  const ys = [...d.matchAll(/[ML](-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((match) =>
+    Number(match[2]),
+  );
+  expect(ys.length).toBeGreaterThan(10);
+  for (const y of ys) {
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y).toBeLessThanOrEqual(height);
+  }
   expect(errors, errors.join("\n")).toEqual([]);
 });

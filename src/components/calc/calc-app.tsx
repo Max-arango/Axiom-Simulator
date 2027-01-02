@@ -47,6 +47,129 @@ function stripInterpretationPrefix(text: string): string {
   return text.replace(/^\s*(?:interpreted as|interpretado como)\s*:?\s*/i, "");
 }
 
+const LATEX_FUNCTIONS = new Set([
+  "sin", "cos", "tan", "cot", "sec", "csc",
+  "arcsin", "arccos", "arctan",
+  "sinh", "cosh", "tanh",
+  "log", "ln", "exp", "lim",
+]);
+
+function readLatexCommand(input: string, index: number): { name: string; next: number } {
+  const start = index + 1;
+  if (start >= input.length) return { name: "\\", next: start };
+  if (/[A-Za-z]/.test(input[start])) {
+    let end = start;
+    while (end < input.length && /[A-Za-z]/.test(input[end])) end++;
+    return { name: input.slice(start, end), next: end };
+  }
+  return { name: input[start], next: start + 1 };
+}
+
+function readLatexGroup(input: string, index: number): { content: string; next: number } {
+  let depth = 0;
+  for (let i = index; i < input.length; i++) {
+    if (input[i] === "{") depth++;
+    else if (input[i] === "}") {
+      depth--;
+      if (depth === 0) return { content: input.slice(index + 1, i), next: i + 1 };
+    }
+  }
+  return { content: input.slice(index + 1), next: input.length };
+}
+
+function readLatexArgument(input: string, index: number): { value: string; next: number } {
+  let i = index;
+  while (i < input.length && /\s/.test(input[i])) i++;
+  if (i >= input.length) return { value: "", next: i };
+  if (input[i] === "{") {
+    const group = readLatexGroup(input, i);
+    return { value: latexFormulaToPlain(group.content), next: group.next };
+  }
+  if (input[i] === "\\") {
+    const command = readLatexCommand(input, i);
+    const token = input.slice(i, command.next);
+    return { value: latexFormulaToPlain(token), next: command.next };
+  }
+  return { value: input[i], next: i + 1 };
+}
+
+function latexFormulaToPlain(input: string): string {
+  let out = "";
+  let i = 0;
+  while (i < input.length) {
+    const ch = input[i];
+    if (ch === "\\") {
+      const command = readLatexCommand(input, i);
+      const name = command.name;
+      i = command.next;
+      if (name === "frac") {
+        const numerator = readLatexArgument(input, i);
+        const denominator = readLatexArgument(input, numerator.next);
+        out += `${numerator.value}/${denominator.value}`;
+        i = denominator.next;
+      } else if (name === "sqrt") {
+        const arg = readLatexArgument(input, i);
+        out += `sqrt(${arg.value})`;
+        i = arg.next;
+      } else if (name === "mathbb") {
+        const arg = readLatexArgument(input, i);
+        out += arg.value === "Z" ? "ℤ" : arg.value;
+        i = arg.next;
+      } else if (name === "text" || name === "mathrm" || name === "operatorname") {
+        const arg = readLatexArgument(input, i);
+        out += arg.value;
+        i = arg.next;
+      } else if (
+        name === "left" || name === "right" || name === "," || name === ";" ||
+        name === ":" || name === "!" || name === " " || name === "quad" || name === "qquad" ||
+        name === "cdot" || name === "times"
+      ) {
+        // delimiters, spacing and multiplication marks add no formula content
+      } else if (name === "pi") out += "π";
+      else if (name === "theta") out += "θ";
+      else if (name === "infty") out += "∞";
+      else if (name === "in") out += "∈";
+      else if (LATEX_FUNCTIONS.has(name)) out += name;
+      else out += `\\${name}`;
+    } else if (ch === "{") {
+      const group = readLatexGroup(input, i);
+      out += latexFormulaToPlain(group.content);
+      i = group.next;
+    } else if (ch === "}") {
+      i++;
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
+
+function normalizeFormula(text: string): string {
+  return text
+    .replace(/\u03c0/g, "pi")
+    .replace(/\u03b8/g, "theta")
+    .replace(/\u221e/g, "infinity")
+    .replace(/\u2208/g, "in")
+    .replace(/\u2124/g, "Z")
+    .replace(/\u2212/g, "-")
+    .replace(/\u00b7/g, "")
+    .replace(/\u221a/g, "sqrt")
+    .replace(/\s+/g, "")
+    .replace(/[{}]/g, "")
+    .replace(/\*/g, (match: string, offset: number, source: string) => {
+      const prev = source[offset - 1] ?? "";
+      const next = source[offset + 1] ?? "";
+      return /\d/.test(prev) && /\d/.test(next) ? match : "";
+    });
+}
+
+function isSameFormula(plain: string, latex: string): boolean {
+  const left = normalizeFormula(plain);
+  const right = normalizeFormula(latexFormulaToPlain(latex));
+  return left.length > 0 && left === right;
+}
+
 function fallbackFailure(raw: string): CalcFailure {
   return {
     ok: false,
@@ -58,6 +181,9 @@ function fallbackFailure(raw: string): CalcFailure {
 }
 
 function ResultTable({ table, lang }: { table: CalcTable; lang: "en" | "es" }) {
+  const rows = table.localizedRows
+    ? table.localizedRows.map((row) => row.map((cell) => calcText(cell, lang)))
+    : table.rows;
   return (
     <div
       className="mt-5 max-w-full overflow-x-auto rounded-lg border border-line"
@@ -86,7 +212,7 @@ function ResultTable({ table, lang }: { table: CalcTable; lang: "en" | "es" }) {
           </tr>
         </thead>
         <tbody>
-          {table.rows.map((row, rowIndex) => (
+          {rows.map((row, rowIndex) => (
             <tr key={rowIndex} className="border-b border-line/50 last:border-b-0">
               {row.map((cell, cellIndex) => (
                 <td key={cellIndex} className="whitespace-nowrap px-3 py-1.5 font-mono text-xs text-ink">
@@ -191,7 +317,7 @@ function ResultView({
               className="min-w-0 rounded-lg border border-line/60 bg-paper px-4 py-3"
             >
               <h3 className="mono-label text-graphite">{t(pod.title)}</h3>
-              {pod.text ? (
+              {pod.text && !(pod.latex && isSameFormula(t(pod.text), pod.latex)) ? (
                 <p className="mt-2 break-words text-base font-medium text-ink [overflow-wrap:anywhere]">
                   {t(pod.text)}
                 </p>
@@ -201,7 +327,7 @@ function ResultView({
                   <CalcTex tex={pod.latex} display />
                 </div>
               ) : null}
-              {pod.mono ? (
+              {pod.mono && !(pod.latex && isSameFormula(pod.mono, pod.latex)) ? (
                 <pre
                   tabIndex={0}
                   role="region"
@@ -233,16 +359,21 @@ function ResultView({
 
           <div className="mt-4 rounded-lg border border-line/60 bg-paper px-4 py-4">
             {result.latex ? (
-              <div className="mb-2">
+              <div
+                className="mb-2"
+                data-testid={isSameFormula(t(result.result), result.latex) ? "calc-answer" : undefined}
+              >
                 <CalcTex tex={result.latex} display />
               </div>
             ) : null}
-            <p
-              className="break-words font-display text-2xl leading-snug text-ink [overflow-wrap:anywhere] sm:text-3xl"
-              data-testid="calc-answer"
-            >
-              {t(result.result)}
-            </p>
+            {result.latex && isSameFormula(t(result.result), result.latex) ? null : (
+              <p
+                className="break-words font-display text-2xl leading-snug text-ink [overflow-wrap:anywhere] sm:text-3xl"
+                data-testid="calc-answer"
+              >
+                {t(result.result)}
+              </p>
+            )}
           </div>
         </>
       )}
@@ -321,7 +452,7 @@ function ResultView({
                 <p className="break-words font-medium text-ink [overflow-wrap:anywhere]">
                   {t(step.title)}
                 </p>
-                {step.detail ? (
+                {step.detail && !(step.latex && isSameFormula(t(step.detail), step.latex)) ? (
                   <p className="mt-1 break-words text-graphite [overflow-wrap:anywhere]">
                     {t(step.detail)}
                   </p>
@@ -331,7 +462,7 @@ function ResultView({
                     <CalcTex tex={step.latex} display />
                   </div>
                 ) : null}
-                {step.mono ? (
+                {step.mono && !(step.latex && isSameFormula(step.mono, step.latex)) ? (
                   <pre
                     tabIndex={0}
                     role="region"

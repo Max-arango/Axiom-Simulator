@@ -88,6 +88,19 @@ describe("buildFunctionPlot", () => {
     }
   });
 
+  it("tan(x) clips the y-range near asymptotes to keep the curve readable", () => {
+    const result = buildFunctionPlot([{ label: "tan(x)", expr: symCall("tan", symVar("x")) }], [-2 * Math.PI, 2 * Math.PI]);
+    expect(result.yRange[0]).toBeGreaterThanOrEqual(-10);
+    expect(result.yRange[1]).toBeLessThanOrEqual(10);
+    expect(result.curves[0].segments.length).toBeGreaterThanOrEqual(5);
+    for (const seg of result.curves[0].segments) {
+      for (const point of seg) {
+        expect(point.y).toBeGreaterThanOrEqual(result.yRange[0]);
+        expect(point.y).toBeLessThanOrEqual(result.yRange[1]);
+      }
+    }
+  });
+
   it("1/x splits at its pole", () => {
     const expr = symDiv(symNum(1), symVar("x"));
     const result = buildFunctionPlot([{ label: "1/x", expr }], [-10, 10]);
@@ -198,7 +211,7 @@ describe("solvePlot definitions and unknown words", () => {
     expect(curves).toHaveLength(2);
     for (const curve of curves ?? []) {
       const count = curve.segments.reduce((sum, seg) => sum + seg.length, 0);
-      expect(count, curve.label).toBeGreaterThan(100);
+      expect(count, typeof curve.label === "string" ? curve.label : curve.label.en).toBeGreaterThan(100);
       for (const seg of curve.segments) expect(seg.length).toBeGreaterThan(1);
     }
     const parabola = curves?.[0].segments.flat() ?? [];

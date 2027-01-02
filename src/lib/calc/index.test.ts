@@ -383,6 +383,54 @@ describe("evaluateQuery v2 dispatch", () => {
     expect(res.domain).toBe("trig");
   });
 
+  it("routes series queries including Taylor, finite sums, infinite sums and convergence", () => {
+    const taylor = successOf("series sin(x) to order 7");
+    expect(taylor.domain).toBe("series");
+    expect(taylor.result.en).toBe("x -x^3/6 + x^5/120 -x^7/5040");
+    expect(taylor.pods?.some((pod) => pod.id === "plot" && pod.plot !== undefined)).toBe(true);
+
+    const finite = successOf("sum k^2 from k=1 to 10");
+    expect(finite.domain).toBe("series");
+    expect(finite.result.en).toBe("385");
+
+    const infinite = successOf("sum 1/n^2 from n=1 to infinity");
+    expect(infinite.domain).toBe("series");
+    expect(infinite.result.en).toBe("pi^2/6");
+
+    const converges = successOf("does sum 1/n^2 converge");
+    expect(converges.domain).toBe("series");
+    expect(converges.result.en).toBe("converges");
+
+    const diverges = successOf("does sum 1/n converge");
+    expect(diverges.domain).toBe("series");
+    expect(diverges.result.en).toBe("diverges");
+  });
+
+  it("routes natural-language EN/ES queries through NlResult and keeps the formal interpretation", () => {
+    const esDerivative = successOf("derivada de x al cuadrado");
+    expect(esDerivative.domain).toBe("calculus");
+    expect(esDerivative.result.en).toBe("derivative = 2*x");
+    expect(esDerivative.interpretation.es).toBe("Interpretado como: derivada de x^2");
+
+    const enDerivative = successOf("what is the derivative of x^2?");
+    expect(enDerivative.domain).toBe("calculus");
+    expect(enDerivative.result.en).toBe("derivative = 2*x");
+    expect(enDerivative.interpretation.en).toContain("Interpreted as: derivative of x^2");
+
+    const root = successOf("¿cuánto es la raíz cuadrada de 16?");
+    expect(root.domain).toBe("arithmetic");
+    expect(root.result.en).toBe("4");
+
+    const integral = successOf("integral de x^2 de 0 a 1");
+    expect(integral.domain).toBe("calculus");
+    expect(integral.result.en).toBe("1/3");
+
+    const taylor = successOf("serie de Taylor de sin(x) hasta orden 7");
+    expect(taylor.domain).toBe("series");
+    expect(taylor.result.en).toBe("x -x^3/6 + x^5/120 -x^7/5040");
+    expect(taylor.interpretation.es).toBe("Interpretado como: serie de sin(x) hasta orden 7");
+  });
+
   it("keeps existing domain classifications and results", () => {
     const arithmetic = successOf("2 + 3 * 4");
     expect(arithmetic.domain).toBe("arithmetic");
@@ -473,8 +521,19 @@ describe("evaluateQuery definition-aware calculus and plot", () => {
     }
   });
 
-  it("rejects unknown words with a translated error instead of garbage", () => {
+  it("understands known bilingual phrases without producing garbage products", () => {
     for (const q of ["derivada de seno de x", "integral of cosine of x", "plot seno de x"]) {
+      const res = successOf(q, { definitions: definedF() });
+      expect(res.interpretation.en, q).toContain("Interpreted as:");
+      const dump = JSON.stringify(res);
+      expect(dump, q).not.toContain("de*seno");
+      expect(dump, q).not.toContain("cosine*of");
+      expect(dump, q).not.toContain("seno*de");
+    }
+  });
+
+  it("rejects unknown words with a translated error instead of garbage", () => {
+    for (const q of ["derivada de zzz de x", "integral of blorp of x", "plot qqq x"]) {
       const res = evaluateQuery(q, { definitions: definedF() });
       expect(res.ok, q).toBe(false);
       if (!res.ok) {
@@ -483,9 +542,9 @@ describe("evaluateQuery definition-aware calculus and plot", () => {
         expect(res.code, q).toBe("syntax");
       }
       const dump = JSON.stringify(res);
-      expect(dump, q).not.toContain("de*seno");
-      expect(dump, q).not.toContain("cosine*of");
-      expect(dump, q).not.toContain("seno*de");
+      expect(dump, q).not.toContain("zzz*de");
+      expect(dump, q).not.toContain("blorp*of");
+      expect(dump, q).not.toContain("qqq*x");
     }
   });
 

@@ -166,7 +166,11 @@ describe("CalcApp", () => {
     expect(engine.evaluateQuery).toHaveBeenCalledWith("MIN(1, T)");
 
     expect(screen.getByTestId("calc-interpretation").textContent).toContain("Interpreted as");
-    expect(screen.getByTestId("calc-answer").textContent).toBe("T01");
+    const answer = screen.getByTestId("calc-answer");
+    expect(screen.getAllByTestId("calc-answer")).toHaveLength(1);
+    expect(answer.querySelector(".katex")).toBeTruthy();
+    expect(answer.querySelector("annotation")?.textContent).toBe("\\mathrm{T01}");
+    expect(Array.from(answer.querySelectorAll("p"))).toHaveLength(0);
     expect(document.querySelector("[data-calc-tex]")).toBeTruthy();
 
     const table = screen.getByRole("table");
@@ -841,7 +845,8 @@ describe("CalcApp", () => {
       "calc-pod-plot",
     ]);
     expect(pods[0].textContent).toContain("Input interpretation");
-    expect(pods[1].textContent).toContain("1/2");
+    expect(pods[1].querySelector("annotation")?.textContent).toBe("\\frac{1}{2}");
+    expect(pods[1].querySelector("pre")).toBeNull();
     expect(pods[1].querySelector("[data-calc-tex]")).toBeTruthy();
     expect(pods[2].querySelector("table")).toBeTruthy();
     expect(pods[3].querySelector('[data-testid="calc-plot"] svg')).toBeTruthy();
@@ -963,6 +968,67 @@ describe("CalcApp", () => {
     window.localStorage.setItem("axiom-calc-definitions", "{not json");
     render(<CalcApp />);
     await waitFor(() => expect(screen.getByTestId("calc-definitions-empty")).toBeTruthy());
+  });
+
+  it("renders table headers, captions and cells in the active language only", () => {
+    engine.evaluateQuery.mockReturnValue(
+      success({
+        domain: "conics",
+        pods: [
+          {
+            id: "properties",
+            title: { en: "Properties", es: "Propiedades" },
+            table: {
+              caption: { en: "Conic properties", es: "Propiedades de la cónica" },
+              headers: [
+                { en: "Property", es: "Propiedad" },
+                { en: "Value", es: "Valor" },
+              ],
+              rows: [
+                ["Type / Tipo", "hyperbola / hipérbola"],
+                ["Foci / Focos", "(-sqrt(13), 0) and (sqrt(13), 0)"],
+              ],
+              localizedRows: [
+                [
+                  { en: "Type", es: "Tipo" },
+                  { en: "hyperbola", es: "hipérbola" },
+                ],
+                [
+                  { en: "Foci", es: "Focos" },
+                  {
+                    en: "(-sqrt(13), 0) and (sqrt(13), 0)",
+                    es: "(-sqrt(13), 0) y (sqrt(13), 0)",
+                  },
+                ],
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    render(<CalcApp />);
+    fireEvent.change(screen.getByTestId("calc-input"), { target: { value: "x^2/9 - y^2/4 = 1" } });
+    fireEvent.click(screen.getByTestId("calc-submit"));
+
+    let table = screen.getByRole("table");
+    expect(table.textContent).toContain("Conic properties");
+    expect(table.textContent).toContain("Property");
+    expect(table.textContent).toContain("hyperbola");
+    expect(table.textContent).toContain(" and ");
+    expect(table.textContent).not.toContain("hipérbola");
+    expect(table.textContent).not.toContain(" / ");
+
+    fireEvent.click(screen.getByTestId("lang-es"));
+    table = screen.getByRole("table");
+    expect(table.textContent).toContain("Propiedades de la cónica");
+    expect(table.textContent).toContain("Propiedad");
+    expect(table.textContent).toContain("Tipo");
+    expect(table.textContent).toContain("hipérbola");
+    expect(table.textContent).toContain(" y ");
+    expect(table.textContent).not.toContain("Property");
+    expect(table.textContent).not.toContain("hyperbola");
+    expect(table.textContent).not.toContain(" and ");
+    expect(table.textContent).not.toContain(" / ");
   });
 
   it("renders plot curves, implicit paths, points, asymptotes, legend, ticks and localized label", () => {

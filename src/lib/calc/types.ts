@@ -55,6 +55,8 @@ export interface CalcTable {
   readonly caption?: Localized;
   readonly headers: readonly Localized[];
   readonly rows: readonly (readonly string[])[];
+  /** Optional per-language rows rendered instead of raw rows when present. */
+  readonly localizedRows?: readonly (readonly Localized[])[];
 }
 
 export interface LabLink {
@@ -78,7 +80,7 @@ export interface CalcAlternative {
 }
 
 export interface CalcPlotCurve {
-  readonly label: string;
+  readonly label: string | Localized;
   readonly segments: readonly (readonly { x: number; y: number }[])[];
   readonly dashed?: boolean;
 }

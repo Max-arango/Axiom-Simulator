@@ -118,7 +118,17 @@ describe("solveCalculus integration", () => {
   it("definite integral from 0 to pi of sin x dx = 2", () => {
     const r = ok("integral of sin(x) from 0 to pi");
     expect(r.domain).toBe("calculus");
-    expect(r.result.en.includes("2") || r.result.en.includes("2.0")).toBe(true);
+    expect(r.result.en).toBe("2");
+  });
+
+  it("returns exact definite integrals and labels decimal as approximation only", () => {
+    const cubic = ok("integrate x^2 from 0 to 1");
+    expect(cubic.result.en).toBe("1/3");
+    expect(cubic.result.es).toBe("1/3");
+    expect(cubic.latex).toBe("\\frac{1}{3}");
+    const decimal = cubic.pods?.find((pod) => pod.id === "decimal");
+    expect(decimal?.title.en).toBe("Decimal approximation");
+    expect(decimal?.text?.en).toContain("0.333");
   });
 
   it("integral of 1/x dx = ln|x|", () => {

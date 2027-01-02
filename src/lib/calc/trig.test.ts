@@ -389,6 +389,17 @@ describe("trig equations general solutions", () => {
     expect(r.steps.length).toBeGreaterThan(0);
   });
 
+  it("does not duplicate the general solution in a second pod", () => {
+    const r = solveTrig("solve tan(x) = 1");
+    expect(r?.ok).toBe(true);
+    if (!r || !r.ok) return;
+    expect((r.pods ?? []).map((pod) => pod.id)).toEqual(["input", "exact"]);
+    expect(podById(r, "solutions")).toBeUndefined();
+    expect(podById(r, "exact")?.text).toBeUndefined();
+    expect(podById(r, "exact")?.latex).toBeDefined();
+    expect(podById(r, "exact")?.mono).toBeDefined();
+  });
+
   it("solve 2sin(x) - 1 = 0 and bare equation", () => {
     for (const query of ["solve 2sin(x) - 1 = 0", "2sin(x) - 1 = 0"]) {
       const r = solveTrig(query);

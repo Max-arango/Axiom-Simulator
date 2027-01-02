@@ -34,6 +34,7 @@ import {
 import { rat, ratAbs, ratDiv, type Rational } from "./rational";
 import { normalizeQuery } from "./normalize";
 import { buildFunctionPlot } from "./plot";
+import { hasUnknownWords, unknownWordsError } from "./functions";
 
 function locale(en: string, es: string): Localized {
   return { en, es };
@@ -433,20 +434,18 @@ function collectCalls(expr: Sym, names: ReadonlySet<string>, out: SymCall[]): vo
 // Pods and alternatives
 // ---------------------------------------------------------------------------
 
-function inputPod(latex: string, mono?: string): CalcPod {
-  const pod: CalcPod = {
+function inputPod(latex: string): CalcPod {
+  return {
     id: "input",
     title: locale("Input interpretation", "Interpretación de la entrada"),
     latex,
   };
-  return mono === undefined ? pod : { ...pod, mono };
 }
 
 function exactPod(text: string, latex: string, mono?: string, titleEN = "Exact result", titleES = "Resultado exacto"): CalcPod {
   return {
     id: "exact",
     title: locale(titleEN, titleES),
-    text: locale(text, text),
     latex,
     mono: mono ?? text,
   };
@@ -890,15 +889,8 @@ function solveTrigImpl(q: string): CalcResult | null {
     ];
 
     const pods: CalcPod[] = [
-      inputPod(`${lhsLatex} = ${rhsLatex}`, `${lhsStr} = ${rhsStr}`),
+      inputPod(`${lhsLatex} = ${rhsLatex}`),
       exactPod(unicodeSolution, latexSolution, asciiSolution, "Solution", "Solución"),
-      {
-        id: "solutions",
-        title: locale("General solution", "Solución general"),
-        text: locale(unicodeSolution, unicodeSolution),
-        mono: asciiSolution,
-        latex: latexSolution,
-      },
     ];
 
     const success: CalcSuccess = {
@@ -933,6 +925,7 @@ function solveTrigImpl(q: string): CalcResult | null {
     return calcError(q, parsed.code, parsed.error);
   }
   const expr = parsed.expr;
+  if (hasUnknownWords(expr)) return unknownWordsError(q);
 
   if (hasDomainError(expr)) {
     return calcError(q, "domain", {
@@ -968,13 +961,11 @@ function solveTrigImpl(q: string): CalcResult | null {
       copyText: "undefined",
       steps: capSteps(undefSteps),
       pods: [
-        inputPod(symToLatex(expr), symToPlain(expr)),
+        inputPod(symToLatex(expr)),
         {
           id: "exact",
           title: locale("Exact result", "Resultado exacto"),
           text: undefText,
-          latex: undefLatex,
-          mono: "undefined",
         },
       ],
     };
@@ -986,11 +977,12 @@ function solveTrigImpl(q: string): CalcResult | null {
   const exactLatex = symToLatex(simplified);
   const hasVars = freeVars(simplified).length > 0;
   const unresolved = hasUnresolvedTranscendental(simplified);
-  const decimalVal = evalSym(expr);
+  const decimalVal = evalSym(simplified);
   const decimalText = formatDecimal(decimalVal);
+  const showDecimal = Number.isFinite(decimalVal);
 
   let resultText = exactText;
-  if (!hasVars && unresolved) resultText = decimalText;
+  if (!hasVars && unresolved && showDecimal) resultText = decimalText;
 
   const steps: CalcStep[] = [
     {
@@ -1025,7 +1017,7 @@ function solveTrigImpl(q: string): CalcResult | null {
       latex: exactLatex,
     });
   }
-  if (!hasVars) {
+  if (!hasVars && showDecimal) {
     steps.push({
       title: locale("Decimal approximation", "Aproximación decimal"),
       detail: locale(`≈ ${decimalText}`, `≈ ${decimalText}`),
@@ -1035,10 +1027,10 @@ function solveTrigImpl(q: string): CalcResult | null {
 
   const alternatives = ambiguityAlternatives(normalized);
   const pods: CalcPod[] = [
-    inputPod(symToLatex(expr), symToPlain(expr)),
+    inputPod(symToLatex(expr)),
     exactPod(exactText, exactLatex),
   ];
-  if (!hasVars) pods.push(decimalPod(decimalVal));
+  if (!hasVars && showDecimal) pods.push(decimalPod(decimalVal));
 
   const info = mode === "eval" && hasVars ? analyzeTrigFunction(expr) : null;
   if (info !== null) {

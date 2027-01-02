@@ -105,8 +105,33 @@ const HEADERS: readonly [Localized, Localized] = [
   { en: "Value", es: "Valor" },
 ];
 
+function localizeTableCell(cell: string): Localized {
+  const match = /^(.*?) \/ (.*?)( = .+)?$/.exec(cell);
+  if (match) {
+    const [, enBase, esBase, suffix = ""] = match;
+    return { en: `${enBase}${suffix}`, es: `${esBase}${suffix}` };
+  }
+  return { en: cell, es: cell.replace(/\s+and\s+/g, " y ") };
+}
+
 function table(rows: readonly (readonly string[])[]): CalcTable {
-  return { headers: HEADERS, rows: rows.map((row) => [...row]) };
+  return {
+    headers: HEADERS,
+    rows: rows.map((row) => [...row]),
+    localizedRows: rows.map((row) => row.map(localizeTableCell)),
+  };
+}
+
+function spanishConnectors(text: string): string {
+  return text.replace(/\s+and\s+/g, " y ");
+}
+
+function localizeStep(step: CalcStep): CalcStep {
+  return {
+    ...step,
+    title: { en: step.title.en, es: spanishConnectors(step.title.es) },
+    ...(step.detail ? { detail: { en: step.detail.en, es: spanishConnectors(step.detail.es) } } : {}),
+  };
 }
 
 function resultOf(args: {
@@ -118,17 +143,25 @@ function resultOf(args: {
   readonly copyText: string;
   readonly table?: CalcTable;
 }): CalcResult {
+  const interpretation: Localized = {
+    en: args.interpretation.en,
+    es: spanishConnectors(args.interpretation.es),
+  };
+  const result: Localized = {
+    en: args.result.en,
+    es: spanishConnectors(args.result.es),
+  };
   const pods: CalcPod[] = [
     {
       id: "input",
       title: { en: "Input interpretation", es: "Interpretación de la entrada" },
-      text: args.interpretation,
+      text: interpretation,
       ...(args.latex ? { latex: args.latex } : {}),
     },
     {
       id: "result",
       title: { en: "Result", es: "Resultado" },
-      text: args.result,
+      text: result,
       ...(args.latex ? { latex: args.latex } : {}),
     },
   ];
@@ -137,10 +170,10 @@ function resultOf(args: {
     ok: true,
     domain: "geometry",
     query: args.query,
-    interpretation: args.interpretation,
-    result: args.result,
+    interpretation,
+    result,
     ...(args.latex ? { latex: args.latex } : {}),
-    steps: args.steps.slice(0, CALC_LIMITS.maxSteps),
+    steps: args.steps.slice(0, CALC_LIMITS.maxSteps).map(localizeStep),
     copyText: args.copyText,
     pods,
   };

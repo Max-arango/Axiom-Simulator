@@ -17,6 +17,7 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const ANCHORS: Record<string, { commit: string; date: string; committedAt: string }> = {
+  "calc-v2-series-nl": { commit: "3520786", date: "2027-01-02", committedAt: "2027-01-02T12:02:56.000Z" },
   "calc-v2-extended-math": { commit: "c2c537c", date: "2027-01-02", committedAt: "2027-01-02T11:03:55.000Z" },
   "simulator-calc-area": { commit: "7f0d463", date: "2027-01-02", committedAt: "2027-01-02T05:27:03.000Z" },
   "calc-step-by-step-proofs": { commit: "9f19ef9", date: "2026-12-30", committedAt: "2026-12-31T04:30:47.000Z" },
@@ -76,8 +77,9 @@ function allItems(releases: readonly ChangelogRelease[]): ChangelogItem[] {
 }
 
 describe("changelog milestones", () => {
-  it("lists the forty-eight verified releases, newest commit first", () => {
+  it("lists the forty-nine verified releases, newest commit first", () => {
     expect(CHANGELOG_RELEASES.map((release) => release.id)).toEqual([
+      "calc-v2-series-nl",
       "calc-v2-extended-math",
       "simulator-calc-area",
       "calc-step-by-step-proofs",

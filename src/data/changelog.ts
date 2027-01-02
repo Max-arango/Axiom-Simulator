@@ -66,6 +66,64 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "calc-v2-series-nl",
+    milestone: "Series and natural-language in /calc",
+    title: copy(
+      "Series, sums and natural language in /calc",
+      "Series, sumas y lenguaje natural en /calc",
+    ),
+    summary: copy(
+      "Commit 3520786 on 2027-01-02. Pull request #63, stacked on #62. It adds series in /calc (Taylor/Maclaurin with order, finite sums, infinite sums, convergence tests, plots of function vs Taylor polynomial, series example chips), rule-based EN/ES natural-language input without LLM showing \"Interpreted as\"/\"Interpretado como\" (derivada de x al cuadrado -> 2x; what is the derivative of x^2? -> 2x), exact definite integrals (integrate x^2 from 0 to 1 = 1/3), fully Spanish results in ES mode (tables in the active language only, no English \"and\"); removed duplicated expressions in results; bounded y-range for plot tan(x). Package version 0.2.1.",
+      "Commit 3520786 del 2027-01-02. Pull request #63, basado en #62. Añade series en /calc (Taylor/Maclaurin con orden, sumas finitas, sumas infinitas, pruebas de convergencia, gráficas de función frente al polinomio de Taylor, ejemplos de series), entrada natural EN/ES basada en reglas sin LLM que muestra \"Interpretado como: …\" (derivada de x al cuadrado -> 2x; what is the derivative of x^2? -> 2x), integrales definitas exactas (integral de x^2 de 0 a 1 = 1/3), resultados completamente en español en el modo ES (tablas solo en el idioma activo, sin la palabra inglesa \"and\"); expresiones duplicadas eliminadas de los resultados; rango vertical acotado para la gráfica de tan(x). Versión del paquete 0.2.1.",
+    ),
+    date: "2027-01-02",
+    committedAt: "2027-01-02T12:02:56.000Z",
+    commit: "3520786",
+    commitFull: "3520786aa17c6fcf69a498c2906454747baec882",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "calc-v2-series-added",
+        category: "added",
+        title: copy(
+          "Series in /calc",
+          "Series en /calc",
+        ),
+        detail: copy(
+          "/calc adds Taylor/Maclaurin series with order (e.g. series sin(x) to order 7 = x - x^3/6 + x^5/120 - x^7/5040), finite sums (e.g. sum k^2 from k=1 to 10 = 385), infinite sums (e.g. sum 1/n^2 = pi^2/6, sum 1/n^4 = pi^4/90), convergence tests (e.g. does sum 1/n converge -> diverges), plot of function vs Taylor polynomial, and series example chips. Commit: 3520786.",
+          "/calc añade series Taylor/Maclaurin con orden (ej. serie sen(x) hasta orden 7 = x - x^3/6 + x^5/120 - x^7/5040), sumas finitas (ej. sum k^2 de k=1 a 10 = 385), sumas infinitas (ej. sum 1/n^2 = pi^2/6, sum 1/n^4 = pi^4/90), pruebas de convergencia (ej. «¿la suma 1/n converge?» → diverge), gráfica de función frente al polinomio de Taylor, y ejemplos de series. Commit: 3520786.",
+        ),
+        commits: ["3520786"],
+      },
+      {
+        id: "calc-v2-series-nl",
+        category: "added",
+        title: copy(
+          "Rule-based EN/ES natural-language input without LLM",
+          "Entrada natural EN/ES sin LLM",
+        ),
+        detail: copy(
+          "Rule-based input showing \"Interpreted as\"/\"Interpretado como\" (derivada de x al cuadrado -> 2x; what is the derivative of x^2? -> 2x). Commit: 3520786.",
+          "Entrada basada en reglas que muestra \"Interpretado como: …\" (derivada de x al cuadrado -> 2x; what is the derivative of x^2? -> 2x). Commit: 3520786.",
+        ),
+        commits: ["3520786"],
+      },
+      {
+        id: "calc-v2-series-fixed",
+        category: "fixed",
+        title: copy(
+          "Exact definite integrals and Spanish results",
+          "Integrales definitas exactas y resultados en español",
+        ),
+        detail: copy(
+          "Exact definite integrals (integrate x^2 from 0 to 1 = 1/3); fully Spanish results in ES mode (tables in the active language only, no English \"and\"); removed duplicated expressions in results; bounded y-range for plot tan(x). Commit: 3520786.",
+          "Integrales definitas exactas (integral de x^2 de 0 a 1 = 1/3); resultados completamente en español en el modo ES (tablas solo en el idioma activo, sin la palabra inglesa \"and\"); expresiones duplicadas eliminadas de los resultados; rango vertical acotado para la gráfica de tan(x). Commit: 3520786.",
+        ),
+        commits: ["3520786"],
+      },
+    ],
+  },
+  {
     id: "calc-v2-extended-math",
     milestone: "Extended math in /calc",
     title: copy(

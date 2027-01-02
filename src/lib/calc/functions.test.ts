@@ -57,6 +57,22 @@ describe("fn def", () => {
     expect(r.code).toBe("limit");
   });
 
+  it("does not repeat the definition across pods", () => {
+    const r = solveFunctions("f(x) = x^2 + 1");
+    expect(r).not.toBeNull();
+    if (!r || !r.ok) throw new Error("expected definition");
+    const pods = r.pods ?? [];
+    expect(pods.filter((pod) => pod.id === "definition")).toHaveLength(1);
+    const definitionPod = pods.find((pod) => pod.id === "definition");
+    expect(definitionPod?.text?.en).toBe("f(x) = x^2 + 1");
+    expect(definitionPod?.latex).toBeUndefined();
+    expect(definitionPod?.mono).toBeUndefined();
+    const podsWithDefinition = pods.filter(
+      (pod) => pod.text?.en === "f(x) = x^2 + 1" || pod.text?.es === "f(x) = x^2 + 1",
+    );
+    expect(podsWithDefinition).toHaveLength(1);
+  });
+
   it("reserved sin", () => {
     const r = solveFunctions("define sin(x) as x");
     expect(r).not.toBeNull();

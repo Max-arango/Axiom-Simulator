@@ -13,6 +13,8 @@ import {
   symNeg,
   evalSym,
   freeVars,
+  substitute,
+  countNodes,
   type Sym,
 } from "./sym";
 import {
@@ -53,6 +55,7 @@ function buildSuccess(args: {
   readonly inputLatex: string;
   readonly latex?: string;
   readonly copyText?: string;
+  readonly extraPods?: readonly CalcPod[];
 }): CalcSuccess {
   const pods: CalcPod[] = [
     {
@@ -66,6 +69,7 @@ function buildSuccess(args: {
       text: args.result,
       ...(args.latex !== undefined ? { latex: args.latex } : {}),
     },
+    ...(args.extraPods ?? []),
   ];
   return {
     ok: true,
@@ -651,10 +655,11 @@ function handleDerivativeQuery(
   }
 
   const resultPlain = symToPlain(simplified);
+  const inputPlain = symToPlain(expr);
   const steps: CalcStep[] = [
     createStep(
-      `Derivative (order ${order}) of ${symToLatex(expr)}`,
-      `Derivada (orden ${order}) de ${symToLatex(expr)}`,
+      `Derivative (order ${order}) of ${inputPlain}`,
+      `Derivada (orden ${order}) de ${inputPlain}`,
       "Apply sum, product, quotient, chain, power, trig, exp and ln rules",
       "Aplicar reglas de suma, producto, cociente, cadena, potencia, trig, exp y ln",
     ),
@@ -729,6 +734,49 @@ function handleIntegralQuery(
     const antiderivative = integrateOne(expanded, varName);
     if (antiderivative !== null) {
       const simplified = simplifySym(antiderivative);
+      const exactA = simplifySym(substitute(simplified, { [varName]: parsedA.expr }));
+      const exactB = simplifySym(substitute(simplified, { [varName]: parsedB.expr }));
+      const exactValue = simplifySym(symAdd(exactB, symNeg(exactA)));
+      if (
+        freeVars(exactValue).length === 0 &&
+        countNodes(exactValue) <= 200
+      ) {
+        const exactText = symToPlain(exactValue);
+        if (exactText.length > 0 && exactText.length <= 80) {
+          const steps: CalcStep[] = [
+            createStep(
+              "Definite integral via antiderivative",
+              "Integral definida mediante antiderivada",
+              `Compute F(x) = ${symToPlain(simplified)}, then evaluate F(b) - F(a) exactly.`,
+              `Calcular F(x) = ${symToPlain(simplified)}, luego evaluar F(b) - F(a) de forma exacta.`,
+            ),
+          ];
+          const approxValue = evalSym(exactValue);
+          const approxText = formatNumber(approxValue);
+          const extraPods: CalcPod[] = Number.isFinite(approxValue) && approxText !== exactText
+            ? [{
+                id: "decimal",
+                title: {
+                  en: "Decimal approximation",
+                  es: "Aproximación decimal",
+                },
+                text: { en: approxText, es: approxText },
+              }]
+            : [];
+          return buildSuccess({
+            query: raw,
+            interpretation: {
+              en: "Interpreted as: definite integral",
+              es: "Interpretado como: integral definida",
+            },
+            result: { en: exactText, es: exactText },
+            steps,
+            inputLatex,
+            latex: symToLatex(exactValue),
+            extraPods,
+          });
+        }
+      }
       const valA = evalSym(simplified, { [varName]: a });
       const valB = evalSym(simplified, { [varName]: b });
       const value = valB - valA;

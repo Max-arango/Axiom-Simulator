@@ -48,26 +48,47 @@ function buildFunctionPlot(exprs: { label: string; expr: Sym }[], range?: PlotRa
     curves.push({ label, segments, dashed: dash });
   }
 
-  // Auto range: compute from all points
-  let minY = Infinity, maxY = -Infinity;
+  // Auto range: robust percentile trimming keeps asymptotes from crushing the curve.
+  const finiteYs: number[] = [];
   for (const curve of curves) {
     for (const seg of curve.segments) {
       for (const p of seg) {
-        if (Number.isFinite(p.y)) {
-          if (p.y < minY) minY = p.y;
-          if (p.y > maxY) maxY = p.y;
-        }
+        if (Number.isFinite(p.y)) finiteYs.push(p.y);
       }
     }
   }
+  finiteYs.sort((a, b) => a - b);
+  const at = (q: number): number => {
+    if (finiteYs.length === 0) return 0;
+    const index = Math.min(finiteYs.length - 1, Math.max(0, Math.floor((finiteYs.length - 1) * q)));
+    return finiteYs[index] ?? 0;
+  };
+  const rawMin = at(0);
+  const rawMax = at(1);
+  const robustMin = at(0.1);
+  const robustMax = at(0.9);
+  const rawSpan = rawMax - rawMin;
+  const robustSpan = robustMax - robustMin;
+  const useRobust = robustSpan > 0 && rawSpan > robustSpan * 4;
+  const minY = useRobust ? robustMin : rawMin;
+  const maxY = useRobust ? robustMax : rawMax;
   // Add padding
   const yRangePad = (maxY - minY) * 0.1 || 1;
-  const yMin = minY === Infinity ? 0 : minY - yRangePad;
-  const yMax = maxY === -Infinity ? 1 : maxY + yRangePad;
+  const yMin = finiteYs.length === 0 ? 0 : minY - yRangePad;
+  const yMax = finiteYs.length === 0 ? 1 : maxY + yRangePad;
+
+  const finalCurves: CalcPlotCurve[] = useRobust
+    ? curves.map((curve) => ({
+        ...curve,
+        segments: curve.segments
+          .map((seg) => seg.filter((p) => p.y >= yMin && p.y <= yMax))
+          .filter((seg) => seg.length > 1),
+      }))
+    : curves;
 
   // x range with padding
   let xMin = Infinity, xMax = -Infinity;
-  for (const curve of curves) {
+  for (const curve of finalCurves) {
     for (const seg of curve.segments) {
       for (const p of seg) {
         if (Number.isFinite(p.x)) {
@@ -84,7 +105,7 @@ function buildFunctionPlot(exprs: { label: string; expr: Sym }[], range?: PlotRa
   return {
     xRange: [xMinFinal, xMaxFinal],
     yRange: [yMin, yMax],
-    curves,
+    curves: finalCurves,
     ariaLabel: { en: "Plot", es: "Gráfica" },
   };
 }
@@ -291,54 +312,70 @@ function buildTaylorPlot(expr: Sym, taylorPoly: Sym, center: number, range?: Plo
   const n = Math.max(2, Math.min(maxSamples, 400));
   const step = (x1 - x0) / n;
 
-  function evalAt(x: number): number {
-    const env: Readonly<Record<string, number>> = { x };
-    return evalSym(expr, env);
-  }
-
-  function taylorAt(x: number): number {
-    const env: Readonly<Record<string, number>> = { x };
-    return evalSym(taylorPoly, env);
-  }
-
   const funcPoints: { x: number; y: number }[] = [];
   const taylorPoints: { x: number; y: number }[] = [];
 
   for (let i = 0; i <= n; i++) {
     const x = x0 + i * step;
-    const y = evalAt(x);
+    const y = evalSym(expr, { x });
     if (Number.isFinite(y)) funcPoints.push({ x, y });
-    const ty = taylorAt(x);
-    if (Number.isFinite(ty)) taylorPoints.push({ x, y });
+    const ty = evalSym(taylorPoly, { x });
+    if (Number.isFinite(ty)) taylorPoints.push({ x, y: ty });
   }
 
-  // Split into segments at non-finite values
-  const funcSegments: { x: number; y: number }[][] = [];
-  const taylorSegments: { x: number; y: number }[][] = [];
+  // Auto range from the function's finite values, robust like buildFunctionPlot:
+  // percentile trimming keeps asymptotes from crushing the curve.
+  const ys = funcPoints.map((p) => p.y).sort((a, b) => a - b);
+  const at = (q: number): number => {
+    if (ys.length === 0) return 0;
+    const index = Math.min(ys.length - 1, Math.max(0, Math.floor((ys.length - 1) * q)));
+    return ys[index] ?? 0;
+  };
+  const rawMin = at(0);
+  const rawMax = at(1);
+  const robustMin = at(0.1);
+  const robustMax = at(0.9);
+  const rawSpan = rawMax - rawMin;
+  const robustSpan = robustMax - robustMin;
+  const useRobust = ys.length > 0 && robustSpan > 0 && rawSpan > robustSpan * 4;
+  const minY = useRobust ? robustMin : rawMin;
+  const maxY = useRobust ? robustMax : rawMax;
+  const pad = ys.length === 0 ? 0 : (maxY - minY) * 0.25 || 1;
+  const yMin = ys.length === 0 ? -10 : minY - pad;
+  const yMax = ys.length === 0 ? 10 : maxY + pad;
 
-  // Simple grouping: collect consecutive finite points
-  let curFunc: { x: number; y: number }[] = [];
-  let curTaylor: { x: number; y: number }[] = [];
-
-  for (let i = 0; i < funcPoints.length; i++) {
-    curFunc.push(funcPoints[i]);
-    if (i < taylorPoints.length) curTaylor.push(taylorPoints[i]);
-  }
-  if (curFunc.length > 1) funcSegments.push(curFunc);
-  if (curTaylor.length > 1) taylorSegments.push(curTaylor);
+  // Keep drawn points inside the y-range: the polynomial is only shown where it
+  // stays within a reasonable multiple of the function's range.
+  const clip = (points: readonly { x: number; y: number }[]): { x: number; y: number }[][] => {
+    const segments: { x: number; y: number }[][] = [];
+    let current: { x: number; y: number }[] = [];
+    for (const p of points) {
+      if (p.y >= yMin && p.y <= yMax) {
+        current.push(p);
+      } else {
+        if (current.length > 1) segments.push(current);
+        current = [];
+      }
+    }
+    if (current.length > 1) segments.push(current);
+    return segments;
+  };
 
   return {
     xRange: [x0, x1],
-    yRange: [-10, 10], // TODO: compute proper range
+    yRange: [yMin, yMax],
     curves: [
       {
         label: "f(x)",
-        segments: funcSegments,
+        segments: clip(funcPoints),
         dashed: false,
       },
       {
-        label: `T_n(x) around x=${center}`,
-        segments: taylorSegments,
+        label: {
+          en: `T_n(x) around x=${center}`,
+          es: `T_n(x) alrededor de x=${center}`,
+        },
+        segments: clip(taylorPoints),
         dashed: true,
       },
     ],
