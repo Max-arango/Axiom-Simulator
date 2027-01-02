@@ -166,7 +166,10 @@ describe("CalcApp", () => {
     expect(engine.evaluateQuery).toHaveBeenCalledWith("MIN(1, T)");
 
     expect(screen.getByTestId("calc-interpretation").textContent).toContain("Interpreted as");
-    expect(screen.getByTestId("calc-answer").textContent).toBe("T01");
+    const answer = screen.getByTestId("calc-answer");
+    expect(screen.getAllByTestId("calc-answer")).toHaveLength(1);
+    expect(answer.querySelector(".katex")).toBeTruthy();
+    expect(Array.from(answer.querySelectorAll("p"))).toHaveLength(0);
     expect(document.querySelector("[data-calc-tex]")).toBeTruthy();
 
     const table = screen.getByRole("table");
