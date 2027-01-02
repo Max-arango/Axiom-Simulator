@@ -66,6 +66,42 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "simulator-calc-area",
+    milestone: "Simulator Calculator area",
+    title: copy("Axiom Calculator area in the simulator", "Área de Calculadora Axiom en el simulador"),
+    summary: copy(
+      "Commit 7f0d463 on 2027-01-02. Pull request #61. It adds an Axiom Calculator navigation entry and home card to /simulator, a quick calculation form that opens /calc, and keeps the existing graphing workspace /simulator/calculator unchanged. Package version 0.2.1.",
+      "Commit 7f0d463 del 2027-01-02. Pull request #61. Añade una entrada de navegación y una tarjeta de inicio de Calculadora Axiom a /simulator, un formulario de cálculo rápido que abre /calc y mantiene sin cambios el espacio de graficación existente /simulator/calculator. Versión del paquete 0.2.1.",
+    ),
+    date: "2027-01-02",
+    committedAt: "2027-01-02T05:27:03.000Z",
+    commit: "7f0d463",
+    commitFull: "7f0d463910f7739bdf7b0dabf9b5615764bc7200",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "simulator-calc-nav-card-form",
+        category: "added",
+        title: copy("Axiom Calculator navigation, home card, and quick calculation form", "Navegación, tarjeta de inicio y formulario de cálculo rápido de Calculadora Axiom"),
+        detail: copy(
+          "/simulator now includes an Axiom Calculator / Calculadora Axiom navigation entry in both the SSR shell and interactive workspace navigation, plus a home card linking to /calc with an icon, description, and tags covering arithmetic, algebra, proofs (demostraciones), ternary, qutrits, and T9. A quick calculation form on the simulator home sends a typed query to /calc#q=<encoded query>. The area supports EN/ES and both themes, and the existing graphing workspace /simulator/calculator is unchanged. Commit: 7f0d463.",
+          "/simulator ahora incluye una entrada de navegación Calculadora Axiom / Axiom Calculator tanto en el shell SSR como en la navegación interactiva de espacios de trabajo, además de una tarjeta de inicio que enlaza a /calc con un icono, una descripción y etiquetas de aritmética, álgebra, demostraciones (proofs), ternario, qutrits y T9. Un formulario de cálculo rápido en la página de inicio del simulador envía una consulta escrita a /calc#q=<consulta codificada>. El área admite EN/ES y ambos temas, y el espacio de graficación existente /simulator/calculator no cambia. Commit: 7f0d463.",
+        ),
+        commits: ["7f0d463"],
+      },
+      {
+        id: "simulator-calc-verified",
+        category: "verified",
+        title: copy("Simulator Calculator unit and e2e coverage", "Cobertura unitaria y e2e de la Calculadora del simulador"),
+        detail: copy(
+          "Adds src/simulator/simulator-index-calc.test.ts and e2e/simulator-calc.spec.ts covering the navigation entry, home card, quick calculation form, and bilingual and theme behavior. Commit: 7f0d463.",
+          "Añade src/simulator/simulator-index-calc.test.ts y e2e/simulator-calc.spec.ts para cubrir la entrada de navegación, la tarjeta de inicio, el formulario de cálculo rápido y el comportamiento bilingüe y de temas. Commit: 7f0d463.",
+        ),
+        commits: ["7f0d463"],
+      },
+    ],
+  },
+  {
     id: "calc-step-by-step-proofs",
     milestone: "Step-by-step proofs",
     title: copy("Step-by-step proofs in the local calculator", "Demostraciones paso a paso en la calculadora local"),

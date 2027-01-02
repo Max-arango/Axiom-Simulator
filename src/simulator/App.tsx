@@ -6,6 +6,8 @@ import { LogoMark } from "./components/Logo.tsx";
 import { HomeView } from "./components/HomeView.tsx";
 import { navigateTo, SEGMENT_TO_MODE } from "./routes.ts";
 import { createManagedRafLoop } from "./lib/raf-guard.ts";
+import { useLang } from "@/components/landing/use-lang";
+import { CALC_LAB_COPY } from "./calcEntry.ts";
 
 // Workspace views are lazy-loaded so /simulator (HomeView) downloads minimal JS.
 const GraphView = lazy(() => import("./components/graph/GraphView.tsx").then((m) => ({ default: m.GraphView })));
@@ -118,6 +120,8 @@ function MathSearch() {
 
 function ModeNav() {
   const appMode = useStore((s) => s.appMode);
+  const { lang } = useLang();
+  const calcName = CALC_LAB_COPY[lang].name;
   const tabs: { id: AppMode; label: string }[] = [
     { id: "calculator", label: "Calculator" },
     { id: "fractal", label: "Fractal Lab" },
@@ -180,6 +184,14 @@ function ModeNav() {
         className="flex shrink-0 items-center gap-1 rounded-sm px-3 py-1 text-xs font-medium text-graphite transition hover:bg-white/5 hover:text-ink"
       >
         Virtual CPU
+        <span aria-hidden className="text-[10px] opacity-70">↗</span>
+      </a>
+      <a
+        href="/calc"
+        title={`${calcName} — external calculator`}
+        className="flex shrink-0 items-center gap-1 rounded-sm px-3 py-1 text-xs font-medium text-graphite transition hover:bg-white/5 hover:text-ink"
+      >
+        {calcName}
         <span aria-hidden className="text-[10px] opacity-70">↗</span>
       </a>
       <MathSearch />

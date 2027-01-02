@@ -1,4 +1,8 @@
+"use client";
+
 import type { AppMode } from "@/simulator/store";
+import { useLang } from "@/components/landing/use-lang";
+import { CALC_LAB_COPY } from "@/simulator/calcEntry";
 
 interface SimulatorShellProps {
   initialMode?: AppMode;
@@ -20,10 +24,25 @@ const WORKSPACE_TABS: readonly { id: Exclude<AppMode, "home">; label: string; bl
   { id: "thermal", label: "Thermal Lab", blurb: "2D heat equation & diffusion solver.", href: "/simulator/thermal" },
 ];
 
-const EXTERNAL_LABS: readonly { id: string; label: string; blurb: string; href: string }[] = [
+const EXTERNAL_LABS: readonly {
+  id: string;
+  label: string;
+  blurb: string;
+  href: string;
+  tags?: readonly string[];
+  wrap?: boolean;
+}[] = [
   { id: "ternary", label: "Ternary Lab", blurb: "Balanced ternary logic & circuits.", href: "/ternary" },
   { id: "qutrit", label: "Qutrit Lab", blurb: "3-level quantum states & Gell-Mann geometry.", href: "/qutrit" },
   { id: "cpu", label: "Virtual CPU", blurb: "Axiom-T9 balanced ternary Von Neumann architecture.", href: "/cpu" },
+  {
+    id: "calc",
+    label: "Axiom Calculator",
+    blurb: CALC_LAB_COPY.en.blurb,
+    href: "/calc",
+    tags: CALC_LAB_COPY.en.tags,
+    wrap: true,
+  },
 ];
 
 function ShellLogoMark({ className = "size-6" }: { className?: string }) {
@@ -44,6 +63,8 @@ function ShellLogoMark({ className = "size-6" }: { className?: string }) {
  */
 export function SimulatorShell({ initialMode }: SimulatorShellProps) {
   const activeMode = initialMode ?? "home";
+  const { lang } = useLang();
+  const calcCopy = CALC_LAB_COPY[lang];
 
   if (activeMode === "home") {
     return (
@@ -99,24 +120,42 @@ export function SimulatorShell({ initialMode }: SimulatorShellProps) {
                 </span>
               </a>
             ))}
-            {EXTERNAL_LABS.map((lab) => (
-              <a
-                key={lab.id}
-                href={lab.href}
-                className="flex items-center gap-4 rounded-xl border border-line bg-void-soft p-3.5 text-left"
-              >
-                <span className="graph-paper flex size-14 shrink-0 items-center justify-center rounded-lg border border-line bg-void">
-                  <span className="size-3 rounded-full bg-vermilion-400/70" aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-display text-lg leading-tight tracking-tight text-ink">{lab.label}</span>
-                  <span className="block truncate text-sm text-graphite">{lab.blurb}</span>
-                </span>
-                <span aria-hidden="true" className="shrink-0 pr-1 text-graphite/40">
-                  →
-                </span>
-              </a>
-            ))}
+            {EXTERNAL_LABS.map((lab) => {
+              const isCalc = lab.id === "calc";
+              const label = isCalc ? calcCopy.name : lab.label;
+              const blurb = isCalc ? calcCopy.blurb : lab.blurb;
+              const tags = isCalc ? calcCopy.tags : lab.tags;
+              return (
+                <a
+                  key={lab.id}
+                  href={lab.href}
+                  className="flex items-center gap-4 rounded-xl border border-line bg-void-soft p-3.5 text-left"
+                >
+                  <span className="graph-paper flex size-14 shrink-0 items-center justify-center rounded-lg border border-line bg-void">
+                    <span className="size-3 rounded-full bg-vermilion-400/70" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-display text-lg leading-tight tracking-tight text-ink">{label}</span>
+                    <span className={`block text-sm text-graphite ${lab.wrap ? "" : "truncate"}`}>{blurb}</span>
+                    {tags && (
+                      <span className="mt-2 flex flex-wrap gap-1.5">
+                        {tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-full border border-line bg-void px-2 py-0.5 font-mono text-[10px] leading-none text-graphite"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                  <span aria-hidden="true" className="shrink-0 pr-1 text-graphite/40">
+                    →
+                  </span>
+                </a>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -160,7 +199,7 @@ export function SimulatorShell({ initialMode }: SimulatorShellProps) {
             href={lab.href}
             className="flex shrink-0 items-center gap-1 rounded-sm px-3 py-1 text-xs font-medium text-graphite"
           >
-            {lab.label}
+            {lab.id === "calc" ? calcCopy.name : lab.label}
             <span aria-hidden="true" className="text-[10px] opacity-70">
               ↗
             </span>

@@ -34,8 +34,15 @@ test("landing and simulator home list all workspaces and public labs", async ({ 
   await page.goto("/simulator");
   await expect(page.getByRole("heading", { name: "What do you want to explore?" })).toBeVisible();
   const homeButtons = page.getByRole("button");
-  await expect(homeButtons).toHaveCount(WORKSPACE_NAMES.length);
-  const labels = (await homeButtons.allTextContents()).map((label) => label.replace(/\s+/g, " ").trim());
+  await expect(homeButtons).toHaveCount(WORKSPACE_NAMES.length + 1);
+  const quickCalc = page.getByTestId("sim-quick-calc");
+  await expect(quickCalc.getByRole("button", { name: "Calculate" })).toHaveCount(1);
+  const calcLink = page.getByRole("link", { name: /Axiom Calculator/ });
+  await expect(calcLink).toHaveAttribute("href", "/calc");
+  const labels = (await homeButtons.allTextContents())
+    .map((label) => label.replace(/\s+/g, " ").trim())
+    .filter((label) => label !== "Calculate");
+  expect(labels).toHaveLength(WORKSPACE_NAMES.length);
   for (const name of WORKSPACE_NAMES) {
     const found = labels.some((label) =>
       name === "Dynamics"
