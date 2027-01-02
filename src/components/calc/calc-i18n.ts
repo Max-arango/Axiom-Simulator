@@ -62,6 +62,13 @@ export const CALC_UI = {
     qutrit: { en: "Qutrit", es: "Qutrit" },
     cpu: { en: "CPU", es: "CPU" },
     proof: { en: "Proof", es: "Demostración" },
+    trig: { en: "Trigonometry", es: "Trigonometría" },
+    functions: { en: "Functions", es: "Funciones" },
+    calculus: { en: "Calculus", es: "Cálculo" },
+    series: { en: "Series", es: "Series" },
+    conics: { en: "Conics", es: "Cónicas" },
+    geometry: { en: "Geometry", es: "Geometría" },
+    plot: { en: "Plots", es: "Gráficas" },
   } satisfies Record<CalcDomain, Localized>,
   labs: {
     ternary: { en: "Ternary Lab", es: "Laboratorio Ternario" },

@@ -31,7 +31,7 @@ const PRIMARY_BUTTON =
   "focusable inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-vermilion-deep bg-vermilion-deep px-4 py-2 text-sm font-semibold text-cream shadow-xs transition hover:bg-vermilion-deep/90 disabled:opacity-50";
 const SECONDARY_BUTTON =
   "focusable inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-line bg-card px-3.5 py-2 text-sm font-medium text-ink shadow-xs transition hover:border-vermilion/50 hover:text-vermilion-deep dark:hover:text-vermilion-200";
-const DOMAIN_ORDER: readonly CalcDomain[] = ["arithmetic", "algebra", "ternary", "qutrit", "cpu", "proof"];
+const DOMAIN_ORDER: readonly CalcDomain[] = ["arithmetic", "algebra", "ternary", "qutrit", "cpu", "proof", "trig", "functions", "calculus", "series", "conics", "geometry", "plot"];
 const PROOF_BADGE: Record<ProofVerdict, string> = {
   proved: "border-teal/40 bg-teal-soft text-ink dark:border-teal/50",
   false:
