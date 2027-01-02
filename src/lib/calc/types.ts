@@ -8,7 +8,8 @@ export interface Localized {
   readonly es: string;
 }
 
-export type CalcDomain = "arithmetic" | "algebra" | "ternary" | "qutrit" | "cpu" | "proof";
+export type CalcDomain = "arithmetic" | "algebra" | "ternary" | "qutrit" | "cpu" | "proof"
+  | "trig" | "functions" | "calculus" | "series" | "conics" | "geometry" | "plot";
 
 export type ProofVerdict = "proved" | "false" | "unproved";
 
@@ -32,6 +33,13 @@ export const CALC_LIMITS = {
   maxCpuSourceChars: 2000,
   maxHistory: 20,
   maxShareChars: 4000,
+  maxExprNodes: 400,
+  maxSeriesOrder: 20,
+  maxPlotSamples: 1200,
+  maxDefinitions: 12,
+  maxDefinitionDepth: 32,
+  maxIntegrationIterations: 2000,
+  maxSimpsonDepth: 12,
 } as const;
 
 export interface CalcStep {
@@ -54,6 +62,49 @@ export interface LabLink {
   readonly href: string;
 }
 
+export interface CalcPod {
+  readonly id: string;
+  readonly title: Localized;
+  readonly text?: Localized;
+  readonly latex?: string;
+  readonly mono?: string;
+  readonly table?: CalcTable;
+  readonly plot?: CalcPlotData;
+}
+
+export interface CalcAlternative {
+  readonly label: Localized;
+  readonly query: string;
+}
+
+export interface CalcPlotCurve {
+  readonly label: string;
+  readonly segments: readonly (readonly { x: number; y: number }[])[];
+  readonly dashed?: boolean;
+}
+
+export interface CalcPlotData {
+  readonly xRange: readonly [number, number];
+  readonly yRange: readonly [number, number];
+  readonly curves: readonly CalcPlotCurve[];
+  readonly implicit?: readonly { label: string; paths: readonly (readonly { x: number; y: number }[])[] }[];
+  readonly points?: readonly { x: number; y: number; label?: string }[];
+  readonly vAsymptotes?: readonly number[];
+  readonly hAsymptotes?: readonly number[];
+  readonly ariaLabel: Localized;
+}
+
+export interface CalcFunctionDef {
+  readonly name: string;
+  readonly params: readonly string[];
+  readonly body: string;
+}
+
+export interface CalcOptions {
+  readonly definitions?: readonly CalcFunctionDef[];
+  /** Formal queries produced by definitions/deletions in this evaluation, applied by the UI to the session scope. */
+}
+
 export interface CalcSuccess {
   readonly ok: true;
   readonly domain: CalcDomain;
@@ -67,6 +118,11 @@ export interface CalcSuccess {
   readonly proof?: CalcProof;
   /** Plain text copied by the "Copy result" button. */
   readonly copyText: string;
+  readonly pods?: readonly CalcPod[];
+  readonly alternatives?: readonly CalcAlternative[];
+  /** Full new scope after a define/delete query. */
+  readonly definitions?: readonly CalcFunctionDef[];
+  readonly definitionsChanged?: boolean;
 }
 
 export type CalcErrorCode =
@@ -85,6 +141,8 @@ export interface CalcFailure {
   readonly code: CalcErrorCode;
   readonly error: Localized;
   readonly hint?: Localized;
+  readonly suggestions?: readonly { readonly label: Localized; readonly query: string }[];
+  readonly unparsed?: string;
 }
 
 export type CalcResult = CalcSuccess | CalcFailure;

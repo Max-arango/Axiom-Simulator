@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowLeft, ArrowUpRight, Calculator, Copy, Share2, Trash2 } from "lucide-react";
 import { ThemeToggle } from "@/components/auth/theme-toggle";
 import { LangToggle } from "@/components/landing/lang-toggle";
@@ -10,6 +10,7 @@ import {
   CALC_LIMITS,
   type CalcDomain,
   type CalcFailure,
+  type CalcFunctionDef,
   type CalcResult,
   type CalcSuccess,
   type CalcTable,
@@ -24,6 +25,8 @@ import {
 } from "@/lib/calc";
 import { addCalcHistory, clearCalcHistory, useCalcHistory } from "./calc-history";
 import { CalcTex } from "./calc-katex";
+import { CalcPlotRenderer } from "./calc-plot";
+import { loadCalcDefinitions, setCalcDefinitions, useCalcDefinitions } from "./calc-definitions";
 import { CALC_UI, calcText } from "./calc-i18n";
 import { CALC_PROOF_EXAMPLES } from "./calc-proof-examples";
 
@@ -31,7 +34,7 @@ const PRIMARY_BUTTON =
   "focusable inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-vermilion-deep bg-vermilion-deep px-4 py-2 text-sm font-semibold text-cream shadow-xs transition hover:bg-vermilion-deep/90 disabled:opacity-50";
 const SECONDARY_BUTTON =
   "focusable inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-line bg-card px-3.5 py-2 text-sm font-medium text-ink shadow-xs transition hover:border-vermilion/50 hover:text-vermilion-deep dark:hover:text-vermilion-200";
-const DOMAIN_ORDER: readonly CalcDomain[] = ["arithmetic", "algebra", "ternary", "qutrit", "cpu", "proof"];
+const DOMAIN_ORDER: readonly CalcDomain[] = ["arithmetic", "algebra", "ternary", "qutrit", "cpu", "proof", "trig", "functions", "calculus", "series", "conics", "geometry", "plot"];
 const PROOF_BADGE: Record<ProofVerdict, string> = {
   proved: "border-teal/40 bg-teal-soft text-ink dark:border-teal/50",
   false:
@@ -105,9 +108,18 @@ interface ResultViewProps {
   fallbackText: string | null;
   onCopyResult: (result: CalcSuccess) => void;
   onShare: (result: CalcSuccess) => void;
+  onRunQuery: (query: string) => void;
 }
 
-function ResultView({ result, lang, copied, fallbackText, onCopyResult, onShare }: ResultViewProps) {
+function ResultView({
+  result,
+  lang,
+  copied,
+  fallbackText,
+  onCopyResult,
+  onShare,
+  onRunQuery,
+}: ResultViewProps) {
   const t = (copy: Localized) => calcText(copy, lang);
 
   if (!result.ok) {
@@ -132,11 +144,32 @@ function ResultView({ result, lang, copied, fallbackText, onCopyResult, onShare 
             {t(result.hint)}
           </p>
         ) : null}
+        {result.suggestions && result.suggestions.length > 0 ? (
+          <div
+            className="mt-3 flex flex-wrap items-center gap-2"
+            data-testid="calc-suggestions"
+            role="group"
+            aria-label={t(CALC_UI.suggestions)}
+          >
+            {result.suggestions.map((suggestion, index) => (
+              <button
+                key={`${suggestion.query}-${index}`}
+                type="button"
+                onClick={() => onRunQuery(suggestion.query)}
+                data-testid={`calc-suggestion-${index}`}
+                className={SECONDARY_BUTTON}
+              >
+                {t(suggestion.label)}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </article>
     );
   }
 
   const labName = result.lab ? t(CALC_UI.labs[result.lab.lab]) : null;
+  const hasPods = result.pods !== undefined && result.pods.length > 0;
 
   return (
     <article
@@ -149,28 +182,95 @@ function ResultView({ result, lang, copied, fallbackText, onCopyResult, onShare 
         </span>
       </div>
 
-      <p className="mt-4 text-sm text-graphite" data-testid="calc-interpretation">
-        <span className="mono-label mr-2 text-vermilion-deep dark:text-vermilion-200">
-          {t(CALC_UI.interpretedAs)}
-        </span>
-        <span className="break-words text-ink [overflow-wrap:anywhere]">
-          {stripInterpretationPrefix(t(result.interpretation))}
-        </span>
-      </p>
+      {hasPods ? (
+        <div className="mt-4 flex min-w-0 flex-col gap-3" data-testid="calc-pods">
+          {result.pods?.map((pod, index) => (
+            <section
+              key={`${pod.id}-${index}`}
+              data-testid={`calc-pod-${pod.id}`}
+              className="min-w-0 rounded-lg border border-line/60 bg-paper px-4 py-3"
+            >
+              <h3 className="mono-label text-graphite">{t(pod.title)}</h3>
+              {pod.text ? (
+                <p className="mt-2 break-words text-base font-medium text-ink [overflow-wrap:anywhere]">
+                  {t(pod.text)}
+                </p>
+              ) : null}
+              {pod.latex ? (
+                <div className="mt-2 max-w-full overflow-x-auto">
+                  <CalcTex tex={pod.latex} display />
+                </div>
+              ) : null}
+              {pod.mono ? (
+                <pre
+                  tabIndex={0}
+                  role="region"
+                  aria-label={t(pod.title)}
+                  className="mt-2 max-w-full overflow-x-auto whitespace-pre rounded-md border border-line/60 bg-card p-3 font-mono text-xs text-ink"
+                >
+                  {pod.mono}
+                </pre>
+              ) : null}
+              {pod.table ? <ResultTable table={pod.table} lang={lang} /> : null}
+              {pod.plot ? (
+                <div className="mt-3 min-w-0">
+                  <CalcPlotRenderer data={pod.plot} lang={lang} />
+                </div>
+              ) : null}
+            </section>
+          ))}
+        </div>
+      ) : (
+        <>
+          <p className="mt-4 text-sm text-graphite" data-testid="calc-interpretation">
+            <span className="mono-label mr-2 text-vermilion-deep dark:text-vermilion-200">
+              {t(CALC_UI.interpretedAs)}
+            </span>
+            <span className="break-words text-ink [overflow-wrap:anywhere]">
+              {stripInterpretationPrefix(t(result.interpretation))}
+            </span>
+          </p>
 
-      <div className="mt-4 rounded-lg border border-line/60 bg-paper px-4 py-4">
-        {result.latex ? (
-          <div className="mb-2">
-            <CalcTex tex={result.latex} display />
+          <div className="mt-4 rounded-lg border border-line/60 bg-paper px-4 py-4">
+            {result.latex ? (
+              <div className="mb-2">
+                <CalcTex tex={result.latex} display />
+              </div>
+            ) : null}
+            <p
+              className="break-words font-display text-2xl leading-snug text-ink [overflow-wrap:anywhere] sm:text-3xl"
+              data-testid="calc-answer"
+            >
+              {t(result.result)}
+            </p>
           </div>
-        ) : null}
-        <p
-          className="break-words font-display text-2xl leading-snug text-ink [overflow-wrap:anywhere] sm:text-3xl"
-          data-testid="calc-answer"
+        </>
+      )}
+
+      {result.alternatives && result.alternatives.length > 0 ? (
+        <div
+          className="mt-4 flex flex-wrap items-center gap-2"
+          data-testid="calc-alternatives"
+          role="group"
+          aria-label={t(CALC_UI.alternatives)}
         >
-          {t(result.result)}
-        </p>
-      </div>
+          {result.alternatives.map((alternative, index) => (
+            <button
+              key={`${alternative.query}-${index}`}
+              type="button"
+              onClick={() => onRunQuery(alternative.query)}
+              data-testid={`calc-alternative-${index}`}
+              className={SECONDARY_BUTTON}
+            >
+              <span className="mono-label text-graphite">{t(CALC_UI.assuming)}</span>
+              <span className="text-graphite" aria-hidden="true">
+                ·
+              </span>
+              <span>{t(alternative.label)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {result.proof ? (
         <div className="mt-4 rounded-lg border border-line/60 bg-paper px-4 py-3" data-testid="calc-proof">
@@ -202,7 +302,7 @@ function ResultView({ result, lang, copied, fallbackText, onCopyResult, onShare 
         </div>
       ) : null}
 
-      {result.table ? <ResultTable table={result.table} lang={lang} /> : null}
+      {!hasPods && result.table ? <ResultTable table={result.table} lang={lang} /> : null}
 
       {result.steps.length > 0 ? (
         <details
@@ -305,8 +405,14 @@ export function CalcApp() {
   const [input, setInput] = useState("");
   const [result, setResult] = useState<CalcResult | null>(null);
   const history = useCalcHistory();
+  const definitions = useCalcDefinitions();
+  const definitionsRef = useRef<readonly CalcFunctionDef[]>(definitions);
   const [fallbackText, setFallbackText] = useState<string | null>(null);
   const [copied, setCopied] = useState<"result" | "share" | null>(null);
+
+  useEffect(() => {
+    definitionsRef.current = definitions;
+  }, [definitions]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -319,10 +425,20 @@ export function CalcApp() {
 
   const compute = useCallback((raw: string) => {
     let next: CalcResult;
+    const currentDefinitions =
+      definitionsRef.current.length > 0 ? definitionsRef.current : loadCalcDefinitions();
     try {
-      next = evaluateQuery(raw);
+      next =
+        currentDefinitions.length > 0
+          ? evaluateQuery(raw, { definitions: currentDefinitions })
+          : evaluateQuery(raw);
     } catch {
       next = fallbackFailure(raw);
+    }
+    if (next.ok && next.definitionsChanged) {
+      const nextDefinitions = next.definitions ?? [];
+      definitionsRef.current = nextDefinitions;
+      setCalcDefinitions(nextDefinitions);
     }
     setInput(raw);
     setResult(next);
@@ -626,6 +742,56 @@ export function CalcApp() {
                 </ul>
               )}
             </section>
+
+            <section
+              aria-labelledby="calc-definitions-heading"
+              className="min-w-0 rounded-xl border border-line bg-card p-4 shadow-xs sm:p-5"
+              data-testid="calc-definitions"
+            >
+              <h2 id="calc-definitions-heading" className="mono-label text-graphite">
+                {t(CALC_UI.definitions)}
+              </h2>
+              {definitions.length === 0 ? (
+                <p className="mt-3 text-sm text-graphite" data-testid="calc-definitions-empty">
+                  {t(CALC_UI.definitionsEmpty)}
+                </p>
+              ) : (
+                <ul className="mt-3 flex flex-col gap-2">
+                  {definitions.map((definition) => {
+                    const expression = `${definition.name}(${definition.params.join(", ")}) = ${definition.body}`;
+                    return (
+                      <li
+                        key={definition.name}
+                        data-testid={`calc-definition-${definition.name}`}
+                        className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-paper px-2.5 py-2"
+                      >
+                        <code className="min-w-0 break-words font-mono text-xs text-ink [overflow-wrap:anywhere]">
+                          {expression}
+                        </code>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setInput(expression)}
+                            data-testid={`calc-definition-edit-${definition.name}`}
+                            className="focusable inline-flex min-h-[32px] items-center rounded-md border border-line bg-card px-2.5 py-1 text-xs font-medium text-ink transition hover:border-vermilion/50"
+                          >
+                            {t(CALC_UI.edit)}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => compute(`delete ${definition.name}`)}
+                            data-testid={`calc-definition-delete-${definition.name}`}
+                            className="focusable inline-flex min-h-[32px] items-center rounded-md border border-line bg-card px-2.5 py-1 text-xs font-medium text-ink transition hover:border-vermilion/50"
+                          >
+                            {t(CALC_UI.delete)}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
           </div>
 
           <section
@@ -642,6 +808,7 @@ export function CalcApp() {
                 fallbackText={fallbackText}
                 onCopyResult={handleCopyResult}
                 onShare={handleShare}
+                onRunQuery={compute}
               />
             ) : (
               <div

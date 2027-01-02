@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { CalcFailure, CalcResult, CalcSuccess } from "@/lib/calc/types";
+import type { CalcFailure, CalcFunctionDef, CalcResult, CalcSuccess } from "@/lib/calc/types";
 import { CALC_LIMITS } from "@/lib/calc/types";
 import { buildShareUrl, decodeSharePayload, readShareFragment } from "@/lib/share-url";
 import { z } from "@/lib/schema";
@@ -10,6 +10,7 @@ import { QutritCircuitDocumentSchema } from "@/lib/qutrit/serialization";
 import { CpuProgramDocumentSchema, parseCpuProgramDocument } from "@/lib/cpu/serialization";
 import { CalcApp } from "./calc-app";
 import { CalcTex } from "./calc-katex";
+import { CalcPlotRenderer } from "./calc-plot";
 import { CALC_PROOF_EXAMPLES } from "./calc-proof-examples";
 import {
   CALC_EXAMPLES,
@@ -19,7 +20,8 @@ import {
 } from "@/lib/calc";
 
 const engine = vi.hoisted(() => ({
-  evaluateQuery: vi.fn<(raw: string) => CalcResult>(),
+  evaluateQuery:
+    vi.fn<(raw: string, opts?: { definitions?: readonly CalcFunctionDef[] }) => CalcResult>(),
 }));
 
 vi.mock("@/lib/calc", async (importOriginal) => {
@@ -770,5 +772,248 @@ describe("CalcApp", () => {
 
     rerender(<CalcTex tex="\\href{javascript:alert(1)}{x}" />);
     expect(container.querySelector('a[href^="javascript"]')).toBeNull();
+  });
+
+  it("renders pods in order with text, latex, mono, table, plot and alternatives", () => {
+    engine.evaluateQuery.mockReturnValue(
+      success({
+        domain: "trig",
+        pods: [
+          {
+            id: "input",
+            title: { en: "Input interpretation", es: "Interpretación de la entrada" },
+            latex: "\\sin\\left(\\frac{\\pi}{6}\\right)",
+          },
+          {
+            id: "exact",
+            title: { en: "Exact result", es: "Resultado exacto" },
+            text: { en: "1/2", es: "1/2" },
+            latex: "\\frac{1}{2}",
+            mono: "1/2",
+          },
+          {
+            id: "properties",
+            title: { en: "Properties", es: "Propiedades" },
+            table: {
+              headers: [
+                { en: "Property", es: "Propiedad" },
+                { en: "Value", es: "Valor" },
+              ],
+              rows: [["Value", "1/2"]],
+            },
+          },
+          {
+            id: "plot",
+            title: { en: "Plot", es: "Gráfica" },
+            plot: {
+              xRange: [-1, 1],
+              yRange: [-1, 1],
+              curves: [
+                {
+                  label: "sin(x)",
+                  segments: [
+                    [
+                      { x: -1, y: -0.84 },
+                      { x: 0, y: 0 },
+                      { x: 1, y: 0.84 },
+                    ],
+                  ],
+                },
+              ],
+              ariaLabel: { en: "Plot of sin(x)", es: "Gráfica de sin(x)" },
+            },
+          },
+        ],
+        alternatives: [
+          { label: { en: "Use degrees instead", es: "Usar grados" }, query: "sin(30 deg)" },
+        ],
+      }),
+    );
+    render(<CalcApp />);
+    fireEvent.change(screen.getByTestId("calc-input"), { target: { value: "sin(pi/6)" } });
+    fireEvent.click(screen.getByTestId("calc-submit"));
+
+    const pods = screen.getAllByTestId(/^calc-pod-/);
+    expect(pods.map((pod) => pod.getAttribute("data-testid"))).toEqual([
+      "calc-pod-input",
+      "calc-pod-exact",
+      "calc-pod-properties",
+      "calc-pod-plot",
+    ]);
+    expect(pods[0].textContent).toContain("Input interpretation");
+    expect(pods[1].textContent).toContain("1/2");
+    expect(pods[1].querySelector("[data-calc-tex]")).toBeTruthy();
+    expect(pods[2].querySelector("table")).toBeTruthy();
+    expect(pods[3].querySelector('[data-testid="calc-plot"] svg')).toBeTruthy();
+    expect(screen.queryByTestId("calc-answer")).toBeNull();
+    expect(screen.getByTestId("calc-steps")).toBeTruthy();
+
+    const alternative = screen.getByTestId("calc-alternative-0");
+    expect(alternative.textContent).toContain("Assuming");
+    expect(alternative.textContent).toContain("Use degrees instead");
+    fireEvent.click(alternative);
+    expect(engine.evaluateQuery).toHaveBeenCalledWith("sin(30 deg)");
+    expect((screen.getByTestId("calc-input") as HTMLTextAreaElement).value).toBe("sin(30 deg)");
+
+    fireEvent.click(screen.getByTestId("lang-es"));
+    expect(screen.getByTestId("calc-alternative-0").textContent).toContain("Asumiendo");
+    expect(screen.getByTestId("calc-alternative-0").textContent).toContain("Usar grados");
+  });
+
+  it("renders clickable failure suggestions", () => {
+    engine.evaluateQuery.mockReturnValue(
+      failure({
+        suggestions: [
+          { label: { en: "Plot sin(x)", es: "Graficar sin(x)" }, query: "plot sin(x)" },
+        ],
+      }),
+    );
+    render(<CalcApp />);
+    fireEvent.change(screen.getByTestId("calc-input"), { target: { value: "plot sin" } });
+    fireEvent.click(screen.getByTestId("calc-submit"));
+
+    const suggestion = screen.getByTestId("calc-suggestion-0");
+    expect(suggestion.textContent).toContain("Plot sin(x)");
+    fireEvent.click(suggestion);
+    expect(engine.evaluateQuery).toHaveBeenCalledWith("plot sin(x)");
+    expect((screen.getByTestId("calc-input") as HTMLTextAreaElement).value).toBe("plot sin(x)");
+  });
+
+  it("defines, evaluates, edits, deletes and persists definitions", async () => {
+    const defs: readonly CalcFunctionDef[] = [{ name: "f", params: ["x"], body: "x^2 + 1" }];
+    engine.evaluateQuery.mockImplementation((raw, opts) => {
+      if (raw === "f(x) = x^2 + 1") {
+        return success({
+          query: raw,
+          domain: "functions",
+          result: { en: "Function f defined", es: "Función f definida" },
+          pods: [
+            {
+              id: "definition",
+              title: { en: "Definition", es: "Definición" },
+              text: { en: "f(x) = x^2 + 1", es: "f(x) = x^2 + 1" },
+            },
+          ],
+          definitions: defs,
+          definitionsChanged: true,
+        });
+      }
+      if (raw === "f(3)" && opts?.definitions && opts.definitions.length > 0) {
+        return success({
+          query: raw,
+          domain: "functions",
+          result: { en: "10", es: "10" },
+          pods: [
+            {
+              id: "exact",
+              title: { en: "Exact result", es: "Resultado exacto" },
+              text: { en: "10", es: "10" },
+            },
+          ],
+        });
+      }
+      if (raw === "delete f") {
+        return success({
+          query: raw,
+          domain: "functions",
+          result: { en: "Function f deleted", es: "Función f eliminada" },
+          definitions: [],
+          definitionsChanged: true,
+        });
+      }
+      return success({ query: raw });
+    });
+
+    render(<CalcApp />);
+    const input = screen.getByTestId("calc-input") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "f(x) = x^2 + 1" } });
+    fireEvent.click(screen.getByTestId("calc-submit"));
+
+    await waitFor(() => expect(screen.getByTestId("calc-definition-f")).toBeTruthy());
+    expect(screen.getByTestId("calc-definition-f").textContent).toContain("f(x) = x^2 + 1");
+    expect(JSON.parse(window.localStorage.getItem("axiom-calc-definitions") ?? "null")).toEqual([
+      { name: "f", params: ["x"], body: "x^2 + 1" },
+    ]);
+
+    fireEvent.change(input, { target: { value: "f(3)" } });
+    fireEvent.click(screen.getByTestId("calc-submit"));
+    expect(engine.evaluateQuery).toHaveBeenLastCalledWith("f(3)", { definitions: defs });
+    expect(screen.getByTestId("calc-result").textContent).toContain("10");
+
+    fireEvent.click(screen.getByTestId("calc-definition-edit-f"));
+    expect(input.value).toBe("f(x) = x^2 + 1");
+
+    fireEvent.click(screen.getByTestId("calc-definition-delete-f"));
+    await waitFor(() => expect(screen.queryByTestId("calc-definition-f")).toBeNull());
+    expect(engine.evaluateQuery).toHaveBeenLastCalledWith("delete f", { definitions: defs });
+    expect(screen.getByTestId("calc-definitions-empty")).toBeTruthy();
+    expect(JSON.parse(window.localStorage.getItem("axiom-calc-definitions") ?? "null")).toEqual([]);
+  });
+
+  it("loads persisted definitions SSR-safely and tolerates corrupt storage", async () => {
+    window.localStorage.setItem(
+      "axiom-calc-definitions",
+      JSON.stringify([{ name: "g", params: ["x"], body: "x + 1" }]),
+    );
+    const first = render(<CalcApp />);
+    await waitFor(() => expect(screen.getByTestId("calc-definition-g")).toBeTruthy());
+    expect(screen.getByTestId("calc-definition-g").textContent).toContain("g(x) = x + 1");
+    first.unmount();
+
+    window.localStorage.setItem("axiom-calc-definitions", "{not json");
+    render(<CalcApp />);
+    await waitFor(() => expect(screen.getByTestId("calc-definitions-empty")).toBeTruthy());
+  });
+
+  it("renders plot curves, implicit paths, points, asymptotes, legend, ticks and localized label", () => {
+    render(
+      <CalcPlotRenderer
+        lang="es"
+        data={{
+          xRange: [-6, 6],
+          yRange: [-2, 2],
+          curves: [
+            {
+              label: "sin(x)",
+              segments: [
+                [
+                  { x: -6, y: 0.28 },
+                  { x: 0, y: 0 },
+                  { x: 6, y: -0.28 },
+                ],
+              ],
+            },
+          ],
+          implicit: [
+            {
+              label: "x^2 + y^2 = 1",
+              paths: [
+                [
+                  { x: -1, y: 0 },
+                  { x: 0, y: 1 },
+                  { x: 1, y: 0 },
+                ],
+              ],
+            },
+          ],
+          points: [{ x: 0, y: 0, label: "origin" }],
+          vAsymptotes: [1],
+          hAsymptotes: [1],
+          ariaLabel: { en: "Plot", es: "Gráfica" },
+        }}
+      />,
+    );
+
+    const plot = screen.getByTestId("calc-plot");
+    const svg = plot.querySelector("svg");
+    expect(svg).toBeTruthy();
+    expect(svg?.getAttribute("aria-label")).toBe("Gráfica");
+    expect(screen.getByRole("img", { name: "Gráfica" })).toBeTruthy();
+    expect(plot.textContent).toContain("sin(x)");
+    expect(plot.textContent).toContain("x^2 + y^2 = 1");
+    expect(plot.querySelectorAll("path").length).toBeGreaterThanOrEqual(2);
+    expect(plot.querySelectorAll("circle").length).toBeGreaterThanOrEqual(1);
+    expect(plot.querySelectorAll("line[stroke-dasharray]").length).toBeGreaterThanOrEqual(2);
+    expect(plot.querySelectorAll("text").length).toBeGreaterThan(0);
   });
 });

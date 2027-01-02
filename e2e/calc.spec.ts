@@ -223,7 +223,16 @@ test("example chips compute across domains", async ({ page }) => {
   for (let index = 0; index < count; index += 1) {
     await page.getByTestId(`calc-example-${index}`).click();
     await expect(page.getByTestId("calc-result")).toBeVisible();
-    await expect(page.getByTestId("calc-answer")).not.toBeEmpty();
+    const answer = page.getByTestId("calc-answer");
+    if ((await answer.count()) > 0) {
+      await expect(answer).not.toBeEmpty();
+    } else {
+      const pods = page.getByTestId("calc-pods");
+      await expect(pods).toBeVisible();
+      await expect(
+        pods.locator('[data-testid^="calc-pod-"]').filter({ hasText: /\S/ }).first(),
+      ).toBeVisible();
+    }
     await expect(page.getByTestId("calc-error")).toHaveCount(0);
   }
   expect(errors, errors.join("\n")).toEqual([]);

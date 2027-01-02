@@ -66,6 +66,85 @@ const copy = (en: string, es: string): ChangelogCopy => ({ en, es });
 
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    id: "calc-v2-extended-math",
+    milestone: "Extended math in /calc",
+    title: copy(
+      "Trigonometry, user functions, calculus, conics, geometry and plots in /calc",
+      "Trigonometría, funciones del usuario, cálculo, cónicas, geometría y gráficas en /calc",
+    ),
+    summary: copy(
+      "Commit c2c537c on 2027-01-02. Pull request #62. It adds exact trigonometry and trigonometric equations, user-defined functions, calculus with steps, conic sections, geometry, and SVG plots to /calc, with example chips in English and Spanish and both themes. Package version 0.2.1.",
+      "Commit c2c537c del 2027-01-02. Pull request #62. Añade trigonometría exacta y ecuaciones trigonométricas, funciones definidas por el usuario, cálculo con pasos, secciones cónicas, geometría y gráficas SVG a /calc, con ejemplos para cada área en inglés y español y ambos temas. Versión del paquete 0.2.1.",
+    ),
+    date: "2027-01-02",
+    committedAt: "2027-01-02T11:03:55.000Z",
+    commit: "c2c537c",
+    commitFull: "c2c537c6727e6e7aaf72959cbd5f4fbb20d0521d",
+    packageVersion: "0.2.1",
+    items: [
+      {
+        id: "calc-v2-trig",
+        category: "added",
+        title: copy("Exact trigonometry and trigonometric equations", "Trigonometría exacta y ecuaciones trigonométricas"),
+        detail: copy(
+          "/calc now computes exact trigonometric values and general solutions to trigonometric equations (sin(pi/6) = 1/2; solve tan(x)=1 gives x = π/4 + πk), with local computation in the browser. Commit: c2c537c.",
+          "/calc ahora calcula valores trigonométricos exactos y soluciones generales de ecuaciones trigonométricas (sin(pi/6) = 1/2; solve tan(x)=1 da x = π/4 + πk), con cálculo local en el navegador. Commit: c2c537c.",
+        ),
+        commits: ["c2c537c"],
+      },
+      {
+        id: "calc-v2-functions",
+        category: "added",
+        title: copy("User-defined functions", "Funciones definidas por el usuario"),
+        detail: copy(
+          "Users can define, evaluate, edit, and delete their own functions (f(x) = x^2 + 1, f(3) = 10). Commit: c2c537c.",
+          "Los usuarios pueden definir, evaluar, editar y borrar sus propias funciones (f(x) = x^2 + 1, f(3) = 10). Commit: c2c537c.",
+        ),
+        commits: ["c2c537c"],
+      },
+      {
+        id: "calc-v2-calculus",
+        category: "added",
+        title: copy("Derivatives, integrals, and limits with steps", "Derivadas, integrales y límites con pasos"),
+        detail: copy(
+          "/calc computes derivatives, derivatives at a point, indefinite and definite integrals, and limits with steps. Commit: c2c537c.",
+          "/calc calcula derivadas, derivadas en un punto, integrales indefinidas y definidas, y límites con pasos. Commit: c2c537c.",
+        ),
+        commits: ["c2c537c"],
+      },
+      {
+        id: "calc-v2-conics-geometry-plots",
+        category: "added",
+        title: copy("Conics, geometry, and plots", "Cónicas, geometría y gráficas"),
+        detail: copy(
+          "/calc adds conic sections with exact foci and eccentricity, geometry (distance, lines, midpoints, areas, volumes), and SVG plots, with example chips for each area, in English and Spanish and both themes. Commit: c2c537c.",
+          "/calc añade secciones cónicas con focos y excentricidad exactos, geometría (distancia, rectas, puntos medios, áreas, volúmenes) y gráficas SVG, con ejemplos para cada área, en inglés y español y ambos temas. Commit: c2c537c.",
+        ),
+        commits: ["c2c537c"],
+      },
+      {
+        id: "calc-v2-fixes",
+        category: "fixed",
+        title: copy("Calculus and function handling", "Manejo de cálculo y funciones"),
+        detail: copy(
+          "Derivative at a point no longer prints a redundant fraction; undefined functions return a symbolic derivative f'(x); user-defined functions are expanded in calculus and plot queries; unknown words return a translated error instead of incorrect multiplication. Commit: c2c537c.",
+          "La derivada en un punto ya no imprime una fracción redundante; las funciones no definidas devuelven una derivada simbólica f'(x); las funciones definidas por el usuario se expanden en consultas de cálculo y de gráficas; las palabras desconocidas devuelven un error traducido en lugar de una multiplicación incorrecta. Commit: c2c537c.",
+        ),
+        commits: ["c2c537c"],
+      },
+      {
+        id: "calc-v2-verified",
+        category: "verified",
+        title: copy("Extended math unit and e2e coverage", "Cobertura unitaria y e2e de matemáticas extendidas"),
+        detail: copy(
+          "Unit tests per module and e2e/calc-v2.spec.ts cover these areas, including 360 px mobile. Commit: c2c537c.",
+          "Pruebas unitarias por módulo y e2e/calc-v2.spec.ts cubren estas áreas, incluido móvil de 360 px. Commit: c2c537c.",
+        ),
+        commits: ["c2c537c"],
+      },
+    ],
+  },
+  {
     id: "simulator-calc-area",
     milestone: "Simulator Calculator area",
     title: copy("Axiom Calculator area in the simulator", "Área de Calculadora Axiom en el simulador"),
