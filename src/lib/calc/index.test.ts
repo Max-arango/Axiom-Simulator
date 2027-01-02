@@ -9,7 +9,7 @@ import {
   loadCalcHistory,
   saveCalcHistory,
 } from "./index";
-import type { CalcDomain, CalcResult, CalcSuccess } from "./types";
+import type { CalcDomain, CalcFunctionDef, CalcResult, CalcSuccess } from "./types";
 
 function okDomain(r: CalcResult, domain: CalcDomain): asserts r is CalcSuccess {
   if (!r.ok) throw new Error(`Expected ${domain}, got error ${r.code}: ${r.error.en}`);
@@ -401,5 +401,117 @@ describe("evaluateQuery v2 dispatch", () => {
     const proof = successOf("prove (x+1)^2 = x^2+2x+1");
     expect(proof.domain).toBe("proof");
     expect(proof.proof?.verdict).toBe("proved");
+  });
+});
+
+describe("evaluateQuery definition-aware calculus and plot", () => {
+  const successOf = (q: string, opts?: Parameters<typeof evaluateQuery>[1]): CalcSuccess => {
+    const res = evaluateQuery(q, opts);
+    if (!res.ok) throw new Error(`${q}: ${res.code} ${res.error.en}`);
+    return res;
+  };
+
+  function definedF(): readonly CalcFunctionDef[] {
+    const defined = successOf("f(x) = x^2 + sin(x)");
+    expect(defined.domain).toBe("functions");
+    expect(defined.definitionsChanged).toBe(true);
+    return defined.definitions ?? [];
+  }
+
+  function plotPoints(res: CalcSuccess): { x: number; y: number }[] {
+    const pod = res.pods?.find((p) => p.id === "plot");
+    expect(pod?.plot).toBeDefined();
+    const points: { x: number; y: number }[] = [];
+    for (const curve of pod?.plot?.curves ?? []) {
+      for (const seg of curve.segments) {
+        for (const p of seg) points.push(p);
+      }
+    }
+    return points;
+  }
+
+  it("routes 'derivative of f(x)' to calculus and expands the definition", () => {
+    const defs = definedF();
+    for (const q of ["derivative of f(x)", "derivada de f(x)", "d/dx f(x)"]) {
+      const res = successOf(q, { definitions: defs });
+      expect(res.domain, q).toBe("calculus");
+      expect(res.result.en, q).toContain("cos(x) + 2*x");
+      expect(res.result.es, q).toContain("cos(x) + 2*x");
+      expect(res.result.en, q).not.toContain("derivative*of");
+      expect(res.result.en, q).not.toContain("derivada*de");
+    }
+  });
+
+  it("handles the second derivative of a defined function", () => {
+    const defs = definedF();
+    const res = successOf("second derivative of f(x)", { definitions: defs });
+    expect(res.domain).toBe("calculus");
+    expect(res.result.en).toContain("sin(x)");
+    expect(res.result.en).not.toContain("second*derivative");
+  });
+
+  it("keeps the symbolic derivative when the function is undefined", () => {
+    const res = successOf("derivative of f(x)");
+    expect(res.domain).toBe("calculus");
+    expect(res.result.en).toContain("f'(x)");
+  });
+
+  it("plots a defined function with a plot pod", () => {
+    const defs = definedF();
+    for (const q of ["plot f(x)", "grafica f(x)"]) {
+      const res = successOf(q, { definitions: defs });
+      expect(res.domain, q).toBe("plot");
+      const points = plotPoints(res);
+      expect(points.length, q).toBeGreaterThan(10);
+      const maxY = Math.max(...points.map((p) => p.y));
+      expect(maxY, q).toBeGreaterThan(90);
+      const atTwo = points.reduce((best, p) =>
+        Math.abs(p.x - 2) < Math.abs(best.x - 2) ? p : best,
+      );
+      expect(atTwo.x, q).toBeCloseTo(2, 5);
+      expect(atTwo.y, q).toBeCloseTo(4 + Math.sin(2), 5);
+    }
+  });
+
+  it("rejects unknown words with a translated error instead of garbage", () => {
+    for (const q of ["derivada de seno de x", "integral of cosine of x", "plot seno de x"]) {
+      const res = evaluateQuery(q, { definitions: definedF() });
+      expect(res.ok, q).toBe(false);
+      if (!res.ok) {
+        expect(res.error.en.length, q).toBeGreaterThan(0);
+        expect(res.error.es.length, q).toBeGreaterThan(0);
+        expect(res.code, q).toBe("syntax");
+      }
+      const dump = JSON.stringify(res);
+      expect(dump, q).not.toContain("de*seno");
+      expect(dump, q).not.toContain("cosine*of");
+      expect(dump, q).not.toContain("seno*de");
+    }
+  });
+
+  it("keeps existing legitimate queries working", () => {
+    const derivative = successOf("derivative of x^3 sin(x)");
+    expect(derivative.domain).toBe("calculus");
+    expect(derivative.result.en).toContain("cos(x)");
+
+    const trigProduct = successOf("sin(x) cos(x)");
+    expect(["trig", "algebra", "arithmetic"]).toContain(trigProduct.domain);
+
+    successOf("2x");
+
+    // Multi-letter bare words are not supported as variables: report a
+    // translated error instead of inventing a multiplication.
+    const xy = evaluateQuery("xy");
+    expect(xy.ok).toBe(false);
+    if (!xy.ok) {
+      expect(["unknown", "syntax"]).toContain(xy.code);
+      expect(xy.error.en.length).toBeGreaterThan(0);
+      expect(xy.error.es.length).toBeGreaterThan(0);
+    }
+
+    const defs = definedF();
+    expect(successOf("f(2)", { definitions: defs }).domain).toBe("functions");
+    expect(successOf("f'(x)", { definitions: defs }).result.en).toContain("cos(x)");
+    expect(successOf("plot sin(x)").domain).toBe("plot");
   });
 });

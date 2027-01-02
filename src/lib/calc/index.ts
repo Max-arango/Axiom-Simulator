@@ -206,7 +206,7 @@ export function evaluateQuery(raw: string, opts?: CalcOptions): CalcResult {
       if (trig) return trig;
     }
 
-    const calculus = safeCall((query) => solveCalculus(query), q);
+    const calculus = safeCall(solveCalculus, q, opts);
     if (calculus) return calculus;
 
     const conics = safeCall(solveConics, q, opts);

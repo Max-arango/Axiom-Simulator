@@ -17,6 +17,7 @@ import {
 } from "./sym";
 import {
   calcError,
+  type CalcFunctionDef,
   type CalcResult,
   type CalcSuccess,
   type CalcStep,
@@ -24,10 +25,12 @@ import {
   type Localized,
   CALC_LIMITS,
 } from "./types";
+import { expandDefinedCalls, hasUnknownWords, unknownWordsError } from "./functions";
 
-interface CalculusOptions {
+export interface CalculusOptions {
   readonly var?: string;
   readonly point?: number;
+  readonly definitions?: readonly CalcFunctionDef[];
 }
 
 function createStep(
@@ -605,13 +608,16 @@ function handleDerivativeQuery(
   if (!parsed.ok) return calcError(raw, parsed.code, parsed.error);
 
   const expr = parsed.expr;
+  if (hasUnknownWords(expr, opts?.definitions)) return unknownWordsError(raw);
+  const expanded = expandDefinedCalls(expr, opts?.definitions ?? []);
+  if (expanded === null) return null;
   if (!explicitVar && varName === "x") {
-    const vars = freeVars(expr);
+    const vars = freeVars(expanded);
     if (!vars.includes(varName) && vars.length === 1 && vars[0] !== undefined) {
       varName = vars[0];
     }
   }
-  let derivative = expr;
+  let derivative = expanded;
   for (let i = 0; i < order; i++) derivative = diffOne(derivative, varName);
   const simplified = simplifySym(derivative);
   const inputLatex = symToLatex(expr);
@@ -697,6 +703,9 @@ function handleIntegralQuery(
   const parsed = parseSym(text);
   if (!parsed.ok) return calcError(raw, parsed.code, parsed.error);
   const expr = parsed.expr;
+  if (hasUnknownWords(expr, opts?.definitions)) return unknownWordsError(raw);
+  const expanded = expandDefinedCalls(expr, opts?.definitions ?? []);
+  if (expanded === null) return null;
   const inputLatex = symToLatex(expr);
 
   if (bounds !== null) {
@@ -717,7 +726,7 @@ function handleIntegralQuery(
       });
     }
 
-    const antiderivative = integrateOne(expr, varName);
+    const antiderivative = integrateOne(expanded, varName);
     if (antiderivative !== null) {
       const simplified = simplifySym(antiderivative);
       const valA = evalSym(simplified, { [varName]: a });
@@ -747,7 +756,7 @@ function handleIntegralQuery(
       }
     }
 
-    const numeric = numericIntegral(expr, varName, a, b);
+    const numeric = numericIntegral(expanded, varName, a, b);
     if (Number.isFinite(numeric)) {
       const resultText = formatNumber(numeric);
       const steps: CalcStep[] = [
@@ -779,7 +788,7 @@ function handleIntegralQuery(
     });
   }
 
-  const antiderivative = integrateOne(expr, varName);
+  const antiderivative = integrateOne(expanded, varName);
   if (antiderivative === null) {
     return calcError(raw, "unsupported", {
       en: "No closed-form integral found.",
@@ -837,6 +846,9 @@ function handleLimitQuery(
   const parsed = parseSym(exprText.trim());
   if (!parsed.ok) return calcError(raw, parsed.code, parsed.error);
   const expr = parsed.expr;
+  if (hasUnknownWords(expr, opts?.definitions)) return unknownWordsError(raw);
+  const expanded = expandDefinedCalls(expr, opts?.definitions ?? []);
+  if (expanded === null) return null;
   const inputLatex = symToLatex(expr);
 
   let point: number | "inf" | "-inf" | null = null;
@@ -871,7 +883,7 @@ function handleLimitQuery(
   }
 
   if (point === "inf" || point === "-inf") {
-    const value = limitAtInfinity(expr, varName, point === "inf" ? 1 : -1);
+    const value = limitAtInfinity(expanded, varName, point === "inf" ? 1 : -1);
     if (value === null) {
       return calcError(raw, "unsupported", {
         en: "Limit could not be computed symbolically.",
@@ -893,20 +905,20 @@ function handleLimitQuery(
       result: { en: resultText, es: resultText },
       steps,
       inputLatex,
-      latex: symToLatex(expr),
+      latex: symToLatex(expanded),
     });
   }
 
-  const direct = evalAt(expr, varName, point);
+  const direct = evalAt(expanded, varName, point);
   let value: number | "inf" | "-inf" | null = null;
   if (Number.isFinite(direct)) {
     value = direct;
   } else if (Number.isNaN(direct)) {
-    value = lhopitalAt(expr, varName, point);
+    value = lhopitalAt(expanded, varName, point);
   } else {
     const eps = 1e-6;
     const side = direction === "-" ? -eps : eps;
-    const probe = evalAt(expr, varName, point + side);
+    const probe = evalAt(expanded, varName, point + side);
     value = probe >= 0 ? "inf" : "-inf";
   }
 

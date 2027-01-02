@@ -2,6 +2,7 @@
 import { CALC_LIMITS, type CalcResult, type Localized } from "./types";
 import { parseSym, evalSym, simplifySym, exactTrig, degreesToRadians, freeVars, containsCall, countNodes, symToPlain, symToLatex, symCall, symVar, type Sym } from "./sym";
 import { type CalcPlotData, type CalcPlotCurve } from "./types";
+import { expandDefinedCalls, hasUnknownWords, unknownWordsError } from "./functions";
 
 type PlotRange = [number, number] | undefined;
 
@@ -311,15 +312,19 @@ export function solvePlot(q: string, opts?: { definitions?: readonly { name: str
   exprStrings.push(rest.slice(start).trim());
 
   const exprs: { label: string; expr: Sym }[] = [];
+  const defs = opts?.definitions ?? [];
   for (const es of exprStrings) {
     if (es.length === 0) continue;
     // Try to parse the expression
     const parseResult = parseSym(es);
     if (parseResult.ok) {
+      if (hasUnknownWords(parseResult.expr, defs)) return unknownWordsError(q);
+      const expanded = expandDefinedCalls(parseResult.expr, defs);
+      if (expanded === null) return unknownWordsError(q);
       // Extract a label: first ident or "name->expr"
       const firstIdent = es.match(/^([a-zA-Z]\w*)/);
       const label = firstIdent ? firstIdent[1] : "f";
-      exprs.push({ label, expr: parseResult.expr });
+      exprs.push({ label, expr: expanded });
     } else {
       // Can't parse - skip
       continue;

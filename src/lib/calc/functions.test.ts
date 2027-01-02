@@ -187,3 +187,54 @@ describe("fn comp", () => {
     if (!compRes || !compRes.ok) throw new Error("expected composition");
   });
 });
+
+describe("fn foreign phrases", () => {
+  function makeDefs(): readonly CalcFunctionDef[] {
+    const defRes = solveFunctions("define f(x) as x^2 + sin(x)");
+    expect(defRes).not.toBeNull();
+    if (!defRes || !defRes.ok || !defRes.definitions) throw new Error("expected definition");
+    return defRes.definitions;
+  }
+
+  it("leaves calculus and plot phrases to their own modules", () => {
+    const defs = makeDefs();
+    const queries = [
+      "derivative of f(x)",
+      "derivada de f(x)",
+      "second derivative of f(x)",
+      "d/dx f(x)",
+      "integral of f(x)",
+      "limit of f(x) as x -> 0",
+      "plot f(x)",
+      "grafica f(x)",
+      "graph f(x)",
+    ];
+    for (const q of queries) {
+      expect(solveFunctions(q, { definitions: defs }), q).toBeNull();
+      expect(solveFunctions(q), q).toBeNull();
+    }
+  });
+
+  it("does not treat unknown words as implicit multiplication", () => {
+    const defs = makeDefs();
+    for (const q of ["derivada de seno de x", "integral of cosine of x", "plot seno de x"]) {
+      const r = solveFunctions(q, { definitions: defs });
+      expect(r === null || !r.ok, q).toBe(true);
+      if (r !== null && !r.ok) expect(JSON.stringify(r)).not.toContain("de*seno");
+    }
+  });
+
+  it("still evaluates and differentiates defined functions", () => {
+    const defs = makeDefs();
+    const evalRes = solveFunctions("f(2)", { definitions: defs });
+    expect(evalRes).not.toBeNull();
+    if (!evalRes || !evalRes.ok) throw new Error("expected evaluation");
+    expect(evalRes.result.en).toContain("sin(2)");
+
+    const deriv = solveFunctions("f'(x)", { definitions: defs });
+    expect(deriv).not.toBeNull();
+    if (!deriv || !deriv.ok) throw new Error("expected derivative");
+    expect(deriv.result.en).toContain("cos(x)");
+    expect(deriv.result.en).toContain("2*x");
+  });
+});

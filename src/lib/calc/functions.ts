@@ -3,6 +3,7 @@ import {
   calcError,
   capSteps,
   type CalcErrorCode,
+  type CalcFailure,
   type CalcFunctionDef,
   type CalcOptions,
   type CalcPod,
@@ -47,6 +48,15 @@ function isReservedName(name: string): boolean {
     if (lower === reserved || lower.startsWith(`${reserved}_`)) return true;
   }
   return false;
+}
+
+// Queries owned by calculus/plot/NL: functions must not swallow them as
+// implicit multiplication (e.g. "derivative of f(x)" -> f(x)*derivative*of).
+const FOREIGN_PHRASE =
+  /^(?:(?:first|second|third|fourth|higher|partial|segunda|tercera|cuarta|parcial)\s+)*(?:derivative|derivada|integral|integrate|integrar|limit|l[ií]mite|lim|diff|derive|differentiate|deriva)(?![A-Za-z0-9_(])|^d\s*\/\s*d[a-z]|^(?:plot|grafica|gr[aá]fica|graph)(?![A-Za-z0-9_(])/i;
+
+function hasForeignPhrase(q: string): boolean {
+  return FOREIGN_PHRASE.test(q);
 }
 
 function inputPod(query: string, fallbackLatex?: string): CalcPod {
@@ -311,6 +321,53 @@ function expandExpression(expr: Sym, defs: readonly CalcFunctionDef[]): { readon
   const state: ExpandState = { steps: [], count: 0 };
   const result = walkExpr(expr, defs, [], 0, state);
   return { expr: simplifySym(result), steps: state.steps, count: state.count };
+}
+
+/**
+ * Substitute every call to a user-defined function with its body.
+ * Returns null when expansion fails (arity, recursion, depth).
+ */
+export function expandDefinedCalls(
+  expr: Sym,
+  defs: readonly CalcFunctionDef[],
+): Sym | null {
+  if (defs.length === 0) return expr;
+  try {
+    return expandExpression(expr, defs).expr;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True when the expression contains a multi-letter bare variable that is not a
+ * defined function name or parameter (e.g. "de"/"seno" in "derivada de seno de x").
+ * Calls such as f(x) are always allowed: they may be symbolic functions.
+ */
+export function hasUnknownWords(
+  expr: Sym,
+  defs: readonly CalcFunctionDef[] = [],
+): boolean {
+  const allowed = new Set<string>();
+  for (const def of defs) {
+    allowed.add(def.name.toLowerCase());
+    for (const param of def.params) allowed.add(param.toLowerCase());
+  }
+  return freeVars(expr).some(
+    (name) => name.length > 1 && !allowed.has(name.toLowerCase()),
+  );
+}
+
+/** Translated error for expressions that mix commands with unknown words. */
+export function unknownWordsError(query: string): CalcFailure {
+  return calcError(
+    query,
+    "syntax",
+    {
+      en: "Could not parse this expression: it contains words that are not known functions, constants or variables.",
+      es: "No se pudo interpretar esta expresión: contiene palabras que no son funciones, constantes o variables conocidas.",
+    },
+  );
 }
 
 function derivative(expr: Sym, variable: string): Sym | null {
@@ -610,6 +667,8 @@ function solveFunctions(q: string, opts?: CalcOptions): CalcResult | null {
       definitionsChanged: true,
     });
   }
+
+  if (hasForeignPhrase(normalized)) return null;
 
   if (defs.length > 0) {
     const derived = solveDerivative(normalized, defs);

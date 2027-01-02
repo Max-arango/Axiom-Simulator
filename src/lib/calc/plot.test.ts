@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { buildFunctionPlot, buildImplicitConicPlot, buildTaylorPlot, solvePlot } from "./plot";
 import { symCall, symNum, symVar } from "./sym";
+import type { CalcFunctionDef } from "./types";
+
+const F_DEF: readonly CalcFunctionDef[] = [
+  { name: "f", params: ["x"], body: "x^2 + sin(x)" },
+];
 
 describe("solvePlot", () => {
   it("solvePlot('plot sin(x)') returns plot data with curves", () => {
@@ -107,5 +112,61 @@ describe("buildTaylorPlot", () => {
     const result = buildTaylorPlot(expr, taylorPoly, 0);
     expect(result).toBeDefined();
     expect(result?.curves).toBeDefined();
+  });
+});
+describe("solvePlot definitions and unknown words", () => {
+  function curvePoints(query: string, defs?: readonly CalcFunctionDef[]) {
+    const r = solvePlot(query, defs === undefined ? undefined : { definitions: defs });
+    expect(r, query).not.toBeNull();
+    if (!r || !r.ok) throw new Error(`expected ok for ${query}: ${JSON.stringify(r)}`);
+    expect(r.domain).toBe("plot");
+    const pod = r.pods?.find((p) => p.id === "plot");
+    expect(pod?.plot, query).toBeDefined();
+    const curve = pod?.plot?.curves[0];
+    expect(curve, query).toBeDefined();
+    const points: { x: number; y: number }[] = [];
+    for (const seg of curve?.segments ?? []) {
+      for (const p of seg) points.push(p);
+    }
+    return { r, points };
+  }
+
+  it("plot f(x) expands the definition", () => {
+    const { r, points } = curvePoints("plot f(x)", F_DEF);
+    expect(r.pods?.[0].id).toBe("plot");
+    expect(points.length).toBeGreaterThan(10);
+    const maxY = Math.max(...points.map((p) => p.y));
+    expect(maxY).toBeGreaterThan(90);
+    const nearZero = points.find((p) => Math.abs(p.x) < 0.05);
+    expect(nearZero?.y).toBeCloseTo(0, 5);
+  });
+
+  it("grafica f(x) expands the definition", () => {
+    const { points } = curvePoints("grafica f(x)", F_DEF);
+    expect(points.length).toBeGreaterThan(10);
+    const atTwo = points.reduce((best, p) =>
+      Math.abs(p.x - 2) < Math.abs(best.x - 2) ? p : best,
+    );
+    expect(atTwo.x).toBeCloseTo(2, 5);
+    expect(atTwo.y).toBeCloseTo(4 + Math.sin(2), 5);
+  });
+
+  it("rejects unknown words instead of plotting garbage", () => {
+    const r = solvePlot("plot seno de x");
+    expect(r).not.toBeNull();
+    if (!r) throw new Error("expected a result");
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.code).toBe("syntax");
+      expect(r.error.en.length).toBeGreaterThan(0);
+      expect(r.error.es.length).toBeGreaterThan(0);
+      expect(JSON.stringify(r)).not.toContain("seno*de");
+    }
+  });
+
+  it("keeps plain plot queries working", () => {
+    const { points } = curvePoints("plot sin(x)");
+    expect(points.length).toBeGreaterThan(10);
+    expect(Math.max(...points.map((p) => p.y))).toBeLessThanOrEqual(1.001);
   });
 });

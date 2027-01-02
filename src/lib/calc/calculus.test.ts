@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { solveCalculus } from "./calculus";
+import type { CalcFunctionDef } from "./types";
 
 function ok(q: string, opts?: { var?: string; point?: number }) {
   const r = solveCalculus(q, opts);
@@ -164,5 +165,105 @@ describe("solveCalculus limits", () => {
   it("L'Hôpital's rule for sin(x)/x", () => {
     const r = ok("limit of sin(x)/x as x -> 0 (L'Hôpital)");
     expect(r.domain).toBe("calculus");
+  });
+});
+
+const F_DEF: readonly CalcFunctionDef[] = [
+  { name: "f", params: ["x"], body: "x^2 + sin(x)" },
+];
+
+function okDefs(q: string, defs: readonly CalcFunctionDef[]) {
+  const r = solveCalculus(q, { definitions: defs });
+  expect(r, q).not.toBeNull();
+  if (!r || !r.ok) throw new Error(`expected ok for ${q}, got ${JSON.stringify(r)}`);
+  return r;
+}
+
+function errCalculus(q: string, defs?: readonly CalcFunctionDef[]) {
+  const r = solveCalculus(q, defs === undefined ? undefined : { definitions: defs });
+  expect(r, q).not.toBeNull();
+  if (!r || r.ok) throw new Error(`expected error for ${q}, got ${JSON.stringify(r)}`);
+  return r;
+}
+
+describe("solveCalculus with definitions", () => {
+  it("derivative of f(x) expands the definition", () => {
+    const r = okDefs("derivative of f(x)", F_DEF);
+    expect(r.domain).toBe("calculus");
+    expect(r.result.en).toContain("cos(x) + 2*x");
+    expect(r.result.en).not.toContain("derivative*of");
+    expect(r.result.es).toContain("cos(x) + 2*x");
+  });
+
+  it("derivada de f(x) expands the definition", () => {
+    const r = okDefs("derivada de f(x)", F_DEF);
+    expect(r.domain).toBe("calculus");
+    expect(r.result.en).toContain("cos(x) + 2*x");
+  });
+
+  it("d/dx f(x) expands the definition", () => {
+    const r = okDefs("d/dx f(x)", F_DEF);
+    expect(r.domain).toBe("calculus");
+    expect(r.result.en).toContain("cos(x) + 2*x");
+  });
+
+  it("second derivative of f(x)", () => {
+    const r = okDefs("second derivative of f(x)", F_DEF);
+    expect(r.domain).toBe("calculus");
+    expect(r.result.en).toContain("sin(x)");
+    expect(r.result.en).toContain("2");
+    expect(r.result.en).not.toContain("second*derivative");
+  });
+
+  it("integral of f(x) expands the definition", () => {
+    const r = okDefs("integral of f(x)", F_DEF);
+    expect(r.domain).toBe("calculus");
+    expect(r.result.en).toContain("cos(x)");
+    expect(r.result.en).toContain("+ C");
+  });
+
+  it("limit of f(x) as x -> 0 expands the definition", () => {
+    const r = okDefs("limit of f(x) as x -> 0", F_DEF);
+    expect(r.domain).toBe("calculus");
+    expect(r.result.en).toBe("0");
+  });
+});
+
+describe("solveCalculus unknown words", () => {
+  it("rejects 'derivada de seno de x' instead of returning de*seno", () => {
+    const r = errCalculus("derivada de seno de x");
+    expect(r.code).toBe("syntax");
+    expect(r.error.en.length).toBeGreaterThan(0);
+    expect(r.error.es.length).toBeGreaterThan(0);
+    expect(JSON.stringify(r)).not.toContain("de*seno");
+    expect(JSON.stringify(r)).not.toContain("derivative =");
+  });
+
+  it("rejects 'integral of cosine of x'", () => {
+    const r = errCalculus("integral of cosine of x");
+    expect(r.code).toBe("syntax");
+    expect(JSON.stringify(r)).not.toContain("cosine*of");
+  });
+
+  it("rejects unknown words with definitions present", () => {
+    const r = errCalculus("derivada de seno de x", F_DEF);
+    expect(r.code).toBe("syntax");
+    expect(JSON.stringify(r)).not.toContain("de*seno");
+  });
+
+  it("keeps legitimate derivative and integral queries working", () => {
+    const d = ok("derivative of x^3 sin(x)");
+    expect(d.result.en).toContain("cos(x)");
+    const p = ok("d/dx x^2 y");
+    expect(p.domain).toBe("calculus");
+    const i = ok("integral of sin(x)");
+    expect(i.domain).toBe("calculus");
+    const l = ok("limit of sin(x)/x as x -> 0");
+    expect(l.result.en).toBe("1");
+  });
+
+  it("keeps the symbolic derivative of an undefined f(x)", () => {
+    const r = ok("derivative of f(x)");
+    expect(r.result.en).toContain("f'(x)");
   });
 });
