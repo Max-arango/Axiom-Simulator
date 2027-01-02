@@ -977,11 +977,12 @@ function solveTrigImpl(q: string): CalcResult | null {
   const exactLatex = symToLatex(simplified);
   const hasVars = freeVars(simplified).length > 0;
   const unresolved = hasUnresolvedTranscendental(simplified);
-  const decimalVal = evalSym(expr);
+  const decimalVal = evalSym(simplified);
   const decimalText = formatDecimal(decimalVal);
+  const showDecimal = Number.isFinite(decimalVal);
 
   let resultText = exactText;
-  if (!hasVars && unresolved) resultText = decimalText;
+  if (!hasVars && unresolved && showDecimal) resultText = decimalText;
 
   const steps: CalcStep[] = [
     {
@@ -1016,7 +1017,7 @@ function solveTrigImpl(q: string): CalcResult | null {
       latex: exactLatex,
     });
   }
-  if (!hasVars) {
+  if (!hasVars && showDecimal) {
     steps.push({
       title: locale("Decimal approximation", "Aproximación decimal"),
       detail: locale(`≈ ${decimalText}`, `≈ ${decimalText}`),
@@ -1029,7 +1030,7 @@ function solveTrigImpl(q: string): CalcResult | null {
     inputPod(symToLatex(expr)),
     exactPod(exactText, exactLatex),
   ];
-  if (!hasVars) pods.push(decimalPod(decimalVal));
+  if (!hasVars && showDecimal) pods.push(decimalPod(decimalVal));
 
   const info = mode === "eval" && hasVars ? analyzeTrigFunction(expr) : null;
   if (info !== null) {

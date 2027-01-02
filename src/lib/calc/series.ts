@@ -316,7 +316,7 @@ function makeSuccess(args: {
   readonly result: Localized;
   readonly latex?: string;
   readonly steps: readonly CalcStep[];
-  readonly assumptions: string;
+  readonly assumptions: Localized;
   readonly inputLatex: string;
   readonly plot?: ReturnType<typeof buildTaylorPlot>;
 }): CalcSuccess {
@@ -335,7 +335,7 @@ function makeSuccess(args: {
     {
       id: "assuming",
       title: locale("Assumptions", "Suposiciones"),
-      text: locale(args.assumptions, args.assumptions),
+      text: args.assumptions,
     },
   ];
   if (args.plot !== undefined) {
@@ -449,7 +449,13 @@ function solveTaylor(raw: string, norm: string, opts: SeriesOptions | undefined)
   const plain = formatTerms(terms, false, compactMinus);
   const latex = formatTerms(terms, true, compactMinus);
   const centerPlain = symToPlain(center);
-  const assumptions = `Order ${order}${capped ? " (capped at " + CALC_LIMITS.maxSeriesOrder + ")" : ""}${orderMatch === null && opts?.order === undefined ? " (default)" : ""}, expansion around ${varName}=${centerPlain}, radians`;
+  const isDefault = orderMatch === null && opts?.order === undefined;
+  const cappedSuffix = capped ? " (capped at " + CALC_LIMITS.maxSeriesOrder + ")" : "";
+  const defaultSuffix = isDefault ? " (default)" : "";
+  const assumptions = locale(
+    `Order ${order}${cappedSuffix}${defaultSuffix}, expansion around ${varName}=${centerPlain}, radians`,
+    `Orden ${order}${capped ? " (limitado a " + CALC_LIMITS.maxSeriesOrder + ")" : ""}${isDefault ? " (por defecto)" : ""}, desarrollo alrededor de ${varName}=${centerPlain}, radianes`,
+  );
 
   const steps: CalcStep[] = [
     step(
@@ -663,7 +669,7 @@ function solveSumOrConvergence(raw: string, norm: string, opts: SeriesOptions | 
           ),
         ),
       ],
-      assumptions: "General test criterion",
+      assumptions: locale("General test criterion", "Criterio general de prueba"),
       inputLatex: isRoot ? "\\lim_{n\\to\\infty} \\sqrt[n]{|a_n|}" : "\\lim_{n\\to\\infty} \\left|\\frac{a_{n+1}}{a_n}\\right|",
     });
   }
@@ -740,7 +746,7 @@ function solveSumOrConvergence(raw: string, norm: string, opts: SeriesOptions | 
       result: locale(text, text),
       latex: `${inputLatex} = ${total.d === 1n ? total.n.toString() : `\\frac{${total.n.toString()}}{${total.d.toString()}}`}`,
       steps,
-      assumptions: "Exact rational arithmetic",
+      assumptions: locale("Exact rational arithmetic", "Aritmética racional exacta"),
       inputLatex,
     });
   }
@@ -804,7 +810,7 @@ function solveSumOrConvergence(raw: string, norm: string, opts: SeriesOptions | 
     result: locale(resultText, resultEs),
     latex: verdict.latex ?? (verdict.converges ? undefined : "\\text{diverges}"),
     steps,
-    assumptions: `Summation from ${varName}=${parts.start}`,
+    assumptions: locale(`Summation from ${varName}=${parts.start}`, `Suma desde ${varName}=${parts.start}`),
     inputLatex,
   });
 }
