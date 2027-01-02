@@ -4,6 +4,10 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## Series, finite sums, infinite sums, and convergence tests in /calc — 2027-01-02
+
+Anchor: [`3520786`](https://github.com/Max-arango/Axiom-Simulator/commit/3520786aa17c6fcf69a498c2906454747baec882) (series and natural-language commit on `feat/calc-v2-pr2`, pull request #63, stacked on #62). It adds series in /calc (Taylor/Maclaurin with order, e.g. series sin(x) to order 7 = x - x^3/6 + x^5/120 - x^7/5040; finite sums, e.g. sum k^2 from k=1 to 10 = 385; infinite sums, e.g. sum 1/n^2 = pi^2/6, sum 1/n^4 = pi^4/90; convergence tests, e.g. does sum 1/n converge -> diverges; plot of function vs Taylor polynomial; series example chips), rule-based EN/ES natural-language input without LLM showing "Interpreted as"/"Interpretado como" (derivada de x al cuadrado -> 2x; what is the derivative of x^2? -> 2x), exact definite integrals (integrate x^2 from 0 to 1 = 1/3), fully Spanish results in ES mode (tables in the active language only, no English "and"); removed duplicated expressions in results; bounded y-range for plot tan(x), with example chips in English and Spanish and both themes. Package version 0.2.1.
+
 ## Trigonometry, user functions, calculus, conics, geometry and plots in /calc — 2027-01-02
 
 Anchor: [`c2c537c`](https://github.com/Max-arango/Axiom-Simulator/commit/c2c537c6727e6e7aaf72959cbd5f4fbb20d0521d) (extended math commit on `feat/calc-v2-pr1`, pull request #62). It adds exact trigonometry and trigonometric equations, user-defined functions, calculus with steps, conic sections, geometry, and SVG plots to /calc, with example chips in English and Spanish and both themes. Package version 0.2.1.
