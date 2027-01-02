@@ -200,6 +200,9 @@ function diffOne(e: Sym, varName: string): Sym {
           outer = symDiv(symNum(Math.PI), symNum(180));
           break;
         default:
+          if (e.args.length === 1) {
+            return symMul(symCall(`${e.name}'`, u), du);
+          }
           return symNum(0);
       }
       return symMul(outer, du);
@@ -575,14 +578,17 @@ function handleDerivativeQuery(
   exprText = exprText.replace(/^\s*(derive|differentiate|diff|deriva)\s+/i, "");
 
   let varName = opts?.var ?? "x";
+  let explicitVar = opts?.var !== undefined;
   const dMatch = /^\s*d\s*\/\s*d([A-Za-z])\s*/i.exec(exprText);
   if (dMatch) {
     varName = dMatch[1];
+    explicitVar = true;
     exprText = exprText.slice(dMatch[0].length);
   }
   const wrtMatch = /\s+(?:with\s+respect\s+to|respecto\s+a)\s+([A-Za-z])\s*$/i.exec(exprText);
   if (wrtMatch) {
     varName = wrtMatch[1];
+    explicitVar = true;
     exprText = exprText.slice(0, wrtMatch.index).trim();
   }
 
@@ -590,6 +596,7 @@ function handleDerivativeQuery(
   const atMatch = /\s+(?:at|en)\s+([A-Za-z]+)\s*=\s*([-+]?\d+(?:\.\d+)?)\s*$/i.exec(exprText);
   if (atMatch) {
     varName = atMatch[1];
+    explicitVar = true;
     if (point === undefined) point = parseFloat(atMatch[2]);
     exprText = exprText.slice(0, atMatch.index).trim();
   }
@@ -598,6 +605,12 @@ function handleDerivativeQuery(
   if (!parsed.ok) return calcError(raw, parsed.code, parsed.error);
 
   const expr = parsed.expr;
+  if (!explicitVar && varName === "x") {
+    const vars = freeVars(expr);
+    if (!vars.includes(varName) && vars.length === 1 && vars[0] !== undefined) {
+      varName = vars[0];
+    }
+  }
   let derivative = expr;
   for (let i = 0; i < order; i++) derivative = diffOne(derivative, varName);
   const simplified = simplifySym(derivative);
@@ -607,9 +620,8 @@ function handleDerivativeQuery(
     const value = evalSym(simplified, { [varName]: point });
     if (Number.isFinite(value)) {
       const valueText = formatNumber(value);
-      const altNumerator = formatNumber(value * 3);
-      const altForm = `${altNumerator}/3`;
-      const resultText = `derivative at ${varName} = ${point}: ${valueText} (= ${altForm})`;
+      const resultEn = `derivative at ${varName} = ${point}: ${valueText}`;
+      const resultEs = `derivada en ${varName} = ${point}: ${valueText}`;
       const steps: CalcStep[] = [
         createStep(
           `Derivative (order ${order})`,
@@ -624,7 +636,7 @@ function handleDerivativeQuery(
           en: "Interpreted as: derivative evaluated at a point",
           es: "Interpretado como: derivada evaluada en un punto",
         },
-        result: { en: resultText, es: resultText },
+        result: { en: resultEn, es: resultEs },
         steps,
         inputLatex,
         latex: symToLatex(simplified),

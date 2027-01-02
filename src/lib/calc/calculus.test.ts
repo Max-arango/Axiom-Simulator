@@ -40,7 +40,31 @@ describe("solveCalculus differentiation", () => {
   it("evaluate derivative at a point: derivative of x^2 at x=3", () => {
     const r = ok("derivative of x^2 at x=3", { var: "x", point: 3 });
     expect(r.domain).toBe("calculus");
-    expect(r.result.en.includes("18") || r.result.en.includes("6*3")).toBe(true);
+    expect(r.result.en).toBe("derivative at x = 3: 6");
+    expect(r.result.es).toBe("derivada en x = 3: 6");
+    expect(r.result.en).not.toContain("18/3");
+  });
+
+  it("evaluate derivative of x^3 at x=2", () => {
+    const r = ok("derivative of x^3 at x=2");
+    expect(r.result.en).toContain("12");
+    expect(r.result.en).not.toContain("18/3");
+  });
+
+  it("evaluate derivative of sin(x) at x=0", () => {
+    const r = ok("derivative of sin(x) at x=0");
+    expect(r.result.en).toContain("1");
+  });
+
+  it("derivative of symbolic f(x)", () => {
+    const r = ok("derivative of f(x)");
+    expect(r.result.en).toContain("f'(x)");
+    expect(r.result.es).toContain("f'(x)");
+  });
+
+  it("derivative of symbolic g(t)", () => {
+    const r = ok("derivative of g(t)");
+    expect(r.result.en).toContain("g'(t)");
   });
 
   it("derivative sum rule", () => {

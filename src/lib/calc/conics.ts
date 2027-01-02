@@ -218,10 +218,160 @@ function fmtNum(x: number): string {
   return Number(v.toFixed(6)).toString();
 }
 
+interface Radical {
+  readonly coef: Rational;
+  readonly rad: bigint;
+}
+
+function extractSquareFactor(n: bigint): { square: bigint; rest: bigint } {
+  let m = n;
+  let square = 1n;
+  let odd = 1n;
+  const limit = 10000n;
+  for (let p = 2n; p <= limit && p * p <= m; p += p === 2n ? 1n : 2n) {
+    if (m % p !== 0n) continue;
+    let count = 0;
+    while (m % p === 0n) {
+      m /= p;
+      count++;
+    }
+    const half = count >> 1;
+    if (half > 0) {
+      let factor = 1n;
+      for (let i = 0; i < half; i++) factor *= p;
+      square *= factor;
+    }
+    if ((count & 1) === 1) odd *= p;
+  }
+  if (m > 1n) {
+    const root = isqrt(m);
+    if (root * root === m) {
+      square *= root;
+    } else {
+      odd *= m;
+    }
+  }
+  return { square, rest: odd };
+}
+
+function radicalSqrt(r: Rational): Radical | null {
+  if (r.n < 0n) return null;
+  if (isZero(r)) return { coef: ZERO, rad: 1n };
+  const num = extractSquareFactor(r.n);
+  const den = extractSquareFactor(r.d);
+  return {
+    coef: rat(num.square, den.square * den.rest),
+    rad: num.rest * den.rest,
+  };
+}
+
+function radicalAbsString(absCoef: Rational, rad: bigint): string {
+  if (rad === 1n) return ratToPlainString(absCoef);
+  const n = absCoef.n;
+  const d = absCoef.d;
+  const surd = `sqrt(${rad.toString()})`;
+  if (n === 1n && d === 1n) return surd;
+  if (d === 1n) return `${n.toString()}*${surd}`;
+  if (n === 1n) return `${surd}/${d.toString()}`;
+  return `${n.toString()}*${surd}/${d.toString()}`;
+}
+
+function radicalToString(e: Radical): string {
+  const sign = signR(e.coef);
+  if (sign === 0) return "0";
+  const body = radicalAbsString(ratAbs(e.coef), e.rad);
+  return sign < 0 ? `-${body}` : body;
+}
+
+function radicalNeg(e: Radical): Radical {
+  if (isZero(e.coef)) return { coef: ZERO, rad: 1n };
+  return { coef: ratNeg(e.coef), rad: e.rad };
+}
+
+function radicalScale(e: Radical, s: Rational): Radical {
+  const coef = ratMul(e.coef, s);
+  return isZero(coef) ? { coef: ZERO, rad: 1n } : { coef, rad: e.rad };
+}
+
+function radicalMul(a: Radical, b: Radical): Radical {
+  if (isZero(a.coef) || isZero(b.coef)) return { coef: ZERO, rad: 1n };
+  const ex = extractSquareFactor(a.rad * b.rad);
+  return {
+    coef: ratMul(ratMul(a.coef, b.coef), rat(ex.square, 1n)),
+    rad: ex.rest,
+  };
+}
+
+function radicalDiv(a: Radical, b: Radical): Radical | null {
+  if (isZero(b.coef)) return null;
+  if (isZero(a.coef)) return { coef: ZERO, rad: 1n };
+  const ratio = radicalSqrt(rat(a.rad, b.rad));
+  if (ratio === null) return null;
+  const coef = ratMul(ratDiv(a.coef, b.coef), ratio.coef);
+  return isZero(coef) ? { coef: ZERO, rad: 1n } : { coef, rad: ratio.rad };
+}
+
+function radicalAdd(a: Radical, b: Radical): Radical | null {
+  if (isZero(a.coef)) return b;
+  if (isZero(b.coef)) return a;
+  if (a.rad === b.rad) {
+    const coef = ratAdd(a.coef, b.coef);
+    return isZero(coef) ? { coef: ZERO, rad: 1n } : { coef, rad: a.rad };
+  }
+  if (a.rad === 1n && b.rad === 1n) {
+    const coef = ratAdd(a.coef, b.coef);
+    return isZero(coef) ? { coef: ZERO, rad: 1n } : { coef, rad: 1n };
+  }
+  return null;
+}
+
 function fmtSqrtRat(r: Rational): string {
-  const exact = sqrtRatExact(r);
-  if (exact) return ratToPlainString(exact);
+  const radical = radicalSqrt(r);
+  if (radical !== null) return radicalToString(radical);
   return fmtNum(Math.sqrt(numR(r)));
+}
+
+function fmtSumRadical(center: Rational, term: Radical, sign: "+" | "-"): string {
+  const signed = sign === "+" ? term : radicalNeg(term);
+  if (signed.rad === 1n) return ratToPlainString(ratAdd(center, signed.coef));
+  if (isZero(signed.coef)) return ratToPlainString(center);
+  if (isZero(center)) return radicalToString(signed);
+  const termSign = signR(signed.coef);
+  const body = radicalAbsString(ratAbs(signed.coef), signed.rad);
+  return termSign > 0
+    ? `${ratToPlainString(center)} + ${body}`
+    : `${ratToPlainString(center)} - ${body}`;
+}
+
+function fmtFociOnAxis(cRad: Radical, h: Rational, k: Rational, horizontal: boolean): string {
+  if (horizontal) {
+    const x1 = fmtSumRadical(h, cRad, "-");
+    const x2 = fmtSumRadical(h, cRad, "+");
+    const y = ratToPlainString(k);
+    return `(${x1}, ${y}) and (${x2}, ${y})`;
+  }
+  const x = ratToPlainString(h);
+  const y1 = fmtSumRadical(k, cRad, "-");
+  const y2 = fmtSumRadical(k, cRad, "+");
+  return `(${x}, ${y1}) and (${x}, ${y2})`;
+}
+
+function fmtFociOffsets(h: Rational, k: Rational, offsetX: Radical, offsetY: Radical): string {
+  const x1 = fmtSumRadical(h, offsetX, "-");
+  const y1 = fmtSumRadical(k, offsetY, "-");
+  const x2 = fmtSumRadical(h, offsetX, "+");
+  const y2 = fmtSumRadical(k, offsetY, "+");
+  return `(${x1}, ${y1}) and (${x2}, ${y2})`;
+}
+
+function fmtLineSlopeRadical(m: Radical, h: Rational, k: Rational): string {
+  if (m.rad === 1n) return fmtLineSlope(m.coef, h, k);
+  const xPart = `${radicalToString(m)}x`;
+  const mh = radicalScale(m, h);
+  const bPart = fmtSumRadical(k, mh, "-");
+  if (bPart === "0") return `y = ${xPart}`;
+  if (bPart.startsWith("-")) return `y = ${xPart} - ${bPart.slice(1)}`;
+  return `y = ${xPart} + ${bPart}`;
 }
 
 function fmtSqrtOfSq(a: Rational, b: Rational): string {
@@ -765,18 +915,21 @@ function ellipseResult(q: string, c: Coeffs, h: Rational, k: Rational, rhs: Rati
   const major = fmtSqrtRat(major2);
   const minor = fmtSqrtRat(minor2);
   const c2 = ratSub(major2, minor2);
-  const focal = fmtSqrtRat(c2);
-  const eExact = sqrtRatExact(ratDiv(c2, major2));
-  const eStr = eExact ? ratToPlainString(eExact) : fmtNum(Math.sqrt(numR(ratDiv(c2, major2))));
-  const cNum = Math.sqrt(Math.max(0, numR(c2)));
-  const foci = horizontal
-    ? `${fmtPointNum(numR(h) - cNum, numR(k))} and ${fmtPointNum(numR(h) + cNum, numR(k))}`
-    : `${fmtPointNum(numR(h), numR(k) - cNum)} and ${fmtPointNum(numR(h), numR(k) + cNum)}`;
-  const directrix = major2.n === 0n || isZero(c2)
-    ? "none / ninguna"
+  const cRad = radicalSqrt(c2);
+  const focal = cRad !== null ? radicalToString(cRad) : fmtNum(Math.sqrt(numR(c2)));
+  const eStr = fmtSqrtRat(ratDiv(c2, major2));
+  const foci = cRad !== null
+    ? fmtFociOnAxis(cRad, h, k, horizontal)
     : horizontal
-      ? `x = ${fmtNum(numR(h) - numR(major2) / cNum)} and x = ${fmtNum(numR(h) + numR(major2) / cNum)}`
-      : `y = ${fmtNum(numR(k) - numR(major2) / cNum)} and y = ${fmtNum(numR(k) + numR(major2) / cNum)}`;
+      ? `${fmtPointNum(numR(h) - Math.sqrt(numR(c2)), numR(k))} and ${fmtPointNum(numR(h) + Math.sqrt(numR(c2)), numR(k))}`
+      : `${fmtPointNum(numR(h), numR(k) - Math.sqrt(numR(c2)))} and ${fmtPointNum(numR(h), numR(k) + Math.sqrt(numR(c2)))}`;
+  let directrix = "none / ninguna";
+  if (major2.n !== 0n && !isZero(c2) && cRad !== null) {
+    const offset = radicalScale(cRad, ratDiv(major2, c2));
+    directrix = horizontal
+      ? `x = ${fmtSumRadical(h, offset, "-")} and x = ${fmtSumRadical(h, offset, "+")}`
+      : `y = ${fmtSumRadical(k, offset, "-")} and y = ${fmtSumRadical(k, offset, "+")}`;
+  }
   const standard = `(${fmtShift("x", h)})²/${ratToPlainString(a2)} + (${fmtShift("y", k)})²/${ratToPlainString(b2)} = 1`;
   const latex = `\\frac{${fmtShiftLatex("x", h)}^2}{${ratToPlainString(a2)}} + \\frac{${fmtShiftLatex("y", k)}^2}{${ratToPlainString(b2)}} = 1`;
   const steps: CalcStep[] = [
@@ -826,17 +979,19 @@ function hyperbolaResult(q: string, c: Coeffs, h: Rational, k: Rational, rhs: Ra
   const a = fmtSqrtRat(a2);
   const b = fmtSqrtRat(b2);
   const c2 = ratAdd(a2, b2);
-  const focal = fmtSqrtRat(c2);
-  const eExact = sqrtRatExact(ratDiv(c2, a2));
-  const eStr = eExact ? ratToPlainString(eExact) : fmtNum(Math.sqrt(numR(ratDiv(c2, a2))));
-  const cNum = Math.sqrt(numR(c2));
-  const foci = transverseX
-    ? `${fmtPointNum(numR(h) - cNum, numR(k))} and ${fmtPointNum(numR(h) + cNum, numR(k))}`
-    : `${fmtPointNum(numR(h), numR(k) - cNum)} and ${fmtPointNum(numR(h), numR(k) + cNum)}`;
-  const slopeExact = sqrtRatExact(transverseX ? ratDiv(b2, a2) : ratDiv(a2, b2));
-  const slopeStr = slopeExact
-    ? (ratEq(slopeExact, ONE) ? "" : ratToPlainString(slopeExact))
-    : fmtNum(Math.sqrt(numR(transverseX ? ratDiv(b2, a2) : ratDiv(a2, b2))));
+  const cRad = radicalSqrt(c2);
+  const focal = cRad !== null ? radicalToString(cRad) : fmtNum(Math.sqrt(numR(c2)));
+  const eStr = fmtSqrtRat(ratDiv(c2, a2));
+  const foci = cRad !== null
+    ? fmtFociOnAxis(cRad, h, k, transverseX)
+    : transverseX
+      ? `${fmtPointNum(numR(h) - Math.sqrt(numR(c2)), numR(k))} and ${fmtPointNum(numR(h) + Math.sqrt(numR(c2)), numR(k))}`
+      : `${fmtPointNum(numR(h), numR(k) - Math.sqrt(numR(c2)))} and ${fmtPointNum(numR(h), numR(k) + Math.sqrt(numR(c2)))}`;
+  const slopeRatio = transverseX ? ratDiv(b2, a2) : ratDiv(a2, b2);
+  const slopeRad = radicalSqrt(slopeRatio);
+  const slopeStr = slopeRad === null
+    ? fmtNum(Math.sqrt(numR(slopeRatio)))
+    : (slopeRad.rad === 1n && ratEq(slopeRad.coef, ONE) ? "" : radicalToString(slopeRad));
   const xShift = isZero(h) ? "x" : `x ${h.n > 0n ? "-" : "+"} ${ratToPlainString(ratAbs(h))}`;
   const yBase = isZero(k) ? "" : ` ${k.n > 0n ? "+ " : "- "}${ratToPlainString(ratAbs(k))}`;
   const a1 = `y =${yBase} ${slopeStr}(${xShift})`;
@@ -1033,7 +1188,181 @@ function rotatedParabolaResult(q: string, c: Coeffs, rhs: Rational): CalcResult 
   });
 }
 
+function rotatedCentralExact(
+  q: string,
+  c: Coeffs,
+  h: Rational,
+  k: Rational,
+  rhs: Rational,
+  disc: Rational,
+  det4: Rational,
+): CalcResult | null {
+  const dsq = ratAdd(
+    ratMul(ratSub(c.A, c.C), ratSub(c.A, c.C)),
+    ratMul(c.B, c.B),
+  );
+  const root = sqrtRatExact(dsq);
+  if (root === null || isZero(root)) return null;
+  const avg = ratDiv(ratAdd(c.A, c.C), TWO);
+  const delta = ratDiv(root, TWO);
+  const lam1 = ratAdd(avg, delta);
+  const lam2 = ratSub(avg, delta);
+  if (isZero(lam1) || isZero(lam2)) return null;
+  const cosSq = ratDiv(ratAdd(root, ratSub(c.A, c.C)), ratMul(TWO, root));
+  const sinSq = ratDiv(ratSub(root, ratSub(c.A, c.C)), ratMul(TWO, root));
+  const cosRad = radicalSqrt(cosSq);
+  let sinRad = radicalSqrt(sinSq);
+  if (cosRad === null || sinRad === null) return null;
+  if (c.B.n < 0n) sinRad = radicalNeg(sinRad);
+  const theta = 0.5 * Math.atan2(numR(c.B), numR(ratSub(c.A, c.C)));
+  const angleDeg = fmtNum(theta * 180 / Math.PI);
+  const steps: CalcStep[] = [
+    discriminantStep(disc, det4),
+    {
+      title: { en: "Rotate axes", es: "Rotar los ejes" },
+      detail: {
+        en: `cot(2θ) = (A - C)/B; θ = ${angleDeg}° eliminates the xy term.`,
+        es: `cot(2θ) = (A - C)/B; θ = ${angleDeg}° elimina el término xy.`,
+      },
+      latex: `\\cot(2\\theta) = ${ratToPlainString(ratDiv(ratSub(c.A, c.C), c.B))}`,
+    },
+    fmtCenterSteps(c, ratSub(ratMul(FOUR, ratMul(c.A, c.C)), ratMul(c.B, c.B)), h, k),
+    completeSquareStep(c, h, k, rhs),
+    {
+      title: { en: "Eigenvalues of the quadratic form", es: "Autovalores de la forma cuadrática" },
+      detail: {
+        en: `λ₁ = ${ratToPlainString(lam1)}, λ₂ = ${ratToPlainString(lam2)}; rotated equation λ₁u² + λ₂v² = ${ratToPlainString(rhs)}.`,
+        es: `λ₁ = ${ratToPlainString(lam1)}, λ₂ = ${ratToPlainString(lam2)}; ecuación rotada λ₁u² + λ₂v² = ${ratToPlainString(rhs)}.`,
+      },
+    },
+  ];
+
+  if (disc.n < 0n) {
+    const u2 = ratAbs(ratDiv(rhs, lam1));
+    const v2 = ratAbs(ratDiv(rhs, lam2));
+    const horizontal = ratCmp(u2, v2) >= 0;
+    const major2 = horizontal ? u2 : v2;
+    const minor2 = horizontal ? v2 : u2;
+    const majorRad = radicalSqrt(major2);
+    const minorRad = radicalSqrt(minor2);
+    const focalRad = radicalSqrt(ratSub(major2, minor2));
+    const eRad = radicalSqrt(ratDiv(ratSub(major2, minor2), major2));
+    if (majorRad === null || minorRad === null || focalRad === null || eRad === null) return null;
+    const major = radicalToString(majorRad);
+    const minor = radicalToString(minorRad);
+    const eStr = radicalToString(eRad);
+    const dx = horizontal ? cosRad : radicalNeg(sinRad);
+    const dy = horizontal ? sinRad : cosRad;
+    const foci = fmtFociOffsets(
+      h,
+      k,
+      radicalMul(focalRad, dx),
+      radicalMul(focalRad, dy),
+    );
+    const dirAngleDeg = fmtNum((horizontal ? theta : theta + Math.PI / 2) * 180 / Math.PI);
+    const axes = `semi-axes ${major}, ${minor} at ${dirAngleDeg}°`;
+    const resultEn = `Ellipse (rotated ${angleDeg}°): center ${fmtPoint(h, k)}, ${axes}, foci ${foci}, e = ${eStr}`;
+    const resultEs = `Elipse (rotada ${angleDeg}°): centro ${fmtPoint(h, k)}, semiejes ${major}, ${minor} a ${dirAngleDeg}°, focos ${foci}, e = ${eStr}`;
+    steps.push({
+      title: { en: "Semi-axes, foci and eccentricity", es: "Semiejes, focos y excentricidad" },
+      detail: { en: `${axes}; foci ${foci}; e = ${eStr}.`, es: `Semiejes ${major}, ${minor}; focos ${foci}; e = ${eStr}.` },
+    });
+    return buildResult({
+      query: q,
+      interpretation: { en: "Rotated ellipse", es: "Elipse rotada" },
+      result: { en: resultEn, es: resultEs },
+      steps,
+      copyText: `Rotated ellipse: center ${fmtPoint(h, k)}, foci ${foci}, e=${eStr}`,
+      coeffs: c,
+      plotLabel: "Rotated ellipse",
+      table: tableFrom(PROP_HEADERS, [
+        ["Type / Tipo", "rotated ellipse / elipse rotada"],
+        ["Rotation / Rotación", `${angleDeg}°`],
+        ["Center / Centro", fmtPoint(h, k)],
+        ["Semi-axes / Semiejes", `${major}, ${minor}`],
+        ["Foci / Focos", foci],
+        ["Eccentricity / Excentricidad", eStr],
+      ]),
+    });
+  }
+
+  const transverseAlongU = ratCmp(ratDiv(rhs, lam1), ZERO) > 0;
+  const a2 = transverseAlongU ? ratAbs(ratDiv(rhs, lam1)) : ratAbs(ratDiv(rhs, lam2));
+  const b2 = transverseAlongU ? ratAbs(ratDiv(rhs, lam2)) : ratAbs(ratDiv(rhs, lam1));
+  const aRad = radicalSqrt(a2);
+  const bRad = radicalSqrt(b2);
+  const focalRad = radicalSqrt(ratAdd(a2, b2));
+  const eRad = radicalSqrt(ratDiv(ratAdd(a2, b2), a2));
+  const mRad = radicalSqrt(ratAbs(ratDiv(lam1, lam2)));
+  if (aRad === null || bRad === null || focalRad === null || eRad === null || mRad === null) return null;
+  const aStr = radicalToString(aRad);
+  const bStr = radicalToString(bRad);
+  const eStr = radicalToString(eRad);
+  const dx = transverseAlongU ? cosRad : radicalNeg(sinRad);
+  const dy = transverseAlongU ? sinRad : cosRad;
+  const foci = fmtFociOffsets(
+    h,
+    k,
+    radicalMul(focalRad, dx),
+    radicalMul(focalRad, dy),
+  );
+  const asymptoteLines: (string | null)[] = [];
+  for (const sign of [1n, -1n]) {
+    const m = sign === 1n ? mRad : radicalNeg(mRad);
+    const num = radicalAdd(sinRad, radicalMul(m, cosRad));
+    const den = radicalAdd(cosRad, radicalNeg(radicalMul(m, sinRad)));
+    if (num === null || den === null) {
+      asymptoteLines.push(null);
+      continue;
+    }
+    if (isZero(den.coef)) {
+      asymptoteLines.push(`x = ${ratToPlainString(h)}`);
+      continue;
+    }
+    const slope = radicalDiv(num, den);
+    asymptoteLines.push(slope === null ? null : fmtLineSlopeRadical(slope, h, k));
+  }
+  let asymptotes: string;
+  if (asymptoteLines.every((line): line is string => line !== null)) {
+    asymptotes = asymptoteLines.join(" and ");
+  } else {
+    const co = Math.cos(theta), si = Math.sin(theta);
+    const hN = numR(h), kN = numR(k);
+    const lam1N = numR(lam1), lam2N = numR(lam2);
+    const mNum = Math.sqrt(Math.abs(lam1N / lam2N));
+    const lines = [mNum, -mNum].map((m) => {
+      const den = co - m * si;
+      return Math.abs(den) < 1e-9 ? Number.POSITIVE_INFINITY : (si + m * co) / den;
+    }).map((m) => (Number.isFinite(m) ? fmtLineSlopeNum(m, hN, kN) : `x = ${fmtNum(hN)}`));
+    asymptotes = lines.join(" and ");
+  }
+  steps.push({
+    title: { en: "Semi-axes, foci and asymptotes", es: "Semiejes, focos y asíntotas" },
+    detail: { en: `a = ${aStr}, b = ${bStr}, c = ${radicalToString(focalRad)}, e = ${eStr}, foci ${foci}, asymptotes ${asymptotes}.`, es: `a = ${aStr}, b = ${bStr}, c = ${radicalToString(focalRad)}, e = ${eStr}, focos ${foci}, asíntotas ${asymptotes}.` },
+  });
+  return buildResult({
+    query: q,
+    interpretation: { en: "Rotated hyperbola", es: "Hipérbola rotada" },
+    result: { en: `Hyperbola (rotated ${angleDeg}°): center ${fmtPoint(h, k)}, asymptotes ${asymptotes}, foci ${foci}, e = ${eStr}`, es: `Hipérbola (rotada ${angleDeg}°): centro ${fmtPoint(h, k)}, asíntotas ${asymptotes}, focos ${foci}, e = ${eStr}` },
+    steps,
+    copyText: `Hyperbola (rotated): asymptotes ${asymptotes}, foci ${foci}, e=${eStr}`,
+    coeffs: c,
+    plotLabel: "Rotated hyperbola",
+    table: tableFrom(PROP_HEADERS, [
+      ["Type / Tipo", "rotated hyperbola / hipérbola rotada"],
+      ["Rotation / Rotación", `${angleDeg}°`],
+      ["Center / Centro", fmtPoint(h, k)],
+      ["Semi-axes / Semiejes", `${aStr}, ${bStr}`],
+      ["Foci / Focos", foci],
+      ["Eccentricity / Excentricidad", eStr],
+      ["Asymptotes / Asíntotas", asymptotes],
+    ]),
+  });
+}
+
 function rotatedCentralResult(q: string, c: Coeffs, h: Rational, k: Rational, rhs: Rational, disc: Rational, det4: Rational): CalcResult {
+  const exact = rotatedCentralExact(q, c, h, k, rhs, disc, det4);
+  if (exact !== null) return exact;
   const cN = numR(c.A), bN = numR(c.B), sN = numR(c.C);
   const avg = (cN + sN) / 2;
   const delta = Math.sqrt(((cN - sN) / 2) ** 2 + (bN / 2) ** 2);
@@ -1198,12 +1527,13 @@ function descriptiveResult(q: string): CalcResult | null {
     const major2 = horizontal ? a2 : b2;
     const minor2 = horizontal ? b2 : a2;
     const c2 = ratSub(major2, minor2);
-    const eExact = sqrtRatExact(ratDiv(c2, major2));
-    const eStr = eExact ? ratToPlainString(eExact) : fmtNum(Math.sqrt(numR(ratDiv(c2, major2))));
-    const focal = Math.sqrt(numR(c2));
-    const foci = horizontal
-      ? `${fmtPointNum(numR(center.x) - focal, numR(center.y))} and ${fmtPointNum(numR(center.x) + focal, numR(center.y))}`
-      : `${fmtPointNum(numR(center.x), numR(center.y) - focal)} and ${fmtPointNum(numR(center.x), numR(center.y) + focal)}`;
+    const eStr = fmtSqrtRat(ratDiv(c2, major2));
+    const cRad = radicalSqrt(c2);
+    const foci = cRad !== null
+      ? fmtFociOnAxis(cRad, center.x, center.y, horizontal)
+      : horizontal
+        ? `${fmtPointNum(numR(center.x) - Math.sqrt(numR(c2)), numR(center.y))} and ${fmtPointNum(numR(center.x) + Math.sqrt(numR(c2)), numR(center.y))}`
+        : `${fmtPointNum(numR(center.x), numR(center.y) - Math.sqrt(numR(c2)))} and ${fmtPointNum(numR(center.x), numR(center.y) + Math.sqrt(numR(c2)))}`;
     const mutable: Coeffs = {
       A: ratDiv(ONE, a2), B: ZERO, C: ratDiv(ONE, b2),
       D: ratMul(ratNeg(TWO), ratDiv(center.x, a2)),
@@ -1285,15 +1615,17 @@ function descriptiveResult(q: string): CalcResult | null {
     if (!center || !a || !b || a.n <= 0n || b.n <= 0n) return null;
     const a2 = ratMul(a, a), b2 = ratMul(b, b);
     const c2 = ratAdd(a2, b2);
-    const eExact = sqrtRatExact(ratDiv(c2, a2));
-    const eStr = eExact ? ratToPlainString(eExact) : fmtNum(Math.sqrt(numR(ratDiv(c2, a2))));
-    const focal = fmtSqrtRat(c2);
-    const slopeExact = sqrtRatExact(ratDiv(b2, a2));
-    const slope = slopeExact ? ratToPlainString(slopeExact) : fmtNum(Math.sqrt(numR(ratDiv(b2, a2))));
-    const cNum = Math.sqrt(numR(c2));
-    const foci = `${fmtPointNum(numR(center.x) - cNum, numR(center.y))} and ${fmtPointNum(numR(center.x) + cNum, numR(center.y))}`;
-    const asymptote1 = `y = ${fmtNum(numR(center.y))} + ${slope}(x ${numR(center.x) < 0 ? "+" : "-"} ${fmtNum(Math.abs(numR(center.x)))})`;
-    const asymptote2 = `y = ${fmtNum(numR(center.y))} - ${slope}(x ${numR(center.x) < 0 ? "+" : "-"} ${fmtNum(Math.abs(numR(center.x)))})`;
+    const eStr = fmtSqrtRat(ratDiv(c2, a2));
+    const cRad = radicalSqrt(c2);
+    const slopeRad = radicalSqrt(ratDiv(b2, a2));
+    const slope = slopeRad !== null ? radicalToString(slopeRad) : fmtNum(Math.sqrt(numR(ratDiv(b2, a2))));
+    const foci = cRad !== null
+      ? fmtFociOnAxis(cRad, center.x, center.y, true)
+      : `${fmtPointNum(numR(center.x) - Math.sqrt(numR(c2)), numR(center.y))} and ${fmtPointNum(numR(center.x) + Math.sqrt(numR(c2)), numR(center.y))}`;
+    const cy = ratToPlainString(center.y);
+    const cxAbs = ratToPlainString(ratAbs(center.x));
+    const asymptote1 = `y = ${cy} + ${slope}(x ${center.x.n < 0n ? "+" : "-"} ${cxAbs})`;
+    const asymptote2 = `y = ${cy} - ${slope}(x ${center.x.n < 0n ? "+" : "-"} ${cxAbs})`;
     const latex = `\\frac{${fmtShiftLatex("x", center.x)}^2}{${ratToPlainString(a2)}} - \\frac{${fmtShiftLatex("y", center.y)}^2}{${ratToPlainString(b2)}} = 1`;
     const coeffs: Coeffs = {
       A: ratDiv(ONE, a2), B: ZERO, C: ratNeg(ratDiv(ONE, b2)),

@@ -41,15 +41,17 @@ describe("solveConics ellipse", () => {
     expect(r.copyText).toContain("e=4/5");
     expect(properties(r)).toContainEqual(["Semi-axes / Semiejes", "5, 3"]);
     expect(properties(r)).toContainEqual(["Eccentricity / Excentricidad", "4/5"]);
-    expect(properties(r)).toContainEqual(["Directrices / Directrices", "x = -6.25 and x = 6.25"]);
+    expect(properties(r)).toContainEqual(["Directrices / Directrices", "x = -25/4 and x = 25/4"]);
   });
 
   it("completes the square for a translated ellipse", () => {
     const r = ok("(x-2)^2/25 + (y+1)^2/10 = 1");
     expect(r.copyText).toContain("center (2, -1)");
+    expect(r.copyText).toContain("foci (2 - sqrt(15), -1) and (2 + sqrt(15), -1)");
     expect(r.latex).toContain("(x - 2)^2}{25}");
     expect(properties(r)).toContainEqual(["Center / Centro", "(2, -1)"]);
-    expect(properties(r)).toContainEqual(["Eccentricity / Excentricidad", "0.774597"]);
+    expect(properties(r)).toContainEqual(["Foci / Focos", "(2 - sqrt(15), -1) and (2 + sqrt(15), -1)"]);
+    expect(properties(r)).toContainEqual(["Eccentricity / Excentricidad", "sqrt(15)/5"]);
   });
 });
 
@@ -76,8 +78,11 @@ describe("solveConics hyperbola", () => {
     const r = ok("x^2 - y^2 = 1");
     expect(r.domain).toBe("conics");
     expect(r.copyText).toContain("asymptotes y = ±x");
-    expect(r.copyText).toContain("e=1.414214");
+    expect(r.copyText).toContain("foci (-sqrt(2), 0) and (sqrt(2), 0)");
+    expect(r.copyText).toContain("e=sqrt(2)");
     expect(properties(r)).toContainEqual(["Semi-axes / Semiejes", "1, 1"]);
+    expect(properties(r)).toContainEqual(["Foci / Focos", "(-sqrt(2), 0) and (sqrt(2), 0)"]);
+    expect(properties(r)).toContainEqual(["Eccentricity / Excentricidad", "sqrt(2)"]);
   });
 
   it("handles a translated hyperbola", () => {
@@ -85,6 +90,21 @@ describe("solveConics hyperbola", () => {
     expect(r.copyText).toContain("y = ±4/3x");
     expect(r.copyText).toContain("foci (-5, 0) and (5, 0)");
     expect(r.copyText).toContain("e=5/3");
+  });
+
+  it("shows exact radicals for hyperbola x^2/9 - y^2/4 = 1", () => {
+    const r = ok("x^2/9 - y^2/4 = 1");
+    expect(r.copyText).toContain("foci (-sqrt(13), 0) and (sqrt(13), 0)");
+    expect(r.copyText).toContain("e=sqrt(13)/3");
+    expect(properties(r)).toContainEqual(["Foci / Focos", "(-sqrt(13), 0) and (sqrt(13), 0)"]);
+    expect(properties(r)).toContainEqual(["Eccentricity / Excentricidad", "sqrt(13)/3"]);
+  });
+
+  it("simplifies radical slopes and foci for x^2 - 2y^2 = 1", () => {
+    const r = ok("x^2 - 2y^2 = 1");
+    expect(r.copyText).toContain("y = ±sqrt(2)/2x");
+    expect(r.copyText).toContain("foci (-sqrt(6)/2, 0) and (sqrt(6)/2, 0)");
+    expect(r.copyText).toContain("e=sqrt(6)/2");
   });
 });
 
@@ -96,6 +116,19 @@ describe("solveConics rotated", () => {
     expect(r.copyText).toContain("center (-39/23, -6/23)");
     expect(r.steps.some((s) => s.detail?.en.includes("B² - 4AC = -23"))).toBe(true);
     expect(r.steps.some((s) => s.detail?.en.includes("cot(2θ)"))).toBe(true);
+  });
+
+  it("shows exact radicals for rotated hyperbola xy = 1", () => {
+    const r = ok("xy = 1");
+    expect(r.copyText).toContain("asymptotes x = 0 and y = 0");
+    expect(r.copyText).toContain("foci (-sqrt(2), -sqrt(2)) and (sqrt(2), sqrt(2))");
+    expect(r.copyText).toContain("e=sqrt(2)");
+  });
+
+  it("shows exact radicals for rotated ellipse x^2 + xy + y^2 = 1", () => {
+    const r = ok("x^2 + xy + y^2 = 1");
+    expect(r.copyText).toContain("foci (sqrt(6)/3, -sqrt(6)/3) and (-sqrt(6)/3, sqrt(6)/3)");
+    expect(r.copyText).toContain("e=sqrt(6)/3");
   });
 });
 
@@ -142,6 +175,12 @@ describe("solveConics descriptive", () => {
     const r = ok("ellipse center (0, 0), a=5, b=3");
     expect(r.copyText).toContain("foci (-4, 0) and (4, 0)");
     expect(r.copyText).toContain("e=4/5");
+  });
+
+  it("simplifies radicals for ellipse center (0, 0), a=3, b=1", () => {
+    const r = ok("ellipse center (0, 0), a=3, b=1");
+    expect(r.copyText).toContain("foci (-2*sqrt(2), 0) and (2*sqrt(2), 0)");
+    expect(r.copyText).toContain("e=2*sqrt(2)/3");
   });
 
   it("parabola vertex (0, 0), focus (0, 2)", () => {
