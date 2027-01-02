@@ -1,5 +1,6 @@
 import {
   calcError,
+  capSteps,
   type CalcAlternative,
   type CalcOptions,
   type CalcPod,
@@ -9,349 +10,241 @@ import {
   type Localized,
 } from "./types";
 import {
-  parseSym,
+  degreesToRadians,
   evalSym,
+  exactTrig,
+  freeVars,
+  parseSym,
   simplifySym,
-  exactTrig as exactTrigFn,
-  containsCall,
-  symToPlain,
-  symToLatex,
+  substitute,
+  symAdd,
+  symCall,
+  symConst,
+  symDiv,
+  symMul,
+  symNeg,
   symNum,
+  symPow,
+  symToLatex,
+  symToPlain,
+  symVar,
   type Sym,
   type SymCall,
-  type SymParseResult,
 } from "./sym";
+import { rat, ratAbs, ratDiv, type Rational } from "./rational";
 import { normalizeQuery } from "./normalize";
+import { buildFunctionPlot } from "./plot";
 
-function locale(en: string, es: string): Localized { return { en, es }; }
-
-function symNumber(s: Sym): number | null {
-  switch (s.kind) {
-    case "num":
-      return Number(s.value.n) / Number(s.value.d);
-    case "const":
-      return s.name === "pi" ? Math.PI : Math.E;
-    case "neg": {
-      const v = symNumber(s.arg);
-      return v === null ? null : -v;
-    }
-    case "add": {
-      let sum = 0;
-      for (const a of s.args) {
-        const v = symNumber(a);
-        if (v === null) return null;
-        sum += v;
-      }
-      return sum;
-    }
-    case "mul": {
-      let product = 1;
-      for (const a of s.args) {
-        const v = symNumber(a);
-        if (v === null) return null;
-        product *= v;
-      }
-      return product;
-    }
-    case "div": {
-      const left = symNumber(s.left);
-      const right = symNumber(s.right);
-      if (left === null || right === null) return null;
-      return left / right;
-    }
-    case "pow": {
-      const base = symNumber(s.base);
-      const exp = symNumber(s.exp);
-      if (base === null || exp === null) return null;
-      return Math.pow(base, exp);
-    }
-    case "var":
-    case "call":
-      return null;
-  }
+function locale(en: string, es: string): Localized {
+  return { en, es };
 }
 
-function inputPod(query: string): CalcPod {
-  const normalized = normalizeQuery(query);
-  try {
-    const parsed = parseSym(normalized);
-    const expr: Sym = parsed.ok ? parsed.expr : symNum(0);
-    return {
-      id: "input",
-      title: locale("Input interpretation", "Interpretación de la entrada"),
-      latex: symToLatex(expr),
-    };
-  } catch {
-    return {
-      id: "input",
-      title: locale("Input interpretation", "Interpretación de la entrada"),
-      latex: symToLatex(symNum(0)),
-    };
-  }
+function isZeroSym(s: Sym): boolean {
+  return s.kind === "num" && s.value.n === 0n;
 }
 
-function decimalPod(val: number): CalcPod {
-  const dec = val.toFixed(12);
-  return {
-    id: "decimal",
-    title: locale("Decimal approximation", "Aproximación decimal"),
-    mono: dec,
-  };
+function isZeroRat(r: Rational): boolean {
+  return r.n === 0n;
 }
 
-function altPod(labelEN: string, labelES: string, query: string): CalcAlternative {
-  return { label: locale(labelEN, labelES), query };
+function prettyPi(plain: string): string {
+  return plain
+    .replace(/\bpi\b/g, "π")
+    .replace(/(\d)\*π/g, "$1π")
+    .replace(/π\*([A-Za-z])/g, "π$1");
 }
 
-function ambiguityPods(query: string): CalcAlternative[] {
-  const lower = query.toLowerCase().trim();
-  const alternatives: CalcAlternative[] = [];
-
-  if (/^sin\s+/.test(lower)) {
-    alternatives.push(altPod("Use degrees instead", "Usar grados", "sin 30 deg"));
-  }
-
-  if (lower === "log 100") {
-    alternatives.push(altPod("Use log base 10 instead", "Usar log base 10", "log(100)"));
-    alternatives.push(altPod("Use natural log instead", "Usar ln natural", "ln(100)"));
-  }
-  if (lower === "ln 100") {
-    alternatives.push(altPod("Use natural log instead", "Usar ln natural", "ln(100)"));
-    alternatives.push(altPod("Use log base 10 instead", "Usar log base 10", "log(100)"));
-  }
-
-  return alternatives;
+function formatDecimal(value: number): string {
+  if (Number.isNaN(value)) return "undefined";
+  if (value === Infinity) return "∞";
+  if (value === -Infinity) return "-∞";
+  const v = Object.is(value, -0) ? 0 : value;
+  return v.toFixed(12);
 }
 
-function tryExactValue(expr: Sym): { exact: Sym; text: string } | null {
-  if (expr.kind !== "call") return null;
+function containsVar(expr: Sym, name: string): boolean {
+  return freeVars(expr).includes(name);
+}
 
-  const fn = expr.name.toLowerCase();
-  const args = expr.args;
+// ---------------------------------------------------------------------------
+// Exact inverse trigonometric values
+// ---------------------------------------------------------------------------
 
-  if (["sin", "cos", "tan"].includes(fn) && args.length >= 1) {
-    const exact = exactTrigFn(fn, args[0]);
-    if (exact !== null) {
-      return { exact, text: symToPlain(exact) };
+interface AngleCandidate {
+  readonly sym: Sym;
+  readonly angle: number;
+  readonly sin: Sym | null;
+  readonly cos: Sym | null;
+  readonly tan: Sym | null;
+  readonly sinNum: number;
+  readonly cosNum: number;
+  readonly tanNum: number;
+}
+
+let angleCandidates: readonly AngleCandidate[] | null = null;
+
+function getAngleCandidates(): readonly AngleCandidate[] {
+  if (angleCandidates !== null) return angleCandidates;
+  const denoms = [1, 2, 3, 4, 5, 6, 8, 10, 12];
+  const seen = new Set<string>();
+  const list: AngleCandidate[] = [];
+  for (const den of denoms) {
+    for (let k = -2 * den; k <= 2 * den; k++) {
+      const r = rat(BigInt(k), BigInt(den));
+      const key = `${r.n.toString()}/${r.d.toString()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const angleSym = simplifySym(symMul(symNum(r), symConst("pi")));
+      const sin = exactTrig("sin", angleSym);
+      const cos = exactTrig("cos", angleSym);
+      const tan = exactTrig("tan", angleSym);
+      const angle = (Number(r.n) / Number(r.d)) * Math.PI;
+      const num = (s: Sym | null): number => (s === null ? NaN : evalSym(s));
+      list.push({
+        sym: angleSym,
+        angle,
+        sin,
+        cos,
+        tan,
+        sinNum: num(sin),
+        cosNum: num(cos),
+        tanNum: num(tan),
+      });
     }
   }
+  angleCandidates = list;
+  return list;
+}
 
-  if ((["asin", "acos", "atan"].includes(fn)) && args.length >= 1) {
-    const exact = exactTrigFn(fn, args[0]);
-    if (exact !== null) {
-      return { exact, text: symToPlain(exact) };
+function findInverseExact(fn: "asin" | "acos" | "atan", target: Sym): Sym | null {
+  if (freeVars(target).length > 0) return null;
+  const targetNum = evalSym(target);
+  if (!Number.isFinite(targetNum)) return null;
+  const eps = 1e-9;
+  for (const c of getAngleCandidates()) {
+    if (fn === "asin") {
+      if (c.angle < -Math.PI / 2 - eps || c.angle > Math.PI / 2 + eps) continue;
+      if (c.sin !== null && Math.abs(c.sinNum - targetNum) <= eps) return c.sym;
+    } else if (fn === "acos") {
+      if (c.angle < -eps || c.angle > Math.PI + eps) continue;
+      if (c.cos !== null && Math.abs(c.cosNum - targetNum) <= eps) return c.sym;
+    } else {
+      if (c.angle <= -Math.PI / 2 - eps || c.angle >= Math.PI / 2 + eps) continue;
+      if (c.tan !== null && Math.abs(c.tanNum - targetNum) <= eps) return c.sym;
     }
   }
-
-  if (fn === "ln" && args.length >= 1 && args[0].kind === "const" && args[0].name === "e") {
-    return { exact: symNum(1n), text: "1" };
-  }
-
-  if (fn === "log" && args.length >= 1 && args[0].kind === "num") {
-    const val = Number(args[0].value.n) / Number(args[0].value.d);
-    if (val === 100) {
-      return { exact: symNum(2n), text: "2" };
-    }
-  }
-
-  if (fn === "log" && args.length === 2 && args[0].kind === "num" && args[1].kind === "num") {
-    const bigX = args[0].value;
-    const bigB = args[1].value;
-    for (let c = 1; c <= 10; c++) {
-      const pw = Math.pow(Number(bigB.n) / Number(bigB.d), c);
-      const xVal = Number(bigX.n) / Number(bigX.d);
-      if (Math.abs(pw - xVal) < 1e-9) {
-        return { exact: symNum(BigInt(c)), text: String(c) };
-      }
-    }
-  }
-
-  if (fn === "sqrt" && args.length >= 1) {
-    const firstArg = args[0];
-    if (firstArg.kind === "neg" && firstArg.arg.kind === "num") {
-      return null;
-    }
-    if (firstArg.kind === "num") {
-      const n = Number(firstArg.value.n) / Number(firstArg.value.d);
-      if (n < 0) {
-        return null;
-      }
-    }
-  }
-
-  if (fn === "root" && args.length === 2 && args[0].kind === "num" && args[1].kind === "num") {
-    const bigX = args[0].value;
-    const bigN = args[1].value;
-    const x = Number(bigX.n) / Number(bigX.d);
-    const n = Number(bigN.n) / Number(bigN.d);
-    let lo = BigInt(1n), hi = BigInt(Math.max(x, 1));
-    let found: bigint | null = null;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1n;
-      const p = Math.pow(Number(mid), n);
-      if (p === x) { found = mid; break; }
-      if (p < x) lo = mid + 1n;
-      else hi = mid - 1n;
-    }
-    if (found !== null) {
-      return { exact: symNum(found), text: String(Number(found)) };
-    }
-  }
-
-  if (fn === "cbrt" && args.length >= 1 && args[0].kind === "num") {
-    const bigX = args[0].value;
-    let lo = BigInt(1n), hi = BigInt(Math.max(Number(bigX.n) / Number(bigX.d), 1));
-    let found: bigint | null = null;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1n;
-      if (Math.pow(Number(mid), 3) === Number(bigX.n) / Number(bigX.d)) {
-        found = mid; break;
-      }
-      if (Math.pow(Number(mid), 3) < Number(bigX.n) / Number(bigX.d)) lo = mid + 1n;
-      else hi = mid - 1n;
-    }
-    if (found !== null) {
-      return { exact: symNum(found), text: String(Number(found)) };
-    }
-  }
-
-  if (fn === "abs" && args.length >= 1 && args[0].kind === "num") {
-    const val = Number(args[0].value.n) / Number(args[0].value.d);
-    return { exact: symNum(BigInt(Math.abs(val))), text: String(Math.abs(val)) };
-  }
-
   return null;
 }
 
-function trySimplifyIdentities(expr: Sym): string | null {
-  const simplified = simplifySym(expr);
-  const plain = symToPlain(simplified);
-
-  const idMap: Record<string, string> = {
-    "sin(x)^2 + cos(x)^2": "1",
-    "1 + tan(x)^2": "sec(x)^2",
-    "tan(x)^2 + 1": "sec(x)^2",
-    "cosh(x)^2 - sinh(x)^2": "1",
-  };
-
-  if (idMap[plain] !== undefined) return idMap[plain];
-
-  if (plain.includes("sin(x)^2 + cos(x)^2")) return "1";
-  if (plain.includes("1 + tan(x)^2") || plain.includes("tan(x)^2 + 1")) return "sec(x)^2";
-  if (plain.includes("cosh(x)^2 - sinh(x)^2")) return "1";
-
+function findAtan2Exact(y: Sym, x: Sym): Sym | null {
+  if (freeVars(y).length > 0 || freeVars(x).length > 0) return null;
+  const yn = evalSym(y);
+  const xn = evalSym(x);
+  if (!Number.isFinite(yn) || !Number.isFinite(xn)) return null;
+  const target = Math.atan2(yn, xn);
+  const eps = 1e-9;
+  for (const c of getAngleCandidates()) {
+    if (c.angle <= -Math.PI - eps || c.angle > Math.PI + eps) continue;
+    if (Math.abs(c.angle - target) <= eps) return c.sym;
+  }
   return null;
 }
 
-function solveTrigEquation(expr: Sym): { steps: CalcStep[]; solutionEN: string; solutionES: string } | null {
-  if (expr.kind !== "call") return null;
-  const fn = expr.name.toLowerCase();
-  if (!["sin", "cos", "tan"].includes(fn)) return null;
-
-  const plain = symToPlain(expr);
-  let targetValue: number | null = null;
-  const fracMatch = plain.match(/-?\d+\/\d+/);
-  if (fracMatch) {
-    const [numStr, denStr] = fracMatch[0].split("/");
-    targetValue = parseInt(numStr) / parseInt(denStr);
-  } else {
-    const intMatch = plain.match(/-?\d+/);
-    if (intMatch) targetValue = parseInt(intMatch[0]);
+function exactInverseCall(name: string, args: readonly Sym[]): Sym | null {
+  const fn = name.toLowerCase();
+  if ((fn === "asin" || fn === "acos" || fn === "atan") && args.length === 1) {
+    return findInverseExact(fn, args[0]);
   }
-  if (targetValue === null) return null;
-  let refAngle: number;
-  if (Math.abs(targetValue) <= 1) {
-    refAngle = Math.asin(targetValue);
-  } else {
-    return null;
+  if (fn === "atan2" && args.length === 2) {
+    return findAtan2Exact(args[0], args[1]);
   }
-
-  const steps: CalcStep[] = [];
-  const solutions: string[] = [];
-
-  if (fn === "sin") {
-    steps.push({
-      title: { en: "Reference angle", es: "Ángulo de referencia" },
-      detail: { en: "sin(θ) = " + targetValue, es: "sin(θ) = " + targetValue },
-    });
-    steps.push({
-      title: { en: "Quadrant I/II solutions", es: "Soluciones en el cuadrante I/II" },
-      detail: { en: "x = θ + 2πk", es: "x = θ + 2πk" },
-    });
-    steps.push({
-      title: { en: "Quadrant II solution", es: "Solución en el cuadrante II" },
-      detail: { en: "x = π - θ + 2πk", es: "x = π - θ + 2πk" },
-    });
-    solutions.push("x = " + refAngle.toFixed(4) + " + 2πk, k ∈ ℤ");
-    solutions.push("x = π - " + refAngle.toFixed(4) + " + 2πk, k ∈ ℤ");
-  } else if (fn === "cos") {
-    steps.push({
-      title: { en: "Reference angle", es: "Ángulo de referencia" },
-      detail: { en: "cos(θ) = " + targetValue, es: "cos(θ) = " + targetValue },
-    });
-    solutions.push("x = " + refAngle.toFixed(4) + " + 2πk, k ∈ ℤ");
-    solutions.push("x = -" + refAngle.toFixed(4) + " + 2πk, k ∈ ℤ");
-  } else if (fn === "tan") {
-    steps.push({
-      title: { en: "Reference angle", es: "Ángulo de referencia" },
-      detail: { en: "tan(θ) = " + targetValue, es: "tan(θ) = " + targetValue },
-    });
-    solutions.push("x = " + refAngle.toFixed(4) + " + πk, k ∈ ℤ");
-  }
-
-  const solutionEN = solutions.join("; ");
-  const solutionES = solutions.join("; ");
-
-  return { steps, solutionEN, solutionES };
+  return null;
 }
 
-function getTrigPropertiesPod(_fnName: string): CalcPod[] {
-  const pods: CalcPod[] = [];
+function exactify(expr: Sym): Sym {
+  switch (expr.kind) {
+    case "call": {
+      const args = expr.args.map(exactify);
+      const inv = exactInverseCall(expr.name, args);
+      if (inv !== null) return inv;
+      return symCall(expr.name, ...args);
+    }
+    case "neg":
+      return symNeg(exactify(expr.arg));
+    case "add":
+      return symAdd(...expr.args.map(exactify));
+    case "mul":
+      return symMul(...expr.args.map(exactify));
+    case "div":
+      return symDiv(exactify(expr.left), exactify(expr.right));
+    case "pow":
+      return symPow(exactify(expr.base), exactify(expr.exp));
+    default:
+      return expr;
+  }
+}
 
-  pods.push({
-    id: "domain",
-    title: locale("Domain", "Dominio"),
-    text: locale("All real numbers", "Todos los números reales"),
-  });
-  pods.push({
-    id: "range",
-    title: locale("Range", "Rango"),
-    text: locale("[-1, 1]", "Intervalo [-1, 1]"),
-  });
-  pods.push({
-    id: "period",
-    title: locale("Period", "Período"),
-    text: locale("2π", "2π"),
-  });
-  pods.push({
-    id: "amplitude",
-    title: locale("Amplitude", "Amplitud"),
-    text: locale("1", "1"),
-  });
-  pods.push({
-    id: "parity",
-    title: locale("Parity", "Paridad"),
-    text: locale("Odd (f(−x) = −f(x))", "Impar (f(−x) = −f(x))"),
-  });
+// ---------------------------------------------------------------------------
+// Domain and undefined checks
+// ---------------------------------------------------------------------------
 
-  return pods;
+function constEval(expr: Sym): number | null {
+  if (freeVars(expr).length > 0) return null;
+  const value = evalSym(expr);
+  return Number.isNaN(value) ? null : value;
 }
 
 function hasDomainError(expr: Sym): boolean {
   switch (expr.kind) {
     case "call": {
       const name = expr.name.toLowerCase();
-      if (name === "asin" || name === "acos") {
-        if (expr.args.length >= 1) {
-          const val = symNumber(expr.args[0]);
-          if (val !== null && (val > 1 || val < -1)) return true;
+      const args = expr.args;
+      if ((name === "asin" || name === "acos") && args.length === 1) {
+        const v = constEval(args[0]);
+        if (v !== null && (v < -1 || v > 1)) return true;
+      }
+      if (name === "acosh" && args.length === 1) {
+        const v = constEval(args[0]);
+        if (v !== null && v < 1) return true;
+      }
+      if (name === "atanh" && args.length === 1) {
+        const v = constEval(args[0]);
+        if (v !== null && (v <= -1 || v >= 1)) return true;
+      }
+      if ((name === "ln" || name === "log10") && args.length === 1) {
+        const v = constEval(args[0]);
+        if (v !== null && v <= 0) return true;
+      }
+      if (name === "log") {
+        if (args.length === 1) {
+          const v = constEval(args[0]);
+          if (v !== null && v <= 0) return true;
+        } else if (args.length === 2) {
+          const x = constEval(args[0]);
+          const b = constEval(args[1]);
+          if (x !== null && x <= 0) return true;
+          if (b !== null && (b <= 0 || b === 1)) return true;
         }
       }
-      if (name === "sqrt" && expr.args.length >= 1) {
-        const val = symNumber(expr.args[0]);
-        if (val !== null && val < 0) return true;
+      if (name === "logb" && args.length === 2) {
+        const b = constEval(args[0]);
+        const x = constEval(args[1]);
+        if (b !== null && (b <= 0 || b === 1)) return true;
+        if (x !== null && x <= 0) return true;
       }
-      return expr.args.some(hasDomainError);
+      if (name === "sqrt" && args.length === 1) {
+        const v = constEval(args[0]);
+        if (v !== null && v < 0) return true;
+      }
+      if (name === "root" && args.length === 2) {
+        const x = constEval(args[0]);
+        const n = constEval(args[1]);
+        if (n !== null && n === 0) return true;
+        if (x !== null && n !== null && x < 0 && Number.isInteger(n) && Math.abs(n % 2) === 0) {
+          return true;
+        }
+      }
+      return args.some(hasDomainError);
     }
     case "neg":
       return hasDomainError(expr.arg);
@@ -367,160 +260,679 @@ function hasDomainError(expr: Sym): boolean {
   }
 }
 
-export function solveTrig(q: string, opts?: CalcOptions): CalcResult | null {
-  const lowerQ = q.toLowerCase().trim();
-
-  if (lowerQ.startsWith("solve")) {
-    let equation = q.trim();
-    if (equation.toLowerCase().startsWith("solve ")) {
-      equation = equation.substring(6);
+function isTrigPole(expr: Sym): boolean {
+  switch (expr.kind) {
+    case "call": {
+      const name = expr.name.toLowerCase();
+      if (expr.args.length === 1 && (name === "tan" || name === "sec")) {
+        const c = exactTrig("cos", expr.args[0]);
+        if (c !== null && isZeroSym(c)) return true;
+      }
+      if (expr.args.length === 1 && (name === "cot" || name === "csc")) {
+        const s = exactTrig("sin", expr.args[0]);
+        if (s !== null && isZeroSym(s)) return true;
+      }
+      return expr.args.some(isTrigPole);
     }
-    equation = equation.trim();
+    case "neg":
+      return isTrigPole(expr.arg);
+    case "add":
+    case "mul":
+      return expr.args.some(isTrigPole);
+    case "div":
+      return isTrigPole(expr.left) || isTrigPole(expr.right);
+    case "pow":
+      return isTrigPole(expr.base) || isTrigPole(expr.exp);
+    default:
+      return false;
+  }
+}
 
-    const eqParts = equation.split(" = ");
-    if (eqParts.length === 2) {
-      const lhsStr = eqParts[0].trim();
-      const rhsStr = eqParts[1].trim();
-      const diffStr = lhsStr + " - " + rhsStr;
-      const parsed: SymParseResult = parseSym(diffStr);
-      if (!parsed.ok) {
-        return {
-          ok: true,
-          domain: "trig",
-          query: q,
-          interpretation: locale("Interpreted as: trigonometric evaluation", "Interpretado como: evaluación trigonométrica"),
-          result: locale("Error parsing query", "Error interpreting query"),
-          latex: "error",
-          copyText: "error",
-          steps: [],
-          pods: [inputPod(q), { id: "decimal", title: locale("Decimal approximation", "Aproximación decimal"), mono: "error" }],
-        };
+function hasUnresolvedTranscendental(expr: Sym): boolean {
+  const names = new Set([
+    "sin",
+    "cos",
+    "tan",
+    "cot",
+    "sec",
+    "csc",
+    "asin",
+    "acos",
+    "atan",
+    "atan2",
+    "sinh",
+    "cosh",
+    "tanh",
+    "asinh",
+    "acosh",
+    "atanh",
+    "exp",
+    "ln",
+    "log",
+    "log10",
+    "logb",
+  ]);
+  switch (expr.kind) {
+    case "call":
+      if (names.has(expr.name.toLowerCase())) return true;
+      return expr.args.some(hasUnresolvedTranscendental);
+    case "neg":
+      return hasUnresolvedTranscendental(expr.arg);
+    case "add":
+    case "mul":
+      return expr.args.some(hasUnresolvedTranscendental);
+    case "div":
+      return hasUnresolvedTranscendental(expr.left) || hasUnresolvedTranscendental(expr.right);
+    case "pow":
+      return hasUnresolvedTranscendental(expr.base) || hasUnresolvedTranscendental(expr.exp);
+    default:
+      return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Linear extraction in a single variable
+// ---------------------------------------------------------------------------
+
+function isLinearIn(expr: Sym, varName: string): boolean {
+  if (!containsVar(expr, varName)) return true;
+  switch (expr.kind) {
+    case "var":
+      return expr.name === varName;
+    case "neg":
+      return isLinearIn(expr.arg, varName);
+    case "add":
+      return expr.args.every((a) => isLinearIn(a, varName));
+    case "mul": {
+      const withVar = expr.args.filter((a) => containsVar(a, varName));
+      if (withVar.length !== 1) return false;
+      const factor = withVar[0];
+      if (factor.kind === "var" && factor.name === varName) return true;
+      if (factor.kind === "neg" && factor.arg.kind === "var" && factor.arg.name === varName) {
+        return true;
       }
-      if (parsed.expr.kind !== "add") {
-        return {
-          ok: true,
-          domain: "trig",
-          query: q,
-          interpretation: locale("Interpreted as: trigonometric evaluation", "Interpretado como: evaluación trigonométrica"),
-          result: locale("Error parsing query", "Error interpreting query"),
-          latex: "error",
-          copyText: "error",
-          steps: [],
-          pods: [inputPod(q), { id: "decimal", title: locale("Decimal approximation", "Aproximación decimal"), mono: "error" }],
-        };
-      }
-
-      const args = parsed.expr.args;
-      let trigArg: SymCall | null = null;
-      let otherSum = 0;
-      let hasOther = false;
-
-      for (const arg of args) {
-        if (arg.kind === "call" && ["sin", "cos", "tan"].includes(arg.name.toLowerCase())) {
-          trigArg = arg;
-        } else {
-          const value = symNumber(arg);
-          if (value !== null) {
-            otherSum += value;
-            hasOther = true;
-          }
-        }
-      }
-
-      const targetValue = hasOther ? -otherSum : null;
-
-      if (trigArg !== null && targetValue !== null) {
-        let refAngle: number;
-        if (Math.abs(targetValue) <= 1) {
-          refAngle = Math.asin(targetValue);
-        } else {
-          return null;
-        }
-
-        const steps: CalcStep[] = [];
-        const solutions: string[] = [];
-
-        if (trigArg.name.toLowerCase() === "sin") {
-          steps.push({
-            title: { en: "Reference angle", es: "Ángulo de referencia" },
-            detail: { en: "sin(θ) = " + targetValue, es: "sin(θ) = " + targetValue },
-          });
-          steps.push({
-            title: { en: "Quadrant I/II solutions", es: "Soluciones en el cuadrante I/II" },
-            detail: { en: "x = θ + 2πk", es: "x = θ + 2πk" },
-          });
-          steps.push({
-            title: { en: "Quadrant II solution", es: "Solución en el cuadrante II" },
-            detail: { en: "x = π - θ + 2πk", es: "x = π - θ + 2πk" },
-          });
-          solutions.push("x = " + refAngle.toFixed(4) + " + 2πk, k ∈ ℤ");
-          solutions.push("x = π - " + refAngle.toFixed(4) + " + 2πk, k ∈ ℤ");
-        } else if (trigArg.name.toLowerCase() === "cos") {
-          steps.push({
-            title: { en: "Reference angle", es: "Ángulo de referencia" },
-            detail: { en: "cos(θ) = " + targetValue, es: "cos(θ) = " + targetValue },
-          });
-          solutions.push("x = " + refAngle.toFixed(4) + " + 2πk, k ∈ ℤ");
-          solutions.push("x = -" + refAngle.toFixed(4) + " + 2πk, k ∈ ℤ");
-        } else if (trigArg.name.toLowerCase() === "tan") {
-          steps.push({
-            title: { en: "Reference angle", es: "Ángulo de referencia" },
-            detail: { en: "tan(θ) = " + targetValue, es: "tan(θ) = " + targetValue },
-          });
-          solutions.push("x = " + refAngle.toFixed(4) + " + πk, k ∈ ℤ");
-        }
-
-        const solutionEN = solutions.join("; ");
-        const solutionES = solutions.join("; ");
-
-        return {
-          ok: true,
-          domain: "trig",
-          query: q,
-          interpretation: locale("Interpreted as: trigonometric equation", "Interpretado como: ecuación trigonométrica"),
-          result: locale(solutionEN, solutionES),
-          latex: solutions.join("; "),
-          copyText: solutionEN,
-          steps,
-          pods: [inputPod(q), ...getTrigPropertiesPod("sin")],
-        };
-      }
+      return false;
     }
+    case "div": {
+      if (containsVar(expr.right, varName)) return false;
+      return isLinearIn(expr.left, varName);
+    }
+    default:
+      return false;
+  }
+}
 
-    if (eqParts.length !== 2) {
-      return {
-        ok: true,
-        domain: "trig",
-        query: q,
-        interpretation: locale("Interpreted as: trigonometric evaluation", "Interpretado como: evaluación trigonométrica"),
-        result: locale("Error: could not parse equation", "Error: no se pudo interpretar la ecuación"),
-        latex: "error",
-        copyText: "error",
-        steps: [],
-        pods: [inputPod(q), { id: "decimal", title: locale("Decimal approximation", "Aproximación decimal"), mono: "error" }],
-      };
+interface LinearForm {
+  readonly coeff: Sym;
+  readonly constant: Sym;
+}
+
+function extractLinear(expr: Sym, varName: string): LinearForm | null {
+  if (!containsVar(expr, varName) || !isLinearIn(expr, varName)) return null;
+  const atZero = simplifySym(substitute(expr, { [varName]: symNum(0) }));
+  const atOne = simplifySym(substitute(expr, { [varName]: symNum(1) }));
+  const coeff = simplifySym(symAdd(atOne, symNeg(atZero)));
+  if (isZeroSym(coeff)) return null;
+  return { coeff, constant: atZero };
+}
+
+function replaceNode(expr: Sym, target: Sym, replacement: Sym): Sym {
+  if (expr === target) return replacement;
+  switch (expr.kind) {
+    case "neg":
+      return symNeg(replaceNode(expr.arg, target, replacement));
+    case "add":
+      return symAdd(...expr.args.map((a) => replaceNode(a, target, replacement)));
+    case "mul":
+      return symMul(...expr.args.map((a) => replaceNode(a, target, replacement)));
+    case "div":
+      return symDiv(
+        replaceNode(expr.left, target, replacement),
+        replaceNode(expr.right, target, replacement),
+      );
+    case "pow":
+      return symPow(
+        replaceNode(expr.base, target, replacement),
+        replaceNode(expr.exp, target, replacement),
+      );
+    case "call":
+      return symCall(expr.name, ...expr.args.map((a) => replaceNode(a, target, replacement)));
+    default:
+      return expr;
+  }
+}
+
+function collectCalls(expr: Sym, names: ReadonlySet<string>, out: SymCall[]): void {
+  switch (expr.kind) {
+    case "call": {
+      if (names.has(expr.name.toLowerCase()) && expr.args.length === 1) out.push(expr);
+      for (const a of expr.args) collectCalls(a, names, out);
+      break;
+    }
+    case "neg":
+      collectCalls(expr.arg, names, out);
+      break;
+    case "add":
+    case "mul":
+      for (const a of expr.args) collectCalls(a, names, out);
+      break;
+    case "div":
+      collectCalls(expr.left, names, out);
+      collectCalls(expr.right, names, out);
+      break;
+    case "pow":
+      collectCalls(expr.base, names, out);
+      collectCalls(expr.exp, names, out);
+      break;
+    default:
+      break;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Pods and alternatives
+// ---------------------------------------------------------------------------
+
+function inputPod(latex: string, mono?: string): CalcPod {
+  const pod: CalcPod = {
+    id: "input",
+    title: locale("Input interpretation", "Interpretación de la entrada"),
+    latex,
+  };
+  return mono === undefined ? pod : { ...pod, mono };
+}
+
+function exactPod(text: string, latex: string, mono?: string, titleEN = "Exact result", titleES = "Resultado exacto"): CalcPod {
+  return {
+    id: "exact",
+    title: locale(titleEN, titleES),
+    text: locale(text, text),
+    latex,
+    mono: mono ?? text,
+  };
+}
+
+function decimalPod(value: number): CalcPod {
+  return {
+    id: "decimal",
+    title: locale("Decimal approximation", "Aproximación decimal"),
+    mono: formatDecimal(value),
+  };
+}
+
+function altPod(labelEN: string, labelES: string, query: string): CalcAlternative {
+  return { label: locale(labelEN, labelES), query };
+}
+
+function ambiguityAlternatives(query: string): CalcAlternative[] {
+  const trimmed = query.trim();
+  const lower = trimmed.toLowerCase();
+  const alternatives: CalcAlternative[] = [];
+
+  const bareTrig = /^(sin|cos|tan)(?:\s+|\()(-?\d+(?:\.\d+)?(?:\/\d+)?)\)?$/i.exec(lower);
+  if (bareTrig) {
+    const fn = (bareTrig[1] ?? "").toLowerCase();
+    const arg = bareTrig[2] ?? "";
+    alternatives.push(altPod("Use degrees instead", "Usar grados", `${fn}(${arg} deg)`));
+    return alternatives;
+  }
+
+  const logPlain = /^log\s+(\d+(?:\.\d+)?)$/i.exec(lower);
+  const logParen = /^log\(\s*(\d+(?:\.\d+)?)\s*\)$/i.exec(lower);
+  const logArg = logPlain?.[1] ?? logParen?.[1];
+  if (logArg !== undefined) {
+    alternatives.push(
+      altPod("Use natural log (ln) instead", "Usar logaritmo natural (ln)", `ln(${logArg})`),
+    );
+    alternatives.push(
+      altPod("Use base-2 log instead", "Usar logaritmo base 2", `log_2(${logArg})`),
+    );
+    return alternatives;
+  }
+
+  const lnPlain = /^ln\s+(\d+(?:\.\d+)?)$/i.exec(lower);
+  const lnParen = /^ln\(\s*(\d+(?:\.\d+)?)\s*\)$/i.exec(lower);
+  const lnArg = lnPlain?.[1] ?? lnParen?.[1];
+  if (lnArg !== undefined) {
+    alternatives.push(
+      altPod("Use base-10 log instead", "Usar logaritmo base 10", `log(${lnArg})`),
+    );
+    return alternatives;
+  }
+
+  return alternatives;
+}
+
+// ---------------------------------------------------------------------------
+// Function properties
+// ---------------------------------------------------------------------------
+
+interface TrigFunctionInfo {
+  readonly fnName: string;
+  readonly arg: Sym;
+  readonly varName: string;
+  readonly argCoeff: Rational;
+  readonly amplitude: Sym;
+  readonly offset: Sym;
+  readonly rangeMin: Sym;
+  readonly rangeMax: Sym;
+  readonly period: Sym;
+}
+
+function isZeroConstant(expr: Sym): boolean {
+  if (freeVars(expr).length > 0) return false;
+  const v = evalSym(expr);
+  return Number.isFinite(v) && Math.abs(v) < 1e-12;
+}
+
+function analyzeTrigFunction(expr: Sym): TrigFunctionInfo | null {
+  const simplified = simplifySym(expr);
+  const calls: SymCall[] = [];
+  collectCalls(simplified, new Set(["sin", "cos", "tan"]), calls);
+  if (calls.length !== 1) return null;
+  const call = calls[0];
+  if (call === undefined) return null;
+  const argVars = freeVars(call.args[0]);
+  if (argVars.length !== 1) return null;
+  const varName = argVars[0];
+  if (varName === undefined) return null;
+  const argLinear = extractLinear(simplifySym(call.args[0]), varName);
+  if (argLinear === null) return null;
+  if (argLinear.coeff.kind !== "num") return null;
+  const bRat = argLinear.coeff.value;
+  if (isZeroRat(bRat)) return null;
+
+  const replaced = simplifySym(replaceNode(simplified, call, symVar("__t")));
+  const outer = extractLinear(replaced, "__t");
+  if (outer === null) return null;
+
+  const fnName = call.name.toLowerCase();
+  let amplitude: Sym = symNum(0);
+  let offset: Sym = outer.constant;
+  let rangeMin: Sym = symNum(0);
+  let rangeMax: Sym = symNum(0);
+  if (fnName === "sin" || fnName === "cos") {
+    amplitude =
+      outer.coeff.kind === "num"
+        ? symNum(ratAbs(outer.coeff.value))
+        : simplifySym(symCall("abs", outer.coeff));
+    offset = simplifySym(outer.constant);
+    rangeMin = simplifySym(symAdd(offset, symNeg(amplitude)));
+    rangeMax = simplifySym(symAdd(offset, amplitude));
+  } else {
+    offset = outer.constant;
+  }
+
+  const bAbs = ratAbs(bRat);
+  const periodNum = fnName === "tan" ? 1n : 2n;
+  const period = simplifySym(
+    symDiv(symMul(symNum(periodNum), symConst("pi")), symNum(bAbs)),
+  );
+
+  return {
+    fnName,
+    arg: simplifySym(call.args[0]),
+    varName,
+    argCoeff: bRat,
+    amplitude,
+    offset,
+    rangeMin,
+    rangeMax,
+    period,
+  };
+}
+
+function parityText(info: TrigFunctionInfo, call: SymCall): Localized {
+  const offsetZero = isZeroConstant(info.offset);
+  const argSimplified = simplifySym(call.args[0]);
+  const argVars = freeVars(argSimplified);
+  const varName = argVars[0];
+  let phaseZero = true;
+  if (varName !== undefined) {
+    const lin = extractLinear(argSimplified, varName);
+    if (lin === null) phaseZero = false;
+    else phaseZero = isZeroConstant(lin.constant);
+  }
+  if (!offsetZero || !phaseZero) {
+    return locale("Neither even nor odd", "Ni par ni impar");
+  }
+  if (info.fnName === "sin" || info.fnName === "tan") {
+    return locale("Odd (f(−x) = −f(x))", "Impar (f(−x) = −f(x))");
+  }
+  return locale("Even (f(−x) = f(x))", "Par (f(−x) = f(x))");
+}
+
+function getTrigPropertiesPods(expr: Sym, info: TrigFunctionInfo): CalcPod[] {
+  const pods: CalcPod[] = [];
+  const calls: SymCall[] = [];
+  collectCalls(simplifySym(expr), new Set(["sin", "cos", "tan"]), calls);
+  const firstCall = calls[0];
+
+  const rangeText =
+    info.fnName === "tan"
+      ? locale("(-∞, ∞)", "(-∞, ∞)")
+      : locale(
+          `[${symToPlain(info.rangeMin)}, ${symToPlain(info.rangeMax)}]`,
+          `Intervalo [${symToPlain(info.rangeMin)}, ${symToPlain(info.rangeMax)}]`,
+        );
+  const domainText =
+    info.fnName === "tan"
+      ? locale(
+          `${prettyPi(symToPlain(info.arg))} ≠ π/2 + πk, k ∈ ℤ`,
+          `${prettyPi(symToPlain(info.arg))} ≠ π/2 + πk, k ∈ ℤ`,
+        )
+      : locale("All real numbers", "Todos los números reales");
+  const periodText = prettyPi(symToPlain(info.period));
+
+  pods.push({ id: "domain", title: locale("Domain", "Dominio"), text: domainText });
+  pods.push({ id: "range", title: locale("Range", "Rango"), text: rangeText });
+  pods.push({ id: "period", title: locale("Period", "Período"), text: locale(periodText, periodText) });
+  if (info.fnName !== "tan") {
+    const ampText = prettyPi(symToPlain(info.amplitude));
+    pods.push({
+      id: "amplitude",
+      title: locale("Amplitude", "Amplitud"),
+      text: locale(ampText, ampText),
+    });
+  }
+  const parity = firstCall === undefined ? locale("Neither even nor odd", "Ni par ni impar") : parityText(info, firstCall);
+  pods.push({ id: "parity", title: locale("Parity", "Paridad"), text: parity });
+  return pods;
+}
+
+function plotPod(expr: Sym, varName: string): CalcPod | null {
+  try {
+    const plotExpr = substitute(expr, { [varName]: symVar("x") });
+    const plot = buildFunctionPlot(
+      [{ label: `f(${varName})`, expr: plotExpr }],
+      [-2 * Math.PI, 2 * Math.PI],
+    );
+    return { id: "plot", title: locale("Plot", "Gráfica"), plot };
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Trigonometric equation solving
+// ---------------------------------------------------------------------------
+
+function sameAngleMod2Pi(a: Sym, b: Sym): boolean {
+  const diff = evalSym(a) - evalSym(b);
+  const twoPi = 2 * Math.PI;
+  const mod = ((diff % twoPi) + twoPi) % twoPi;
+  return mod < 1e-9 || Math.abs(mod - twoPi) < 1e-9;
+}
+
+function kTerm(coeff: Rational): Sym {
+  if (coeff.n === 1n && coeff.d === 1n) return symMul(symConst("pi"), symVar("k"));
+  if (coeff.n === -1n && coeff.d === 1n) return symNeg(symMul(symConst("pi"), symVar("k")));
+  return symMul(symNum(coeff), symConst("pi"), symVar("k"));
+}
+
+function familySym(
+  angleBase: Sym,
+  argOffset: Sym,
+  argCoeff: Rational,
+  periodUnit: Rational,
+): Sym {
+  const shifted = simplifySym(symAdd(angleBase, symNeg(argOffset)));
+  const baseV = simplifySym(symDiv(shifted, symNum(argCoeff)));
+  const kCoeff = ratDiv(periodUnit, argCoeff);
+  const term = kTerm(kCoeff);
+  if (isZeroSym(baseV)) return term;
+  return symAdd(baseV, term);
+}
+
+interface SolvedEquation {
+  readonly varName: string;
+  readonly trigFn: string;
+  readonly argPlain: string;
+  readonly targetPlain: string;
+  readonly reference: Sym;
+  readonly families: readonly Sym[];
+}
+
+function solveTrigEquation(
+  lhsStr: string,
+  rhsStr: string,
+): { solved: SolvedEquation } | { error: "parse" | "unsupported" | "domain" } {
+  const lhsParsed = parseSym(lhsStr);
+  const rhsParsed = parseSym(rhsStr);
+  if (!lhsParsed.ok || !rhsParsed.ok) return { error: "parse" };
+  const lhs = lhsParsed.expr;
+  const rhs = rhsParsed.expr;
+  const diff = simplifySym(symAdd(lhs, symNeg(rhs)));
+
+  const calls: SymCall[] = [];
+  collectCalls(diff, new Set(["sin", "cos", "tan"]), calls);
+  if (calls.length !== 1) return { error: "unsupported" };
+  const call = calls[0];
+  if (call === undefined) return { error: "unsupported" };
+
+  const arg = call.args[0];
+  const argVars = freeVars(arg);
+  if (argVars.length !== 1) return { error: "unsupported" };
+  const varName = argVars[0];
+  if (varName === undefined) return { error: "unsupported" };
+  const argLinear = extractLinear(simplifySym(arg), varName);
+  if (argLinear === null || argLinear.coeff.kind !== "num") return { error: "unsupported" };
+  const argCoeff = argLinear.coeff.value;
+  if (isZeroRat(argCoeff)) return { error: "unsupported" };
+  const argOffset = argLinear.constant;
+
+  const replaced = simplifySym(replaceNode(diff, call, symVar("__t")));
+  const outer = extractLinear(replaced, "__t");
+  if (outer === null) return { error: "unsupported" };
+  const target = simplifySym(symDiv(symNeg(outer.constant), outer.coeff));
+  if (freeVars(target).length > 0) return { error: "unsupported" };
+
+  const fnName = call.name.toLowerCase();
+  if (fnName === "sin" || fnName === "cos") {
+    const targetNum = evalSym(target);
+    if (!Number.isFinite(targetNum) || Math.abs(targetNum) > 1 + 1e-9) {
+      return { error: "domain" };
     }
   }
 
-  const queryForParse = lowerQ.startsWith("solve ") ? q.substring(6).trim() : q;
-  const parsed: SymParseResult = parseSym(queryForParse);
-  if (!parsed.ok) {
-    return {
+  const inverseFn = fnName === "sin" ? "asin" : fnName === "cos" ? "acos" : "atan";
+  const reference = findInverseExact(inverseFn, target);
+  if (reference === null) return { error: "unsupported" };
+
+  const refNum = evalSym(reference);
+  const baseAngles: Sym[] = [];
+  let periodUnit = rat(2n, 1n);
+
+  if (fnName === "sin") {
+    const second = simplifySym(symAdd(symConst("pi"), symNeg(reference)));
+    for (const angle of [reference, second]) {
+      if (!baseAngles.some((existing) => sameAngleMod2Pi(existing, angle))) {
+        baseAngles.push(angle);
+      }
+    }
+  } else if (fnName === "cos") {
+    if (Math.abs(refNum - Math.PI / 2) < 1e-9) {
+      baseAngles.push(reference);
+      periodUnit = rat(1n, 1n);
+    } else {
+      const second = simplifySym(symNeg(reference));
+      for (const angle of [reference, second]) {
+        if (!baseAngles.some((existing) => sameAngleMod2Pi(existing, angle))) {
+          baseAngles.push(angle);
+        }
+      }
+    }
+  } else {
+    baseAngles.push(reference);
+    periodUnit = rat(1n, 1n);
+  }
+
+  const families = baseAngles.map((angle) => familySym(angle, argOffset, argCoeff, periodUnit));
+  return {
+    solved: {
+      varName,
+      trigFn: fnName,
+      argPlain: symToPlain(simplifySym(arg)),
+      targetPlain: symToPlain(target),
+      reference,
+      families,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Main entry
+// ---------------------------------------------------------------------------
+
+export function solveTrig(q: string, opts?: CalcOptions): CalcResult | null {
+  void opts;
+  try {
+    return solveTrigImpl(q);
+  } catch {
+    return calcError(q, "syntax", {
+      en: "Could not evaluate this trigonometric expression.",
+      es: "No se pudo evaluar esta expresión trigonométrica.",
+    });
+  }
+}
+
+function solveTrigImpl(q: string): CalcResult | null {
+  const normalized = normalizeQuery(q);
+  const lower = normalized.toLowerCase();
+
+  const solveMatch = /^(?:solve|resolver|resuelve|resuelva)\b/i.exec(normalized);
+  const simplifyMatch = /^(?:simplify|simplifica|simplificar)\b/i.exec(normalized);
+  const hasTrigWord = /(?:^|[^A-Za-z])(?:sin|cos|tan|cot|sec|csc)(?![A-Za-z])/i.test(normalized);
+  const bareEquation = solveMatch === null && hasTrigWord && normalized.includes("=");
+
+  const specialWord =
+    /(?:^|[^A-Za-z])(?:sin|cos|tan|cot|sec|csc|asin|acos|atan|atan2|arcsin|arccos|arctan|sinh|cosh|tanh|asinh|acosh|atanh|arsinh|arcosh|artanh|exp|ln|log10|logb|log|sqrt|root|cbrt|abs|deg|degrees?|grado|grados|pi|e)(?![A-Za-z])|π|√|°/i;
+
+  const otherDomainStart =
+    /^(?:derivative|derive|differentiate|d\/dx|diff|integral|integrate|limit|lim|series|taylor|sum|converge|does|plot|graph|grafica|gráfica|ellipse|circle|parabola|hyperbola|line|distance|midpoint|slope|vertex|area|volume|circumference|perimeter|define|delete|borra|clear|demo|prove|demuestra|run|explain|explica|normalize|normaliza)\b/i;
+  if (otherDomainStart.test(normalized)) return null;
+
+  if (solveMatch || bareEquation) {
+    if (!hasTrigWord) return null;
+    const explicitSolve = solveMatch !== null;
+    const equation = solveMatch
+      ? normalized.slice(solveMatch[0].length).trim()
+      : normalized;
+    const eqIndex = equation.indexOf("=");
+    if (eqIndex < 0) return null;
+    const lhsStr = equation.slice(0, eqIndex).trim();
+    const rhsStr = equation.slice(eqIndex + 1).trim();
+    if (lhsStr.length === 0 || rhsStr.length === 0) return null;
+
+    const solvedResult = solveTrigEquation(lhsStr, rhsStr);
+    if ("error" in solvedResult) {
+      if (!explicitSolve) return null;
+      if (solvedResult.error === "domain") {
+        return calcError(q, "domain", {
+          en: "No real solutions for this trigonometric equation.",
+          es: "No hay soluciones reales para esta ecuación trigonométrica.",
+        });
+      }
+      if (solvedResult.error === "parse") {
+        return calcError(q, "syntax", {
+          en: "Could not parse the equation.",
+          es: "No se pudo interpretar la ecuación.",
+        });
+      }
+      return calcError(q, "unsupported", {
+        en: "No exact closed-form solution was found for this trigonometric equation.",
+        es: "No se encontró una solución exacta cerrada para esta ecuación trigonométrica.",
+      });
+    }
+
+    const solved = solvedResult.solved;
+    const asciiFamilies = solved.families.map((f) => symToPlain(f));
+    const unicodeFamilies = asciiFamilies.map((f) => prettyPi(f));
+    const asciiSolution = `${solved.varName} = ${asciiFamilies.join(`; ${solved.varName} = `)}, k in Z`;
+    const unicodeSolution = `${solved.varName} = ${unicodeFamilies.join(`; ${solved.varName} = `)}, k ∈ ℤ`;
+    const latexFamilies = solved.families.map(
+      (f) => `${solved.varName} = ${symToLatex(f)}`,
+    );
+    const latexSolution = `${latexFamilies.join(", ")},\\ k \\in \\mathbb{Z}`;
+
+    const referenceText = prettyPi(symToPlain(solved.reference));
+    const lhsParsed = parseSym(lhsStr);
+    const rhsParsed = parseSym(rhsStr);
+    const lhsLatex = lhsParsed.ok ? symToLatex(lhsParsed.expr) : lhsStr;
+    const rhsLatex = rhsParsed.ok ? symToLatex(rhsParsed.expr) : rhsStr;
+
+    const steps: CalcStep[] = [
+      {
+        title: locale("Rewrite equation", "Reescribir la ecuación"),
+        detail: locale(
+          `${lhsStr} = ${rhsStr} ⟺ ${lhsStr} - (${rhsStr}) = 0`,
+          `${lhsStr} = ${rhsStr} ⟺ ${lhsStr} - (${rhsStr}) = 0`,
+        ),
+        latex: `${lhsLatex} = ${rhsLatex}`,
+      },
+      {
+        title: locale("Isolate trigonometric function", "Aislar la función trigonométrica"),
+        detail: locale(
+          `${solved.trigFn}(${solved.argPlain}) = ${solved.targetPlain}`,
+          `${solved.trigFn}(${solved.argPlain}) = ${solved.targetPlain}`,
+        ),
+      },
+      {
+        title: locale("Reference angle", "Ángulo de referencia"),
+        detail: locale(`θ = ${referenceText}`, `θ = ${referenceText}`),
+        latex: `\\theta = ${symToLatex(solved.reference)}`,
+      },
+      {
+        title: locale("General solution", "Solución general"),
+        detail: locale(unicodeSolution, unicodeSolution),
+        latex: latexSolution,
+      },
+    ];
+
+    const pods: CalcPod[] = [
+      inputPod(`${lhsLatex} = ${rhsLatex}`, `${lhsStr} = ${rhsStr}`),
+      exactPod(unicodeSolution, latexSolution, asciiSolution, "Solution", "Solución"),
+      {
+        id: "solutions",
+        title: locale("General solution", "Solución general"),
+        text: locale(unicodeSolution, unicodeSolution),
+        mono: asciiSolution,
+        latex: latexSolution,
+      },
+    ];
+
+    const success: CalcSuccess = {
       ok: true,
       domain: "trig",
       query: q,
-      interpretation: locale("Interpreted as: trigonometric evaluation", "Interpretado como: evaluación trigonométrica"),
-      result: locale("Error parsing query", "Error interpreting query"),
-      latex: "error",
-      copyText: "error",
-      steps: [],
-      pods: [inputPod(q), { id: "decimal", title: locale("Decimal approximation", "Aproximación decimal"), mono: "error" }],
+      interpretation: locale(
+        "Interpreted as: trigonometric equation",
+        "Interpretado como: ecuación trigonométrica",
+      ),
+      result: locale(unicodeSolution, unicodeSolution),
+      latex: latexSolution,
+      copyText: unicodeSolution,
+      steps: capSteps(steps),
+      pods,
     };
+    return success;
   }
 
+  if (!specialWord.test(normalized)) return null;
+
+  let parseInput = normalized;
+  let mode: "eval" | "simplify" = "eval";
+  if (simplifyMatch) {
+    mode = "simplify";
+    parseInput = normalized.slice(simplifyMatch[0].length).trim();
+    if (parseInput.length === 0) return null;
+  }
+
+  const parsed = parseSym(parseInput);
+  if (!parsed.ok) {
+    return calcError(q, parsed.code, parsed.error);
+  }
   const expr = parsed.expr;
-  const inputPodResult = inputPod(q);
-  const altOpts = ambiguityPods(q);
 
   if (hasDomainError(expr)) {
     return calcError(q, "domain", {
@@ -529,79 +941,161 @@ export function solveTrig(q: string, opts?: CalcOptions): CalcResult | null {
     });
   }
 
-  if (containsCall(expr, "ln") && evalSym(expr) === -Infinity) {
-    return {
-      ok: true,
-      domain: "trig",
-      query: q,
-      interpretation: locale("Interpreted as: natural logarithm", "Interpretado como: logaritmo natural"),
-      result: locale("-∞", "-∞"),
-      latex: "-∞",
-      copyText: "-∞",
-      steps: [],
-      pods: [inputPodResult, { id: "decimal", title: locale("Decimal approximation", "Aproximación decimal"), mono: "-∞" }],
-    };
-  }
+  const evalExpr = degreesToRadians(expr);
 
-  if (containsCall(expr, "tan") && !isFinite(evalSym(expr))) {
+  if (isTrigPole(evalExpr)) {
+    const undefSteps: CalcStep[] = [
+      {
+        title: locale("Check denominator", "Comprobar el denominador"),
+        detail: locale(
+          "The cosine (or sine) in the denominator is zero at this angle.",
+          "El coseno (o seno) del denominador es cero en este ángulo.",
+        ),
+      },
+    ];
+    const undefText = locale("Undefined", "Indefinido");
+    const undefLatex = "\\text{undefined}";
     return {
       ok: true,
       domain: "trig",
       query: q,
-      interpretation: locale("Interpreted as: tangent evaluation", "Interpretado como: evaluación de tangente"),
-      result: locale("Undefined", "Indefinido"),
-      latex: "undefined",
+      interpretation: locale(
+        "Interpreted as: trigonometric evaluation",
+        "Interpretado como: evaluación trigonométrica",
+      ),
+      result: undefText,
+      latex: undefLatex,
       copyText: "undefined",
-      steps: [],
-      pods: [inputPodResult, { id: "decimal", title: locale("Decimal approximation", "Aproximación decimal"), mono: "undefined" }],
+      steps: capSteps(undefSteps),
+      pods: [
+        inputPod(symToLatex(expr), symToPlain(expr)),
+        {
+          id: "exact",
+          title: locale("Exact result", "Resultado exacto"),
+          text: undefText,
+          latex: undefLatex,
+          mono: "undefined",
+        },
+      ],
     };
   }
 
-  const exactResult = tryExactValue(expr);
-  let exactText: string;
-  let exactLatex: string;
-
-  if (exactResult !== null) {
-    exactText = exactResult.text;
-    exactLatex = symToLatex(exactResult.exact);
-  } else {
-    const simplified = simplifySym(expr);
-    exactText = symToPlain(simplified);
-    exactLatex = symToLatex(simplified);
-  }
-
+  const exactified = exactify(evalExpr);
+  const simplified = simplifySym(exactified);
+  const exactText = symToPlain(simplified);
+  const exactLatex = symToLatex(simplified);
+  const hasVars = freeVars(simplified).length > 0;
+  const unresolved = hasUnresolvedTranscendental(simplified);
   const decimalVal = evalSym(expr);
-  const decimalPodResult = decimalPod(decimalVal);
+  const decimalText = formatDecimal(decimalVal);
 
-  // Try to simplify identities
-  const identityResult = trySimplifyIdentities(expr);
-  if (identityResult) {
-    exactText = identityResult;
-    const parsedIdentity = parseSym(identityResult);
-    exactLatex = symToLatex(parsedIdentity.ok ? parsedIdentity.expr : symNum(1n));
+  let resultText = exactText;
+  if (!hasVars && unresolved) resultText = decimalText;
+
+  const steps: CalcStep[] = [
+    {
+      title: locale("Parse input", "Interpretar la entrada"),
+      detail: locale(`Expression: ${symToPlain(expr)}`, `Expresión: ${symToPlain(expr)}`),
+      latex: symToLatex(expr),
+    },
+  ];
+  if (symToPlain(evalExpr) !== symToPlain(expr)) {
+    steps.push({
+      title: locale("Convert degrees to radians", "Convertir grados a radianes"),
+      detail: locale(
+        `Angle in radians: ${symToPlain(evalExpr)}`,
+        `Ángulo en radianes: ${symToPlain(evalExpr)}`,
+      ),
+      latex: symToLatex(evalExpr),
+    });
+  }
+  if (mode === "simplify") {
+    steps.push({
+      title: locale("Apply identities", "Aplicar identidades"),
+      detail: locale(
+        `Simplified expression: ${exactText}`,
+        `Expresión simplificada: ${exactText}`,
+      ),
+      latex: exactLatex,
+    });
+  } else {
+    steps.push({
+      title: locale("Evaluate exactly", "Evaluar exactamente"),
+      detail: locale(`Exact value: ${exactText}`, `Valor exacto: ${exactText}`),
+      latex: exactLatex,
+    });
+  }
+  if (!hasVars) {
+    steps.push({
+      title: locale("Decimal approximation", "Aproximación decimal"),
+      detail: locale(`≈ ${decimalText}`, `≈ ${decimalText}`),
+      mono: decimalText,
+    });
   }
 
-  const decimalText = decimalPodResult.mono || decimalVal.toString();
+  const alternatives = ambiguityAlternatives(normalized);
   const pods: CalcPod[] = [
-    inputPodResult,
-    { id: "exact", title: locale("Exact result", "Resultado exacto"), latex: exactLatex, mono: exactText },
-    decimalPodResult,
+    inputPod(symToLatex(expr), symToPlain(expr)),
+    exactPod(exactText, exactLatex),
   ];
-  if (altOpts.length > 0) {
+  if (!hasVars) pods.push(decimalPod(decimalVal));
+
+  const info = mode === "eval" && hasVars ? analyzeTrigFunction(expr) : null;
+  if (info !== null) {
+    pods.push(...getTrigPropertiesPods(expr, info));
+    const plot = plotPod(expr, info.varName);
+    if (plot !== null) pods.push(plot);
+    steps.push({
+      title: locale("Analyze function properties", "Analizar propiedades de la función"),
+      detail: locale(
+        `Period ${prettyPi(symToPlain(info.period))}, parity and range determined.`,
+        `Período ${prettyPi(symToPlain(info.period))}, paridad y rango determinados.`,
+      ),
+    });
+  }
+
+  if (alternatives.length > 0) {
+    if (/^(?:sin|cos|tan)(?:\s+|\()/.test(lower)) {
+      pods.push({
+        id: "assuming",
+        title: locale("Assumption", "Suposición"),
+        text: locale("Assuming radians", "Asumiendo radianes"),
+      });
+    } else if (/^log(?:\s+|\()/.test(lower)) {
+      pods.push({
+        id: "assuming",
+        title: locale("Assumption", "Suposición"),
+        text: locale("Assuming base-10 logarithm", "Asumiendo logaritmo base 10"),
+      });
+    } else if (/^ln(?:\s+|\()/.test(lower)) {
+      pods.push({
+        id: "assuming",
+        title: locale("Assumption", "Suposición"),
+        text: locale("Assuming natural logarithm", "Asumiendo logaritmo natural"),
+      });
+    }
     pods.push({ id: "alternate", title: locale("Alternatives", "Alternativas") });
   }
-  pods.push(...getTrigPropertiesPod("sin"));
 
   const success: CalcSuccess = {
     ok: true,
     domain: "trig",
     query: q,
-    interpretation: locale("Interpreted as: trigonometric evaluation", "Interpretado como: evaluación trigonométrica"),
-    result: exactResult !== null ? locale(exactText, exactText) : locale(decimalText, decimalText),
-    latex: exactLatex || symToLatex(simplifySym(expr)),
-    copyText: exactResult !== null ? exactText : decimalText,
-    steps: [],
-    alternatives: altOpts,
+    interpretation:
+      mode === "simplify"
+        ? locale(
+            "Interpreted as: trigonometric simplification",
+            "Interpretado como: simplificación trigonométrica",
+          )
+        : locale(
+            "Interpreted as: trigonometric evaluation",
+            "Interpretado como: evaluación trigonométrica",
+          ),
+    result: locale(resultText, resultText),
+    latex: exactLatex,
+    copyText: resultText,
+    steps: capSteps(steps),
+    alternatives: alternatives.length > 0 ? alternatives : undefined,
     pods,
   };
   return success;
