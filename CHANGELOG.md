@@ -4,6 +4,25 @@ Shipped milestones for AXIOM Simulator, taken from git history. There are no git
 
 The same entries render in the app at [`/changelog`](https://axiom-simulator.vercel.app/changelog).
 
+## Trigonometry, user functions, calculus, conics, geometry and plots in /calc — 2027-01-02
+
+Anchor: [`c2c537c`](https://github.com/Max-arango/Axiom-Simulator/commit/c2c537c6727e6e7aaf72959cbd5f4fbb20d0521d) (extended math commit on `feat/calc-v2-pr1`, pull request #62). It adds exact trigonometry and trigonometric equations, user-defined functions, calculus with steps, conic sections, geometry, and SVG plots to /calc, with example chips in English and Spanish and both themes. Package version 0.2.1.
+
+### Added
+
+- **Exact trigonometry and trigonometric equations** (`c2c537c`). /calc now computes exact trigonometric values and general solutions to trigonometric equations (sin(pi/6) = 1/2; solve tan(x)=1 gives x = π/4 + πk), with local computation in the browser.
+- **User-defined functions** (`c2c537c`). Users can define, evaluate, edit, and delete their own functions (f(x) = x^2 + 1, f(3) = 10).
+- **Derivatives, integrals, and limits with steps** (`c2c537c`). /calc computes derivatives, derivatives at a point, indefinite and definite integrals, and limits with steps.
+- **Conics, geometry, and plots** (`c2c537c`). /calc adds conic sections with exact foci and eccentricity, geometry (distance, lines, midpoints, areas, volumes), and SVG plots, with example chips for each area, in English and Spanish and both themes.
+
+### Fixed
+
+- **Calculus and function handling** (`c2c537c`). Derivative at a point no longer prints a redundant fraction; undefined functions return a symbolic derivative f'(x); user-defined functions are expanded in calculus and plot queries; unknown words return a translated error instead of incorrect multiplication.
+
+### Verified
+
+- **Extended math unit and e2e coverage** (`c2c537c`). Unit tests per module and e2e/calc-v2.spec.ts cover these areas, including 360 px mobile.
+
 ## Axiom Calculator area in the simulator — 2027-01-02
 
 Anchor: [`7f0d463`](https://github.com/Max-arango/Axiom-Simulator/commit/7f0d463910f7739bdf7b0dabf9b5615764bc7200) (Axiom Calculator area commit on `feat/simulator-calc-area`, pull request #61). It adds an Axiom Calculator navigation entry and home card to /simulator with a quick calculation form that opens /calc, while keeping the existing graphing workspace /simulator/calculator unchanged. Package version 0.2.1.
