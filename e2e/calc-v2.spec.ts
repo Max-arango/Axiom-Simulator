@@ -101,3 +101,78 @@ test("mobile 360px has no horizontal overflow with a plot result", async ({ page
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+test("solve tan(x) = 1 shows pi/4", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+  await calculate(page, "solve tan(x) = 1");
+
+  await expect(page.getByTestId("calc-result")).toContainText("π/4");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("defined function evaluates, differentiates and plots", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+  await calculate(page, "f(x) = x^2 + 1");
+  await expect(page.getByTestId("calc-definition-f")).toBeVisible();
+
+  await calculate(page, "f(3)");
+  await expect(page.getByTestId("calc-pod-exact")).toContainText("10");
+
+  await calculate(page, "derivative of f(x)");
+  await expect(page.getByTestId("calc-pod-result")).toContainText(/2\*x/);
+
+  await calculate(page, "plot f(x)");
+  await expect(page.getByTestId("calc-plot")).toBeVisible();
+  await expect(page.getByTestId("calc-plot").locator("svg")).toBeVisible();
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("derivative of x^2 at x=3 shows 6", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+  await calculate(page, "derivative of x^2 at x=3");
+
+  await expect(page.getByTestId("calc-pod-result")).toContainText("derivative at x = 3: 6");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("integrate x^2 from 0 to 1 shows 1/3 or 0.333", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+  await calculate(page, "integrate x^2 from 0 to 1");
+
+  await expect(page.getByTestId("calc-result")).toContainText(/0\.333|1\/3/);
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("hyperbola equation shows Hyperbola with exact sqrt(13) foci", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+  await calculate(page, "x^2/9 - y^2/4 = 1");
+
+  await expect(page.getByTestId("calc-result")).toContainText(/Hyperbola/i);
+  await expect(page.getByTestId("calc-result")).toContainText(/sqrt\(13\)/);
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("distance between (0,0) and (3,4) shows 5", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+  await calculate(page, "distance between (0,0) and (3,4)");
+
+  await expect(page.getByTestId("calc-pod-result")).toContainText("Distance: 5");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("Spanish UI evaluates derivada de x^2 en x=3 as 6", async ({ page }) => {
+  const { errors } = trackPage(page);
+  await page.goto("/calc");
+  await page.getByTestId("lang-es").click();
+  await expect(page.getByTestId("calc-root")).toHaveAttribute("lang", "es");
+  await calculate(page, "derivada de x^2 en x=3");
+
+  await expect(page.getByTestId("calc-pod-result")).toContainText("derivada en x = 3: 6");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
