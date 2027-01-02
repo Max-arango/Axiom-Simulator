@@ -37,7 +37,10 @@ test("trig exact value shows 1/2", async ({ page }) => {
   await calculate(page, "sin(pi/6)");
 
   await expect(page.getByTestId("calc-result")).toBeVisible();
-  await expect(page.getByTestId("calc-pod-exact")).toContainText("1/2");
+  await expect(page.getByTestId("calc-pod-exact")).toBeVisible();
+  await expect(page.getByTestId("calc-pod-exact").locator("annotation")).toHaveText(
+    "\\frac{1}{2}",
+  );
   await expect(page.getByTestId("calc-pod-input")).toBeVisible();
   expect(errors, errors.join("\n")).toEqual([]);
 });
@@ -107,7 +110,10 @@ test("solve tan(x) = 1 shows pi/4", async ({ page }) => {
   await page.goto("/calc");
   await calculate(page, "solve tan(x) = 1");
 
-  await expect(page.getByTestId("calc-result")).toContainText("π/4");
+  await expect(page.getByTestId("calc-pod-exact")).toBeVisible();
+  await expect(page.getByTestId("calc-pod-exact").locator("annotation")).toHaveText(
+    "x = \\frac{\\pi}{4} + \\pi \\cdot k,\\ k \\in \\mathbb{Z}",
+  );
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -182,13 +188,19 @@ test("series Taylor, finite sum, infinite sum and convergence tests", async ({ p
   await page.goto("/calc");
 
   await calculate(page, "series sin(x) to order 7");
-  await expect(page.getByTestId("calc-pod-result")).toContainText("x^7/5040");
+  await expect(page.getByTestId("calc-pod-result")).toBeVisible();
+  await expect(page.getByTestId("calc-pod-result").locator("annotation")).toHaveText(
+    "x -\\frac{x^{3}}{6} + \\frac{x^{5}}{120} -\\frac{x^{7}}{5040}",
+  );
 
   await calculate(page, "sum k^2 from k=1 to 10");
   await expect(page.getByTestId("calc-pod-result")).toContainText("385");
 
   await calculate(page, "sum 1/n^2 from n=1 to infinity");
-  await expect(page.getByTestId("calc-pod-result")).toContainText(/pi\^2\/6|π²\/6/);
+  await expect(page.getByTestId("calc-pod-result")).toBeVisible();
+  await expect(page.getByTestId("calc-pod-result").locator("annotation")).toHaveText(
+    "\\frac{\\pi^2}{6}",
+  );
 
   await calculate(page, "does sum 1/n^2 converge");
   await expect(page.getByTestId("calc-pod-result")).toContainText("converges");
@@ -211,7 +223,7 @@ test("natural-language EN and ES derivatives show interpretation", async ({ page
   await calculate(page, "derivada de x al cuadrado");
   await expect(page.getByTestId("calc-result")).toContainText("2*x");
   await expect(page.getByTestId("calc-result")).toContainText("Interpretado como:");
-  await expect(page.getByTestId("calc-result")).toContainText("derivative of x^2");
+  await expect(page.getByTestId("calc-result")).toContainText("derivada de x^2");
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -220,7 +232,13 @@ test("exact definite integral shows 1/3 with decimal approximation", async ({ pa
   await page.goto("/calc");
   await calculate(page, "integrate x^2 from 0 to 1");
 
-  await expect(page.getByTestId("calc-pod-result")).toContainText("1/3");
+  await expect(page.getByTestId("calc-pod-result")).toBeVisible();
+  await expect(page.getByTestId("calc-pod-result").locator("annotation")).toHaveText(
+    "\\frac{1}{3}",
+  );
+  await expect(
+    page.getByTestId("calc-pod-result").locator("p").filter({ hasText: "1/3" }),
+  ).toHaveCount(0);
   await expect(page.getByTestId("calc-pod-decimal")).toContainText("0.333");
   expect(errors, errors.join("\n")).toEqual([]);
 });
