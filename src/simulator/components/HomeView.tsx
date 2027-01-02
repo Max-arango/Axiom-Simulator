@@ -1,9 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useStore, type AppMode } from "../store.ts";
 import { useNotebook } from "../experiment/notebookStore.ts";
 import { searchMath, type SearchEntry } from "../search/mathSearch.ts";
 import { navigateTo } from "../routes.ts";
 import { LogoMark } from "./Logo.tsx";
+import { useLang } from "@/components/landing/use-lang";
+import { CALC_LAB_COPY, QUICK_CALC_COPY, quickCalcHref } from "../calcEntry.ts";
 
 /**
  * Workspace launcher — the home screen. Desmos-style: no marketing, get to
@@ -26,6 +28,8 @@ interface ExternalLab {
   blurb: string;
   href: string;
   glyph: Glyph;
+  tags?: readonly string[];
+  wrap?: boolean;
 }
 
 const V = "#e0673d";
@@ -274,6 +278,25 @@ export const HOME_EXTERNAL_LABS: ExternalLab[] = [
       </G>
     ),
   },
+  {
+    id: "calc",
+    name: "Axiom Calculator",
+    blurb: CALC_LAB_COPY.en.blurb,
+    href: "/calc",
+    tags: CALC_LAB_COPY.en.tags,
+    wrap: true,
+    glyph: () => (
+      <G>
+        <rect x="16" y="10" width="32" height="44" rx="4" stroke={V} strokeWidth="2.5" />
+        <rect x="22" y="16" width="20" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.5" opacity="0.55" />
+        <line x1="23" y1="32" x2="29" y2="32" stroke={V} strokeWidth="2.2" strokeLinecap="round" />
+        <line x1="26" y1="29" x2="26" y2="35" stroke={V} strokeWidth="2.2" strokeLinecap="round" />
+        <line x1="35" y1="32" x2="41" y2="32" stroke="currentColor" strokeWidth="1.5" opacity="0.6" />
+        <line x1="23" y1="42" x2="29" y2="42" stroke="currentColor" strokeWidth="1.5" opacity="0.6" />
+        <line x1="35" y1="42" x2="41" y2="42" stroke="currentColor" strokeWidth="1.5" opacity="0.6" />
+      </G>
+    ),
+  },
 ];
 
 const KIND_LABEL: Record<SearchEntry["kind"], string> = {
@@ -286,8 +309,20 @@ const KIND_LABEL: Record<SearchEntry["kind"], string> = {
 
 export function HomeView() {
   const loadExample = useNotebook((s) => s.loadExample);
+  const { lang } = useLang();
+  const calcCopy = CALC_LAB_COPY[lang];
+  const quickCopy = QUICK_CALC_COPY[lang];
   const [query, setQuery] = useState("");
+  const [quickQuery, setQuickQuery] = useState("");
+  const quickComposing = useRef(false);
   const hits = useMemo(() => (query.trim() ? searchMath(query).slice(0, 7) : []), [query]);
+
+  const submitQuickCalc = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const href = quickCalcHref(quickQuery);
+    if (!href) return;
+    window.location.assign(href);
+  };
 
   const go = (e: SearchEntry) => {
     setQuery("");
@@ -378,25 +413,84 @@ export function HomeView() {
               </span>
             </button>
           ))}
-          {HOME_EXTERNAL_LABS.map((lab, i) => (
-            <a
-              key={lab.id}
-              href={lab.href}
-              style={{ animationDelay: `${60 + (HOME_WORKSPACES.length + i) * 30}ms` }}
-              className="fade-up group focusable flex items-center gap-4 rounded-xl border border-line bg-void-soft p-3.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-vermilion-400/40 hover:bg-vermilion-500/[0.05]"
-            >
-              <span className="graph-paper flex size-14 shrink-0 items-center justify-center rounded-lg border border-line bg-void transition-transform duration-300 group-hover:scale-105">
-                {lab.glyph()}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-display text-lg leading-tight tracking-tight text-ink">{lab.name}</span>
-                <span className="block truncate text-sm text-graphite">{lab.blurb}</span>
-              </span>
-              <span aria-hidden className="shrink-0 pr-1 text-graphite/40 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-vermilion-300">
-                →
-              </span>
-            </a>
-          ))}
+          {HOME_EXTERNAL_LABS.map((lab, i) => {
+            const isCalc = lab.id === "calc";
+            const name = isCalc ? calcCopy.name : lab.name;
+            const blurb = isCalc ? calcCopy.blurb : lab.blurb;
+            const tags = isCalc ? calcCopy.tags : lab.tags;
+            return (
+              <a
+                key={lab.id}
+                href={lab.href}
+                style={{ animationDelay: `${60 + (HOME_WORKSPACES.length + i) * 30}ms` }}
+                className="fade-up group focusable flex items-center gap-4 rounded-xl border border-line bg-void-soft p-3.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-vermilion-400/40 hover:bg-vermilion-500/[0.05]"
+              >
+                <span className="graph-paper flex size-14 shrink-0 items-center justify-center rounded-lg border border-line bg-void transition-transform duration-300 group-hover:scale-105">
+                  {lab.glyph()}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display text-lg leading-tight tracking-tight text-ink">{name}</span>
+                  <span className={`block text-sm text-graphite ${lab.wrap ? "" : "truncate"}`}>{blurb}</span>
+                  {tags && (
+                    <span className="mt-2 flex flex-wrap gap-1.5">
+                      {tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full border border-line bg-void px-2 py-0.5 font-mono text-[10px] leading-none text-graphite"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </span>
+                <span aria-hidden className="shrink-0 pr-1 text-graphite/40 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-vermilion-300">
+                  →
+                </span>
+              </a>
+            );
+          })}
+          <form
+            onSubmit={submitQuickCalc}
+            data-testid="sim-quick-calc"
+            className="rounded-xl border border-line bg-void-soft p-3.5 sm:col-span-2"
+          >
+            <label htmlFor="sim-quick-calc-input" className="mono-label mb-2 block text-graphite">
+              {quickCopy.label}
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                id="sim-quick-calc-input"
+                data-testid="sim-quick-calc-input"
+                type="text"
+                value={quickQuery}
+                onChange={(event) => setQuickQuery(event.target.value)}
+                onCompositionStart={() => {
+                  quickComposing.current = true;
+                }}
+                onCompositionEnd={() => {
+                  quickComposing.current = false;
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && (event.nativeEvent.isComposing || quickComposing.current)) {
+                    event.preventDefault();
+                  }
+                }}
+                placeholder={quickCopy.placeholder}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                className="focusable min-w-0 flex-1 rounded-lg border border-line bg-void px-3 py-2 text-sm text-ink outline-none placeholder:text-graphite/60 focus:border-vermilion-400/50 focus:ring-2 focus:ring-vermilion-400/20"
+              />
+              <button
+                type="submit"
+                data-testid="sim-quick-calc-submit"
+                className="focusable shrink-0 rounded-lg bg-vermilion-500 px-4 py-2 text-sm font-medium text-cream transition hover:bg-vermilion-400"
+              >
+                {quickCopy.submit}
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     </div>
