@@ -4,6 +4,7 @@ import { solveCpu } from "./cpu";
 import { solveQutrit } from "./qutrit";
 import { solveTernary } from "./ternary";
 import { solveAlgebra } from "./algebra";
+import { solveProof } from "./proof";
 
 export * from "./types";
 export { normalizeQuery } from "./normalize";
@@ -11,8 +12,8 @@ export { normalizeQuery } from "./normalize";
 const HISTORY_KEY = "axiom-calc-history";
 
 const HINT: Localized = {
-  en: "Try: 2 + 3 * 4, solve 2x + 3 = 7, -5 to balanced ternary, 1T0 + 11, H3|0>, 55 to t9, explain LDI, or run an Axiom-T9 snippet.",
-  es: "Prueba: 2 + 3 * 4, solve 2x + 3 = 7, -5 a ternario balanceado, 1T0 + 11, H3|0>, 55 a t9, explain LDI, o ejecuta un fragmento Axiom-T9.",
+  en: "Try: 2 + 3 * 4, solve 2x + 3 = 7, -5 to balanced ternary, 1T0 + 11, H3|0>, 55 to t9, explain LDI, prove (x+1)^2 = x^2+2x+1, or run an Axiom-T9 snippet.",
+  es: "Prueba: 2 + 3 * 4, solve 2x + 3 = 7, -5 a ternario balanceado, 1T0 + 11, H3|0>, 55 a t9, explain LDI, demuestra que (x+1)^2 = x^2+2x+1, o ejecuta un fragmento Axiom-T9.",
 };
 
 export const CALC_EXAMPLES: readonly { domain: CalcDomain; query: string; label: Localized }[] = [
@@ -105,6 +106,9 @@ export function evaluateQuery(raw: string): CalcResult {
         HINT,
       );
     }
+
+    const proof = safeCall(solveProof, q);
+    if (proof) return proof;
 
     const cpu = safeCall(solveCpu, q);
     if (cpu) return cpu;

@@ -1,4 +1,4 @@
-import type { CalcDomain, LabId, Localized } from "@/lib/calc/types";
+import type { CalcDomain, LabId, Localized, ProofVerdict } from "@/lib/calc/types";
 
 export type CalcUiLang = "en" | "es";
 
@@ -23,6 +23,14 @@ export const CALC_UI = {
   clear: { en: "Clear", es: "Limpiar" },
   interpretedAs: { en: "Interpreted as", es: "Interpretado como" },
   steps: { en: "Steps", es: "Pasos" },
+  method: { en: "Method", es: "Método" },
+  counterexample: { en: "Counterexample", es: "Contraejemplo" },
+  proofsExamples: { en: "Proofs", es: "Demostraciones" },
+  proofVerdicts: {
+    proved: { en: "Proved", es: "Demostrado" },
+    false: { en: "False", es: "Falso" },
+    unproved: { en: "Not proved within limits", es: "No demostrado dentro de los límites" },
+  } satisfies Record<ProofVerdict, Localized>,
   examples: { en: "Examples", es: "Ejemplos" },
   history: { en: "History", es: "Historial" },
   clearHistory: { en: "Clear history", es: "Borrar historial" },
@@ -53,6 +61,7 @@ export const CALC_UI = {
     ternary: { en: "Ternary", es: "Ternario" },
     qutrit: { en: "Qutrit", es: "Qutrit" },
     cpu: { en: "CPU", es: "CPU" },
+    proof: { en: "Proof", es: "Demostración" },
   } satisfies Record<CalcDomain, Localized>,
   labs: {
     ternary: { en: "Ternary Lab", es: "Laboratorio Ternario" },
