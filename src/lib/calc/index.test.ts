@@ -295,3 +295,111 @@ describe("classification regressions", () => {
     }
   });
 });
+
+describe("evaluateQuery v2 dispatch", () => {
+  const successOf = (q: string, opts?: Parameters<typeof evaluateQuery>[1]): CalcSuccess => {
+    const res = evaluateQuery(q, opts);
+    if (!res.ok) throw new Error(`${q}: ${res.code} ${res.error.en}`);
+    return res;
+  };
+
+  it("routes exact trig values and degrees to trig", () => {
+    const half = successOf("sin(pi/6)");
+    expect(half.domain).toBe("trig");
+    expect(half.result.en).toBe("1/2");
+
+    const cos = successOf("cos(pi/4)");
+    expect(cos.domain).toBe("trig");
+    expect(cos.result.en).toBe("sqrt(2)/2");
+
+    const degrees = successOf("sin(30 deg)");
+    expect(degrees.domain).toBe("trig");
+    expect(degrees.result.en).toBe("1/2");
+  });
+
+  it("solves trig equations with a general solution", () => {
+    const res = successOf("solve sin(x) = 1/2");
+    expect(res.domain).toBe("trig");
+    expect(res.result.en).toContain("π/6");
+    expect(res.result.en).toContain("5π/6");
+    expect(res.result.en).toContain("k");
+  });
+
+  it("routes calculus queries including derivatives, limits, and integrals", () => {
+    const derivative = successOf("derivative of x^3 sin(x)");
+    expect(derivative.domain).toBe("calculus");
+    expect(derivative.result.en).toContain("cos(x)");
+    expect(derivative.result.en).toContain("sin(x)");
+
+    const limit = successOf("limit of sin(x)/x as x -> 0");
+    expect(limit.domain).toBe("calculus");
+    expect(limit.result.en).toBe("1");
+
+    const integral = successOf("integrate sin(x) dx from 0 to pi");
+    expect(integral.domain).toBe("calculus");
+    expect(integral.result.en).toBe("2");
+  });
+
+  it("routes conic equations with a plot pod", () => {
+    const res = successOf("x^2 + y^2 - 4x + 6y - 3 = 0");
+    expect(res.domain).toBe("conics");
+    expect(res.result.en).toContain("Circle");
+    expect(res.result.en).toContain("radius 4");
+    expect(res.pods?.some((pod) => pod.id === "plot" && pod.plot !== undefined)).toBe(true);
+  });
+
+  it("routes classic geometry queries", () => {
+    const res = successOf("distance between (0,0) and (3,4)");
+    expect(res.domain).toBe("geometry");
+    expect(res.result.en).toContain("5");
+  });
+
+  it("routes plot queries with a plot pod", () => {
+    const res = successOf("plot sin(x)");
+    expect(res.domain).toBe("plot");
+    expect(res.pods?.some((pod) => pod.id === "plot" && pod.plot !== undefined)).toBe(true);
+  });
+
+  it("evaluates a defined function when definitions are passed", () => {
+    const defined = successOf("f(x) = x^2 + sin(x)");
+    expect(defined.domain).toBe("functions");
+    expect(defined.definitionsChanged).toBe(true);
+    expect(defined.definitions).toHaveLength(1);
+    expect(defined.definitions?.[0]?.name).toBe("f");
+
+    const evaluated = successOf("f(2)", { definitions: defined.definitions ?? [] });
+    expect(evaluated.domain).toBe("functions");
+    expect(evaluated.result.en).toContain("sin(2)");
+    expect(evaluated.result.en).toContain("4");
+
+    const deleted = successOf("delete f", { definitions: defined.definitions ?? [] });
+    expect(deleted.domain).toBe("functions");
+    expect(deleted.definitionsChanged).toBe(true);
+    expect(deleted.definitions ?? []).toHaveLength(0);
+  });
+
+  it("does not let functions swallow trig equations", () => {
+    const res = successOf("sin(x) = 1/2");
+    expect(res.domain).toBe("trig");
+  });
+
+  it("keeps existing domain classifications and results", () => {
+    const arithmetic = successOf("2 + 3 * 4");
+    expect(arithmetic.domain).toBe("arithmetic");
+    expect(arithmetic.result.en).toBe("14");
+
+    expect(successOf("sqrt(2)").domain).toBe("arithmetic");
+    expect(successOf("MIN(1, T)").domain).toBe("ternary");
+    expect(successOf("NEG(1)").domain).toBe("ternary");
+    expect(successOf("55 to t9").domain).toBe("cpu");
+    expect(successOf("H3|0>").domain).toBe("qutrit");
+
+    const multiline = successOf("2 + 3 * 4\n+ 1");
+    expect(multiline.domain).toBe("arithmetic");
+    expect(multiline.result.en).toBe("15");
+
+    const proof = successOf("prove (x+1)^2 = x^2+2x+1");
+    expect(proof.domain).toBe("proof");
+    expect(proof.proof?.verdict).toBe("proved");
+  });
+});

@@ -1,10 +1,16 @@
-import { CALC_LIMITS, calcError, type CalcDomain, type CalcResult, type Localized } from "./types";
+import { CALC_LIMITS, calcError, type CalcDomain, type CalcOptions, type CalcResult, type Localized } from "./types";
 import { normalizeQuery } from "./normalize";
 import { solveCpu } from "./cpu";
 import { solveQutrit } from "./qutrit";
 import { solveTernary } from "./ternary";
 import { solveAlgebra } from "./algebra";
 import { solveProof } from "./proof";
+import { solveFunctions } from "./functions";
+import { solveTrig } from "./trig";
+import { solveCalculus } from "./calculus";
+import { solveConics } from "./conics";
+import { solveGeometry } from "./geometry";
+import { solvePlot } from "./plot";
 
 export * from "./types";
 export { normalizeQuery } from "./normalize";
@@ -32,6 +38,20 @@ export const CALC_EXAMPLES: readonly { domain: CalcDomain; query: string; label:
   { domain: "cpu", query: "55 to t9", label: { en: "Encode in T9", es: "Codificar en T9" } },
   { domain: "cpu", query: "explain LDI", label: { en: "Explain instruction", es: "Explicar instrucción" } },
   { domain: "cpu", query: "run\nLDI R0, 5\nLDI R1, 3\nADD R0, R0, R1\nHALT", label: { en: "Run CPU program", es: "Ejecutar programa CPU" } },
+  { domain: "trig", query: "sin(pi/6)", label: { en: "Exact trig value", es: "Valor trigonométrico exacto" } },
+  { domain: "trig", query: "solve sin(x) = 1/2", label: { en: "Trig equation", es: "Ecuación trigonométrica" } },
+  { domain: "functions", query: "f(x) = x^2 + 1", label: { en: "Define function f", es: "Definir función f" } },
+  { domain: "functions", query: "g(x, y) = x^2 + y^2", label: { en: "Define function g", es: "Definir función g" } },
+  { domain: "calculus", query: "derivative of x^3 sin(x)", label: { en: "Derivative", es: "Derivada" } },
+  { domain: "calculus", query: "integrate sin(x) dx from 0 to pi", label: { en: "Definite integral", es: "Integral definida" } },
+  { domain: "calculus", query: "limit of sin(x)/x as x -> 0", label: { en: "Limit", es: "Límite" } },
+  { domain: "conics", query: "x^2 + y^2 - 4x + 6y - 3 = 0", label: { en: "Circle from equation", es: "Circunferencia por ecuación" } },
+  { domain: "conics", query: "x^2 - 2y^2 = 1", label: { en: "Hyperbola", es: "Hipérbola" } },
+  { domain: "geometry", query: "distance between (0,0) and (3,4)", label: { en: "Distance", es: "Distancia" } },
+  { domain: "geometry", query: "line through (1,2) and (3,6)", label: { en: "Line through points", es: "Recta por dos puntos" } },
+  { domain: "geometry", query: "midpoint between (1,2) and (4,6)", label: { en: "Midpoint", es: "Punto medio" } },
+  { domain: "plot", query: "plot sin(x)", label: { en: "Plot sine", es: "Gráfica del seno" } },
+  { domain: "plot", query: "graph x^3 - 6x^2 + 4x + 12", label: { en: "Plot polynomial", es: "Gráfica de polinomio" } },
 ];
 
 function unknown(query: string): CalcResult {
@@ -55,9 +75,13 @@ function looksLikePlainProse(q: string): boolean {
   return /[A-Za-zÀ-ÿ]/.test(q);
 }
 
-function safeCall(fn: (q: string) => CalcResult | null, q: string): CalcResult | null {
+function safeCall(
+  fn: (q: string, opts?: CalcOptions) => CalcResult | null,
+  q: string,
+  opts?: CalcOptions,
+): CalcResult | null {
   try {
-    return fn(q);
+    return fn(q, opts);
   } catch {
     return calcError(
       q,
@@ -68,7 +92,57 @@ function safeCall(fn: (q: string) => CalcResult | null, q: string): CalcResult |
   }
 }
 
-export function evaluateQuery(raw: string): CalcResult {
+function safeAlgebra(q: string): CalcResult | null {
+  try {
+    return solveAlgebra(q);
+  } catch {
+    return calcError(
+      q,
+      "syntax",
+      { en: "The calculation could not be completed.", es: "No se pudo completar el cálculo." },
+      HINT,
+    );
+  }
+}
+
+const EXPLICIT_DEFINITION = /^(?:define|sea|let)\s+[A-Za-z_][A-Za-z0-9_]*\s*\([^)]*\)\s*(?:as|como|=)\s*\S/i;
+const DELETE_DEFINITION = /^(?:delete|borra)\s+[A-Za-z_][A-Za-z0-9_]*$/i;
+const CLEAR_DEFINITIONS = /^(?:clear\s+definitions|borrar\s+definiciones)$/i;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function referencesDefinedFunction(q: string, opts?: CalcOptions): boolean {
+  const defs = opts?.definitions;
+  if (!defs || defs.length === 0) return false;
+  return defs.some((def) => {
+    if (def.name.length === 0) return false;
+    return new RegExp(`(^|[^A-Za-z0-9_])${escapeRegExp(def.name)}\\s*(?:\\(|')`).test(q);
+  });
+}
+
+function functionsResult(
+  q: string,
+  opts: CalcOptions | undefined,
+): CalcResult | null {
+  const result = safeCall(solveFunctions, q, opts);
+  if (result === null) return null;
+  if (result.ok) return result;
+  if (EXPLICIT_DEFINITION.test(q) || DELETE_DEFINITION.test(q) || CLEAR_DEFINITIONS.test(q)) {
+    return result;
+  }
+  if (referencesDefinedFunction(q, opts)) return result;
+  return null;
+}
+
+function isCalculusQuery(q: string): boolean {
+  return /^\s*(?:(?:first|second|third|fourth|higher|partial|segunda|tercera|cuarta|parcial)\s+)*(?:derivative|derivada|integral|integrate|integrar|limit|limite|l[ií]mite|lim|d\/d[a-z]|diff|derive|differentiate|deriva)\b/i.test(
+    q,
+  );
+}
+
+export function evaluateQuery(raw: string, opts?: CalcOptions): CalcResult {
   try {
     if (typeof raw !== "string") {
       return calcError(
@@ -119,7 +193,31 @@ export function evaluateQuery(raw: string): CalcResult {
     const ternary = safeCall(solveTernary, q);
     if (ternary) return ternary;
 
-    const algebra = safeCall(solveAlgebra, q);
+    // Existing algebra/arithmetic succeeds on the original query first so new
+    // domains cannot swallow queries it already owns (e.g. sqrt(2)).
+    const algebra = safeAlgebra(q);
+    if (algebra?.ok) return algebra;
+
+    const functions = functionsResult(q, opts);
+    if (functions) return functions;
+
+    if (!isCalculusQuery(q)) {
+      const trig = safeCall(solveTrig, q, opts);
+      if (trig) return trig;
+    }
+
+    const calculus = safeCall((query) => solveCalculus(query), q);
+    if (calculus) return calculus;
+
+    const conics = safeCall(solveConics, q, opts);
+    if (conics) return conics;
+
+    const geometry = safeCall(solveGeometry, q, opts);
+    if (geometry) return geometry;
+
+    const plot = safeCall(solvePlot, q, opts);
+    if (plot) return plot;
+
     if (algebra) {
       if (!algebra.ok && algebra.code === "syntax" && looksLikePlainProse(q)) {
         return unknown(q);
