@@ -410,7 +410,7 @@ describe("evaluateQuery v2 dispatch", () => {
     const esDerivative = successOf("derivada de x al cuadrado");
     expect(esDerivative.domain).toBe("calculus");
     expect(esDerivative.result.en).toBe("derivative = 2*x");
-    expect(esDerivative.interpretation.es).toBe("Interpretado como: derivative of x^2");
+    expect(esDerivative.interpretation.es).toBe("Interpretado como: derivada de x^2");
 
     const enDerivative = successOf("what is the derivative of x^2?");
     expect(enDerivative.domain).toBe("calculus");
@@ -428,7 +428,7 @@ describe("evaluateQuery v2 dispatch", () => {
     const taylor = successOf("serie de Taylor de sin(x) hasta orden 7");
     expect(taylor.domain).toBe("series");
     expect(taylor.result.en).toBe("x -x^3/6 + x^5/120 -x^7/5040");
-    expect(taylor.interpretation.es).toBe("Interpretado como: series sin(x) to order 7");
+    expect(taylor.interpretation.es).toBe("Interpretado como: serie de sin(x) hasta orden 7");
   });
 
   it("keeps existing domain classifications and results", () => {

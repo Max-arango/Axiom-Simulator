@@ -102,10 +102,12 @@ export function spanishFormal(formal: string): string {
   if (formal.startsWith("plot ")) {
     const rest = formal.slice(5);
     const range = rest.match(/^(.*?)\s+from\s+(.+?)\s+to\s+(.+)$/);
-    if (range) return `grafica ${range[1]} de ${range[2]} a ${range[3]}`;
-    return `grafica ${rest}`;
+    if (range) return `gráfica ${range[1]} de ${range[2]} a ${range[3]}`;
+    return `gráfica ${rest}`;
   }
   if (formal.startsWith("solve ")) return `resuelve ${formal.slice(6)}`;
+  const fnCall = /^(sqrt|cbrt)\((.*)\)$/.exec(formal);
+  if (fnCall) return fnCall[1] === "sqrt" ? `raíz cuadrada de ${fnCall[2]}` : `raíz cúbica de ${fnCall[2]}`;
   if (formal.startsWith("second derivative of ")) return `segunda derivada de ${formal.slice(21)}`;
   if (formal.startsWith("derivative of ")) return `derivada de ${formal.slice(14)}`;
   let m = /^integrate\s+(.+?)\s+dx from\s+(.+?)\s+to\s+(.+)$/.exec(formal);
@@ -127,13 +129,13 @@ export function spanishFormal(formal: string): string {
   m = /^line through\s+(.+?)\s+and\s+(.+)$/.exec(formal);
   if (m) return `recta que pasa por ${m[1]} y ${m[2]}`;
   m = /^circle center\s+(.+?),\s*radius\s+(.+)$/.exec(formal);
-  if (m) return `circulo con centro ${m[1]} y radio ${m[2]}`;
+  if (m) return `círculo con centro ${m[1]} y radio ${m[2]}`;
   m = /^ellipse center\s+(.+?),\s*a=(.+?),\s*b=(.+)$/.exec(formal);
   if (m) return `elipse con centro ${m[1]}, a=${m[2]}, b=${m[3]}`;
   m = /^hyperbola center\s+(.+?),\s*a=(.+?),\s*b=(.+)$/.exec(formal);
-  if (m) return `hiperbola con centro ${m[1]}, a=${m[2]}, b=${m[3]}`;
+  if (m) return `hipérbola con centro ${m[1]}, a=${m[2]}, b=${m[3]}`;
   m = /^parabola vertex\s+(.+?),\s*focus\s+(.+)$/.exec(formal);
-  if (m) return `parabola con vertice ${m[1]} y foco ${m[2]}`;
+  if (m) return `parábola con vértice ${m[1]} y foco ${m[2]}`;
   return formal;
 }
 

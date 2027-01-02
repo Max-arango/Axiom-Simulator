@@ -140,12 +140,15 @@ export function CalcPlotRenderer({ data, lang = "en" }: { data: CalcPlotData; la
   const hAsymptotes = (data.hAsymptotes ?? []).filter((value) => Number.isFinite(value));
 
   const legendItems = [
-    ...curves.map((curve, index) => ({
-      key: `curve-${index}-${curve.label}`,
-      label: curve.label,
-      color: getColor(index),
-      dashed: curve.dashed === true,
-    })),
+    ...curves.map((curve, index) => {
+      const label = typeof curve.label === "string" ? curve.label : curve.label[lang];
+      return {
+        key: `curve-${index}-${label}`,
+        label,
+        color: getColor(index),
+        dashed: curve.dashed === true,
+      };
+    }),
     ...implicit.map((item, index) => ({
       key: `implicit-${index}-${item.label}`,
       label: item.label,
@@ -332,7 +335,7 @@ export function CalcPlotRenderer({ data, lang = "en" }: { data: CalcPlotData; la
             ))}
 
             {curves.map((curve, index) => (
-              <g key={`curve-${index}-${curve.label}`}>
+              <g key={`curve-${index}`}>
                 <path
                   d={pathFromSegments(curve.segments, xToSvg, yToSvg)}
                   fill="none"

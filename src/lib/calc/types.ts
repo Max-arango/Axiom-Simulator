@@ -80,7 +80,7 @@ export interface CalcAlternative {
 }
 
 export interface CalcPlotCurve {
-  readonly label: string;
+  readonly label: string | Localized;
   readonly segments: readonly (readonly { x: number; y: number }[])[];
   readonly dashed?: boolean;
 }

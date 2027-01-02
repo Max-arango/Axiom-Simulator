@@ -211,7 +211,7 @@ describe("solvePlot definitions and unknown words", () => {
     expect(curves).toHaveLength(2);
     for (const curve of curves ?? []) {
       const count = curve.segments.reduce((sum, seg) => sum + seg.length, 0);
-      expect(count, curve.label).toBeGreaterThan(100);
+      expect(count, typeof curve.label === "string" ? curve.label : curve.label.en).toBeGreaterThan(100);
       for (const seg of curve.segments) expect(seg.length).toBeGreaterThan(1);
     }
     const parabola = curves?.[0].segments.flat() ?? [];
