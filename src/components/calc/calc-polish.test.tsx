@@ -39,6 +39,18 @@ describe("calc result deduplication", () => {
     expect(paragraphs).not.toContain("x -x^3/6 + x^5/120 -x^7/5040");
   });
 
+  it("shows the general trig solution once in the solution pod", () => {
+    render(<CalcApp />);
+    submit("solve tan(x)=1");
+    const pod = screen.getByTestId("calc-pod-exact");
+    expect(pod.querySelector(".katex")).toBeTruthy();
+    expect(pod.querySelector("pre")).toBeNull();
+    expect(pod.querySelectorAll("annotation")).toHaveLength(1);
+    expect(pod.querySelector("annotation")?.textContent).toBe(
+      "x = \\frac{\\pi}{4} + \\pi \\cdot k,\\ k \\in \\mathbb{Z}",
+    );
+  });
+
   it("keeps descriptive plain text for the hyperbola result", () => {
     render(<CalcApp />);
     submit("x^2/9 - y^2/4 = 1");

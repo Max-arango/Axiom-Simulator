@@ -156,7 +156,12 @@ function normalizeFormula(text: string): string {
     .replace(/\u00b7/g, "")
     .replace(/\u221a/g, "sqrt")
     .replace(/\s+/g, "")
-    .replace(/[{}]/g, "");
+    .replace(/[{}]/g, "")
+    .replace(/\*/g, (match: string, offset: number, source: string) => {
+      const prev = source[offset - 1] ?? "";
+      const next = source[offset + 1] ?? "";
+      return /\d/.test(prev) && /\d/.test(next) ? match : "";
+    });
 }
 
 function isSameFormula(plain: string, latex: string): boolean {
@@ -322,7 +327,7 @@ function ResultView({
                   <CalcTex tex={pod.latex} display />
                 </div>
               ) : null}
-              {pod.mono ? (
+              {pod.mono && !(pod.latex && isSameFormula(pod.mono, pod.latex)) ? (
                 <pre
                   tabIndex={0}
                   role="region"
@@ -457,7 +462,7 @@ function ResultView({
                     <CalcTex tex={step.latex} display />
                   </div>
                 ) : null}
-                {step.mono ? (
+                {step.mono && !(step.latex && isSameFormula(step.mono, step.latex)) ? (
                   <pre
                     tabIndex={0}
                     role="region"

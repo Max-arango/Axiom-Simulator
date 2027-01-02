@@ -169,6 +169,7 @@ describe("CalcApp", () => {
     const answer = screen.getByTestId("calc-answer");
     expect(screen.getAllByTestId("calc-answer")).toHaveLength(1);
     expect(answer.querySelector(".katex")).toBeTruthy();
+    expect(answer.querySelector("annotation")?.textContent).toBe("\\mathrm{T01}");
     expect(Array.from(answer.querySelectorAll("p"))).toHaveLength(0);
     expect(document.querySelector("[data-calc-tex]")).toBeTruthy();
 
@@ -844,7 +845,8 @@ describe("CalcApp", () => {
       "calc-pod-plot",
     ]);
     expect(pods[0].textContent).toContain("Input interpretation");
-    expect(pods[1].textContent).toContain("1/2");
+    expect(pods[1].querySelector("annotation")?.textContent).toBe("\\frac{1}{2}");
+    expect(pods[1].querySelector("pre")).toBeNull();
     expect(pods[1].querySelector("[data-calc-tex]")).toBeTruthy();
     expect(pods[2].querySelector("table")).toBeTruthy();
     expect(pods[3].querySelector('[data-testid="calc-plot"] svg')).toBeTruthy();
