@@ -1122,6 +1122,7 @@ function asRational(e: Sym): Rational | null {
 }
 
 function piCoeff(e: Sym): Rational | null {
+  if (e.kind === undefined) return null;
   switch (e.kind) {
     case "num":
       return isZero(e.value) ? RAT_ZERO : null;
