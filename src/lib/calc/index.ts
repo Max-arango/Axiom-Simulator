@@ -207,7 +207,7 @@ function withNaturalLanguage(result: CalcResult, nl: NlResult): CalcResult {
   if (!result.ok) return result;
   const interpretation: Localized = {
     en: `Interpreted as: ${nl.formal}`,
-    es: `Interpretado como: ${nl.formal}`,
+    es: `Interpretado como: ${nl.formalEs}`,
   };
   const alternatives = [...(result.alternatives ?? []), ...nl.alternatives];
   let pods = result.pods;

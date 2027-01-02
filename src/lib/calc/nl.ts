@@ -2,6 +2,8 @@ import { CALC_LIMITS, type Localized } from "./types";
 
 export interface NlResult {
   readonly formal: string;
+  /** Spanish rendering of the formal query; the engine still executes `formal`. */
+  readonly formalEs: string;
   readonly interpretation: Localized;
   readonly alternatives: readonly { readonly label: Localized; readonly query: string }[];
   readonly language: "en" | "es" | "mixed" | "symbolic";
@@ -92,6 +94,49 @@ function stripAccentsForMatching(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 
+/** Spanish rendering of every formal pattern produced by translateNaturalLanguage. */
+export function spanishFormal(formal: string): string {
+  if (formal.length === 0) return formal;
+  if (formal === "clear definitions") return "borrar definiciones";
+  if (formal.startsWith("delete ")) return `borra ${formal.slice(7)}`;
+  if (formal.startsWith("plot ")) {
+    const rest = formal.slice(5);
+    const range = rest.match(/^(.*?)\s+from\s+(.+?)\s+to\s+(.+)$/);
+    if (range) return `grafica ${range[1]} de ${range[2]} a ${range[3]}`;
+    return `grafica ${rest}`;
+  }
+  if (formal.startsWith("solve ")) return `resuelve ${formal.slice(6)}`;
+  if (formal.startsWith("second derivative of ")) return `segunda derivada de ${formal.slice(21)}`;
+  if (formal.startsWith("derivative of ")) return `derivada de ${formal.slice(14)}`;
+  let m = /^integrate\s+(.+?)\s+dx from\s+(.+?)\s+to\s+(.+)$/.exec(formal);
+  if (m) return `integral de ${m[1]} de ${m[2]} a ${m[3]}`;
+  m = /^integrate\s+(.+?)\s+dx$/.exec(formal);
+  if (m) return `integral de ${m[1]}`;
+  m = /^limit of\s+(.+?)\s+as\s+(.+)$/.exec(formal);
+  if (m) return `límite de ${m[1]} cuando ${m[2]}`;
+  m = /^series\s+(.+?)\s+at\s+(.+?)\s+to order\s+(\d+)$/.exec(formal);
+  if (m) return `serie de ${m[1]} alrededor de ${m[2]} hasta orden ${m[3]}`;
+  m = /^series\s+(.+?)\s+to order\s+(\d+)$/.exec(formal);
+  if (m) return `serie de ${m[1]} hasta orden ${m[2]}`;
+  m = /^distance\s+(.+?)\s+to\s+(.+)$/.exec(formal);
+  if (m) return `distancia entre ${m[1]} y ${m[2]}`;
+  m = /^midpoint\s+(.+?)\s+to\s+(.+)$/.exec(formal);
+  if (m) return `punto medio entre ${m[1]} y ${m[2]}`;
+  m = /^slope through\s+(.+?)\s+and\s+(.+)$/.exec(formal);
+  if (m) return `pendiente de la recta que pasa por ${m[1]} y ${m[2]}`;
+  m = /^line through\s+(.+?)\s+and\s+(.+)$/.exec(formal);
+  if (m) return `recta que pasa por ${m[1]} y ${m[2]}`;
+  m = /^circle center\s+(.+?),\s*radius\s+(.+)$/.exec(formal);
+  if (m) return `circulo con centro ${m[1]} y radio ${m[2]}`;
+  m = /^ellipse center\s+(.+?),\s*a=(.+?),\s*b=(.+)$/.exec(formal);
+  if (m) return `elipse con centro ${m[1]}, a=${m[2]}, b=${m[3]}`;
+  m = /^hyperbola center\s+(.+?),\s*a=(.+?),\s*b=(.+)$/.exec(formal);
+  if (m) return `hiperbola con centro ${m[1]}, a=${m[2]}, b=${m[3]}`;
+  m = /^parabola vertex\s+(.+?),\s*focus\s+(.+)$/.exec(formal);
+  if (m) return `parabola con vertice ${m[1]} y foco ${m[2]}`;
+  return formal;
+}
+
 function detectLanguage(raw: string): "en" | "es" {
   if (SPANISH_CHARS.test(raw)) return "es";
   const low = stripAccentsForMatching(raw.toLowerCase());
@@ -106,9 +151,11 @@ function detectLanguage(raw: string): "en" | "es" {
 }
 
 function passThrough(formal: string, language: NlLanguage): NlResult {
+  const formalEs = spanishFormal(formal);
   return {
     formal,
-    interpretation: { en: formal, es: formal },
+    formalEs,
+    interpretation: { en: formal, es: formalEs },
     alternatives: [],
     language,
     changed: false,
@@ -120,9 +167,11 @@ function makeResult(
   language: NlLanguage,
   alternatives: readonly { readonly label: Localized; readonly query: string }[] = [],
 ): NlResult {
+  const formalEs = spanishFormal(formal);
   return {
     formal,
-    interpretation: { en: formal, es: formal },
+    formalEs,
+    interpretation: { en: formal, es: formalEs },
     alternatives,
     language,
     changed: true,
@@ -256,6 +305,7 @@ export function translateNaturalLanguage(raw: string): NlResult {
   if (original.length === 0) {
     return {
       formal: "",
+      formalEs: "",
       interpretation: { en: "", es: "" },
       alternatives: [],
       language: "symbolic",
@@ -785,6 +835,7 @@ export function translateNaturalLanguage(raw: string): NlResult {
 
   return {
     formal: "",
+    formalEs: "",
     interpretation: { en: original, es: original },
     alternatives: [],
     language: lang,

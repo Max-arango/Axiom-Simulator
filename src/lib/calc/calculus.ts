@@ -655,10 +655,11 @@ function handleDerivativeQuery(
   }
 
   const resultPlain = symToPlain(simplified);
+  const inputPlain = symToPlain(expr);
   const steps: CalcStep[] = [
     createStep(
-      `Derivative (order ${order}) of ${symToLatex(expr)}`,
-      `Derivada (orden ${order}) de ${symToLatex(expr)}`,
+      `Derivative (order ${order}) of ${inputPlain}`,
+      `Derivada (orden ${order}) de ${inputPlain}`,
       "Apply sum, product, quotient, chain, power, trig, exp and ln rules",
       "Aplicar reglas de suma, producto, cociente, cadena, potencia, trig, exp y ln",
     ),
