@@ -416,8 +416,33 @@ function parsePoint(s: string): { x: Rational; y: Rational } | null {
   return { x, y };
 }
 
+function localizeTableCell(cell: string): Localized {
+  const match = /^(.*?) \/ (.*?)( = .+)?$/.exec(cell);
+  if (match) {
+    const [, enBase, esBase, suffix = ""] = match;
+    return { en: `${enBase}${suffix}`, es: `${esBase}${suffix}` };
+  }
+  return { en: cell, es: cell.replace(/\s+and\s+/g, " y ") };
+}
+
 function tableFrom(headers: readonly [Localized, Localized], rows: readonly (readonly string[])[]): CalcTable {
-  return { headers, rows: rows.map((row) => [...row]) };
+  return {
+    headers,
+    rows: rows.map((row) => [...row]),
+    localizedRows: rows.map((row) => row.map(localizeTableCell)),
+  };
+}
+
+function spanishConnectors(text: string): string {
+  return text.replace(/\s+and\s+/g, " y ");
+}
+
+function localizeStep(step: CalcStep): CalcStep {
+  return {
+    ...step,
+    title: { en: step.title.en, es: spanishConnectors(step.title.es) },
+    ...(step.detail ? { detail: { en: step.detail.en, es: spanishConnectors(step.detail.es) } } : {}),
+  };
 }
 
 const PROP_HEADERS: readonly [Localized, Localized] = [
@@ -465,8 +490,16 @@ function buildResult(args: {
   readonly table?: CalcTable;
   readonly extraPods?: readonly CalcPod[];
 }): CalcResult {
+  const interpretation: Localized = {
+    en: args.interpretation.en,
+    es: spanishConnectors(args.interpretation.es),
+  };
+  const result: Localized = {
+    en: args.result.en,
+    es: spanishConnectors(args.result.es),
+  };
   const pods: CalcPod[] = [inputPod(args.query, args.latex)];
-  pods.push({ id: "result", title: { en: "Result", es: "Resultado" }, text: args.result, ...(args.latex ? { latex: args.latex } : {}) });
+  pods.push({ id: "result", title: { en: "Result", es: "Resultado" }, text: result, ...(args.latex ? { latex: args.latex } : {}) });
   if (args.table) pods.push({ id: "properties", title: { en: "Properties", es: "Propiedades" }, table: args.table });
   if (args.extraPods) pods.push(...args.extraPods);
   if (args.coeffs && !allZero(args.coeffs)) {
@@ -477,10 +510,10 @@ function buildResult(args: {
     ok: true,
     domain: "conics",
     query: args.query,
-    interpretation: args.interpretation,
-    result: args.result,
+    interpretation,
+    result,
     ...(args.latex ? { latex: args.latex } : {}),
-    steps: args.steps.slice(0, CALC_LIMITS.maxSteps),
+    steps: args.steps.slice(0, CALC_LIMITS.maxSteps).map(localizeStep),
     copyText: args.copyText,
     pods,
   };

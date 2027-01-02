@@ -58,6 +58,9 @@ function fallbackFailure(raw: string): CalcFailure {
 }
 
 function ResultTable({ table, lang }: { table: CalcTable; lang: "en" | "es" }) {
+  const rows = table.localizedRows
+    ? table.localizedRows.map((row) => row.map((cell) => calcText(cell, lang)))
+    : table.rows;
   return (
     <div
       className="mt-5 max-w-full overflow-x-auto rounded-lg border border-line"
@@ -86,7 +89,7 @@ function ResultTable({ table, lang }: { table: CalcTable; lang: "en" | "es" }) {
           </tr>
         </thead>
         <tbody>
-          {table.rows.map((row, rowIndex) => (
+          {rows.map((row, rowIndex) => (
             <tr key={rowIndex} className="border-b border-line/50 last:border-b-0">
               {row.map((cell, cellIndex) => (
                 <td key={cellIndex} className="whitespace-nowrap px-3 py-1.5 font-mono text-xs text-ink">

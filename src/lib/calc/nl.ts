@@ -1,4 +1,4 @@
-import { Localized } from "./types";
+import { CALC_LIMITS, type Localized } from "./types";
 
 export interface NlResult {
   readonly formal: string;
@@ -223,8 +223,36 @@ const TRIG_PHRASES: readonly (readonly [string, string])[] = [
   ["sen", "sin"],
 ];
 
+function embedPower(base: string, exponent: string): string {
+  const trimmed = base.trim();
+  if (/^[A-Za-z0-9.]+$/.test(trimmed) || /^\(.*\)$/.test(trimmed)) return `${trimmed}^${exponent}`;
+  return `(${trimmed})^${exponent}`;
+}
+
+function translateEmbeddedMath(expr: string): string {
+  let out = expr.trim();
+  out = out.replace(/(.+?)\s+(?:squared|al\s+cuadrado)$/i, (_m, base: string) => embedPower(base, "2"));
+  out = out.replace(/(.+?)\s+(?:cubed|al\s+cubo)$/i, (_m, base: string) => embedPower(base, "3"));
+  out = out.replace(/\b([A-Za-z0-9.]+)\s+(?:squared|al\s+cuadrado)\b/gi, (_m, base: string) => embedPower(base, "2"));
+  out = out.replace(/\b([A-Za-z0-9.]+)\s+(?:cubed|al\s+cubo)\b/gi, (_m, base: string) => embedPower(base, "3"));
+  for (const [phrase, canonical] of TRIG_PHRASES) {
+    const phrasePattern = phrase.replace(/ /g, "\\s+");
+    out = out.replace(
+      new RegExp(`\\b${phrasePattern}\\s+(?:(?:of|de)\\s+)?(\\([^()]*\\)|[A-Za-z0-9.]+(?:\\s*[\\^*]\\s*[A-Za-z0-9.]+)?)`, "gi"),
+      (_m, arg: string) => {
+        const inner = arg.startsWith("(") && arg.endsWith(")") ? arg.slice(1, -1) : arg;
+        return `${canonical}(${inner})`;
+      },
+    );
+  }
+  return out;
+}
+
 export function translateNaturalLanguage(raw: string): NlResult {
   const original = raw.trim();
+  if (raw.length > CALC_LIMITS.maxInputChars) {
+    return passThrough(raw, "symbolic");
+  }
   if (original.length === 0) {
     return {
       formal: "",
@@ -324,7 +352,7 @@ export function translateNaturalLanguage(raw: string): NlResult {
     if (esRange) {
       obj = `${esRange[1].trim()} from ${esRange[2].trim()} to ${esRange[3].trim()}`;
     }
-    return makeResult(`plot ${obj}`, lang);
+    return makeResult(`plot ${translateEmbeddedMath(obj)}`, lang);
   }
 
   // === Taylor / series ===
@@ -333,7 +361,7 @@ export function translateNaturalLanguage(raw: string): NlResult {
   );
   if (seriesEnPoint) {
     return makeResult(
-      `series ${seriesEnPoint[1].trim()} at ${formatSeriesPoint(seriesEnPoint[2])} to order ${seriesEnPoint[3]}`,
+      `series ${translateEmbeddedMath(seriesEnPoint[1])} at ${formatSeriesPoint(seriesEnPoint[2])} to order ${seriesEnPoint[3]}`,
       lang,
     );
   }
@@ -341,22 +369,28 @@ export function translateNaturalLanguage(raw: string): NlResult {
     /^(?:taylor\s+series|series)\s+(?:of\s+)?(.+?)\s+to\s+order\s+(\d+)$/,
   );
   if (seriesEn) {
-    return makeResult(`series ${seriesEn[1].trim()} to order ${seriesEn[2]}`, lang);
+    return makeResult(`series ${translateEmbeddedMath(seriesEn[1])} to order ${seriesEn[2]}`, lang);
   }
   const seriesEsPoint = work.match(
     /^(?:serie\s+de\s+taylor\s+de|serie\s+taylor\s+de|serie\s+de)\s+(.+?)\s+(?:alrededor\s+de|en)\s+(.+?)\s+(?:hasta\s+)?(?:orden|order)\s+(\d+)$/,
   );
   if (seriesEsPoint) {
     return makeResult(
-      `series ${seriesEsPoint[1].trim()} at ${formatSeriesPoint(seriesEsPoint[2])} to order ${seriesEsPoint[3]}`,
+      `series ${translateEmbeddedMath(seriesEsPoint[1])} at ${formatSeriesPoint(seriesEsPoint[2])} to order ${seriesEsPoint[3]}`,
       lang,
     );
+  }
+  const seriesEsTaylor = work.match(
+    /^(?:serie\s+de\s+taylor\s+de|serie\s+taylor\s+de)\s+(.+?)\s+(?:hasta\s+)?(?:orden|order)\s+(\d+)$/,
+  );
+  if (seriesEsTaylor) {
+    return makeResult(`series ${translateEmbeddedMath(seriesEsTaylor[1])} to order ${seriesEsTaylor[2]}`, lang);
   }
   const seriesEs = work.match(
     /^(?:serie\s+de|serie)\s+(.+?)\s+(?:hasta\s+)?(?:orden|order)\s+(\d+)$/,
   );
   if (seriesEs) {
-    return makeResult(`series ${seriesEs[1].trim()} to order ${seriesEs[2]}`, lang);
+    return makeResult(`series ${translateEmbeddedMath(seriesEs[1])} to order ${seriesEs[2]}`, lang);
   }
 
   // === Integrals ===
@@ -364,7 +398,7 @@ export function translateNaturalLanguage(raw: string): NlResult {
     /^(?:integral|antiderivative|antiderivada|integrate|integra)\s+(?:of\s+|de\s+)?(.+?)\s+(?:from|de|entre)\s+(.+?)\s+(?:to|a|y)\s+(.+)$/,
   );
   if (integralDefinite) {
-    const expr = integralDefinite[1].trim().replace(/\s+dx$/, "").trim();
+    const expr = translateEmbeddedMath(integralDefinite[1].trim().replace(/\s+dx$/, "").trim());
     return makeResult(
       `integrate ${expr} dx from ${integralDefinite[2].trim()} to ${integralDefinite[3].trim()}`,
       lang,
@@ -374,12 +408,12 @@ export function translateNaturalLanguage(raw: string): NlResult {
     /^(?:integral|antiderivative|antiderivada)\s+(?:of\s+|de\s+)(.+)$/,
   );
   if (integralIndef) {
-    const expr = integralIndef[1].trim().replace(/\s+dx$/, "").trim();
+    const expr = translateEmbeddedMath(integralIndef[1].trim().replace(/\s+dx$/, "").trim());
     return makeResult(`integrate ${expr} dx`, lang);
   }
   const integrateVerb = work.match(/^(?:integrate|integra)\s+(.+)$/);
   if (integrateVerb) {
-    const expr = integrateVerb[1].trim().replace(/\s+dx$/, "").trim();
+    const expr = translateEmbeddedMath(integrateVerb[1].trim().replace(/\s+dx$/, "").trim());
     return makeResult(`integrate ${expr} dx`, lang);
   }
 
@@ -389,7 +423,7 @@ export function translateNaturalLanguage(raw: string): NlResult {
   );
   if (limitMatch) {
     return makeResult(
-      `limit of ${limitMatch[1].trim()} as x -> ${limitMatch[2].trim()}`,
+      `limit of ${translateEmbeddedMath(limitMatch[1])} as x -> ${limitMatch[2].trim()}`,
       lang,
     );
   }
@@ -399,26 +433,30 @@ export function translateNaturalLanguage(raw: string): NlResult {
     /^(?:second\s+derivative|segunda\s+derivada)\s+(?:of\s+|de\s+)?(.+)$/,
   );
   if (secondDerivative) {
-    const expr = secondDerivative[1]
-      .trim()
-      .replace(/\s+en\s+x\s*=\s*/g, " at x=");
+    const expr = translateEmbeddedMath(
+      secondDerivative[1].trim().replace(/\s+en\s+x\s*=\s*/g, " at x="),
+    );
     return makeResult(`second derivative of ${expr}`, lang);
   }
   const derivative = work.match(
     /^(?:derivative|derivada|differentiate|derive|deriva|diferencia)\s+(?:of\s+|de\s+)?(.+)$/,
   );
   if (derivative) {
-    const expr = derivative[1].trim().replace(/\s+en\s+x\s*=\s*/g, " at x=");
+    const expr = translateEmbeddedMath(
+      derivative[1].trim().replace(/\s+en\s+x\s*=\s*/g, " at x="),
+    );
     return makeResult(`derivative of ${expr}`, lang);
   }
 
   // === Solve ===
   const solveMatch = work.match(/^(?:solve|resuelve|soluciona|resolver)\s+(.+)$/);
   if (solveMatch) {
-    const eq = solveMatch[1]
-      .trim()
-      .replace(/\s+(?:for|para)\s+[a-z]\w*\s*$/, "")
-      .trim();
+    const eq = translateEmbeddedMath(
+      solveMatch[1]
+        .trim()
+        .replace(/\s+(?:for|para)\s+[a-z]\w*\s*$/, "")
+        .trim(),
+    );
     return makeResult(`solve ${eq}`, lang);
   }
 

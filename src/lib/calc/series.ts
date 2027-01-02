@@ -35,6 +35,7 @@ import {
 import {
   calcError,
   capSteps,
+  type CalcFunctionDef,
   type CalcResult,
   type CalcStep,
   type CalcSuccess,
@@ -43,10 +44,12 @@ import {
   CALC_LIMITS,
 } from "./types";
 import { buildTaylorPlot } from "./plot";
+import { expandDefinedCalls, hasUnknownWords } from "./functions";
 
 interface SeriesOptions {
   readonly var?: string;
   readonly order?: number;
+  readonly definitions?: readonly CalcFunctionDef[];
 }
 
 const MAX_SERIES_NODES = 4000;
@@ -381,7 +384,27 @@ function solveTaylor(raw: string, norm: string, opts: SeriesOptions | undefined)
       "Prueba: series sin(x) to order 7, series ln(1+x) to order 4.",
     );
   }
-  const expr = parsed.expr;
+  const defs = opts?.definitions ?? [];
+  if (hasUnknownWords(parsed.expr, defs)) {
+    return failUnsupported(
+      raw,
+      "The series expression contains unknown words.",
+      "La expresión de la serie contiene palabras desconocidas.",
+      "Use known functions, constants and variables.",
+      "Usa funciones, constantes y variables conocidas.",
+    );
+  }
+  const expanded = expandDefinedCalls(parsed.expr, defs);
+  if (expanded === null) {
+    return failUnsupported(
+      raw,
+      "Could not expand the defined function in the series expression.",
+      "No se pudo expandir la función definida en la expresión de la serie.",
+      "Check the definition parameters and recursion.",
+      "Revisa los parámetros de la definición y la recursión.",
+    );
+  }
+  const expr = expanded;
   const varName = oneVar(expr, opts?.var);
   if (varName === null) {
     return failUnsupported(raw, "Series in more than one variable are not supported.", "No se admiten series en más de una variable.", "Use a single variable.", "Usa una sola variable.");
@@ -662,7 +685,15 @@ function solveSumOrConvergence(raw: string, norm: string, opts: SeriesOptions | 
   if (!parsed.ok) {
     return failUnsupported(raw, "Could not parse the summand.", "No se pudo interpretar el sumando.", "Example: sum k^2 from k=1 to 10.", "Ejemplo: sum k^2 from k=1 to 10.");
   }
-  const expr = parsed.expr;
+  const defs = opts?.definitions ?? [];
+  const expandedSummand = expandDefinedCalls(parsed.expr, defs);
+  if (expandedSummand === null) {
+    return failUnsupported(raw, "Could not expand the defined function in the summand.", "No se pudo expandir la función definida en el sumando.", "Check the definition parameters and recursion.", "Revisa los parámetros de la definición y la recursión.");
+  }
+  if (hasUnknownWords(expandedSummand, defs)) {
+    return failUnsupported(raw, "The summand contains unknown words.", "El sumando contiene palabras desconocidas.", "Use known functions, constants and variables.", "Usa funciones, constantes y variables conocidas.");
+  }
+  const expr = expandedSummand;
   const varName = parts.varName ?? oneVar(expr, opts?.var);
   if (varName === null) {
     return failUnsupported(raw, "The summation variable is ambiguous.", "La variable de suma es ambigua.", "Write 'from n=1 to ...'.", "Escribe 'de n=1 a ...'.");

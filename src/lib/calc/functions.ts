@@ -604,8 +604,6 @@ function solveFunctions(q: string, opts?: CalcOptions): CalcResult | null {
       id: "definition",
       title: locale("Definition", "Definición"),
       text: locale(plain, plain),
-      latex,
-      mono: plain,
     };
     return makeSuccess({
       q,
@@ -614,7 +612,14 @@ function solveFunctions(q: string, opts?: CalcOptions): CalcResult | null {
       latex,
       copyText: plain,
       steps: [{ title: locale("Definition", "Definición"), detail: locale(plain, plain), latex }],
-      pods: [inputPod(q, latex), definitionPod],
+      pods: [
+        {
+          id: "input",
+          title: locale("Input interpretation", "Interpretación de la entrada"),
+          text: locale("Function definition", "Definición de función"),
+        },
+        definitionPod,
+      ],
       definitions: newDefs,
       definitionsChanged: true,
     });

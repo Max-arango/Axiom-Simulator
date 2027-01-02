@@ -205,6 +205,28 @@ describe("solveConics descriptive", () => {
   });
 });
 
+describe("solveConics localization", () => {
+  it("removes English connectors and serves single-language table rows in Spanish", () => {
+    const r = ok("x^2/9 - y^2/4 = 1");
+    expect(r.result.es).toContain("focos (-sqrt(13), 0) y (sqrt(13), 0)");
+    expect(r.result.es).not.toContain(" and ");
+    const resultPod = r.pods?.find((p) => p.id === "result");
+    expect(resultPod?.text?.es).not.toContain(" and ");
+    for (const step of r.steps) {
+      expect(step.detail?.es ?? "").not.toContain(" and ");
+      expect(step.title.es).not.toContain(" and ");
+    }
+    const table = r.pods?.find((p) => p.id === "properties")?.table;
+    expect(table?.localizedRows).toBeDefined();
+    expect(table?.localizedRows?.[0]?.[0]).toEqual({ en: "Type", es: "Tipo" });
+    const flatEs = (table?.localizedRows ?? []).flat().map((cell) => cell.es).join(" | ");
+    expect(flatEs).toContain("hipérbola");
+    expect(flatEs).not.toContain(" and ");
+    expect(flatEs).not.toContain(" / ");
+    expect(flatEs).not.toContain("hyperbola");
+  });
+});
+
 describe("solveConics guards", () => {
   it("returns null for non-conic queries", () => {
     expect(solveConics("2 + 3")).toBeNull();

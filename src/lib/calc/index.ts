@@ -11,6 +11,8 @@ import { solveCalculus } from "./calculus";
 import { solveConics } from "./conics";
 import { solveGeometry } from "./geometry";
 import { solvePlot } from "./plot";
+import { solveSeries } from "./series";
+import { translateNaturalLanguage, type NlResult } from "./nl";
 
 export * from "./types";
 export { normalizeQuery } from "./normalize";
@@ -52,6 +54,10 @@ export const CALC_EXAMPLES: readonly { domain: CalcDomain; query: string; label:
   { domain: "geometry", query: "midpoint between (1,2) and (4,6)", label: { en: "Midpoint", es: "Punto medio" } },
   { domain: "plot", query: "plot sin(x)", label: { en: "Plot sine", es: "Gráfica del seno" } },
   { domain: "plot", query: "graph x^3 - 6x^2 + 4x + 12", label: { en: "Plot polynomial", es: "Gráfica de polinomio" } },
+  { domain: "series", query: "series sin(x) to order 7", label: { en: "Taylor series", es: "Serie de Taylor" } },
+  { domain: "series", query: "sum k^2 from k=1 to 10", label: { en: "Finite sum", es: "Suma finita" } },
+  { domain: "series", query: "sum 1/n^2 from n=1 to infinity", label: { en: "Infinite sum", es: "Suma infinita" } },
+  { domain: "series", query: "does sum 1/n converge", label: { en: "Convergence test", es: "Prueba de convergencia" } },
 ];
 
 function unknown(query: string): CalcResult {
@@ -142,6 +148,93 @@ function isCalculusQuery(q: string): boolean {
   );
 }
 
+function isSeriesQuery(q: string): boolean {
+  return /\b(?:series|taylor|maclaurin|serie|sum|suma|sumatoria|converge|converges|diverge|diverges|harmonic|armonic|ratio\s+test|root\s+test|p\.series|prueba\s+de)\b/i.test(q);
+}
+
+function dispatchQuery(q: string, opts?: CalcOptions): CalcResult | null {
+  const proof = safeCall(solveProof, q);
+  if (proof) return proof;
+
+  const cpu = safeCall(solveCpu, q);
+  if (cpu) return cpu;
+
+  const qutrit = safeCall(solveQutrit, q);
+  if (qutrit) return qutrit;
+
+  const ternary = safeCall(solveTernary, q);
+  if (ternary) return ternary;
+
+  // Existing algebra/arithmetic succeeds on the original query first so new
+  // domains cannot swallow queries it already owns (e.g. sqrt(2)).
+  const algebra = safeAlgebra(q);
+  if (algebra?.ok) return algebra;
+
+  const functions = functionsResult(q, opts);
+  if (functions) return functions;
+
+  if (!isCalculusQuery(q)) {
+    const trig = safeCall(solveTrig, q, opts);
+    if (trig) return trig;
+  }
+
+  const calculus = safeCall(solveCalculus, q, opts);
+  if (calculus) return calculus;
+
+  const series = safeCall(solveSeries, q, opts);
+  if (series && (series.ok || isSeriesQuery(q))) return series;
+
+  const conics = safeCall(solveConics, q, opts);
+  if (conics) return conics;
+
+  const geometry = safeCall(solveGeometry, q, opts);
+  if (geometry) return geometry;
+
+  const plot = safeCall(solvePlot, q, opts);
+  if (plot) return plot;
+
+  if (algebra) {
+    if (!algebra.ok && algebra.code === "syntax" && looksLikePlainProse(q)) {
+      return unknown(q);
+    }
+    return algebra;
+  }
+
+  return unknown(q);
+}
+
+function withNaturalLanguage(result: CalcResult, nl: NlResult): CalcResult {
+  if (!result.ok) return result;
+  const interpretation: Localized = {
+    en: `Interpreted as: ${nl.formal}`,
+    es: `Interpretado como: ${nl.formal}`,
+  };
+  const alternatives = [...(result.alternatives ?? []), ...nl.alternatives];
+  let pods = result.pods;
+  if (pods !== undefined && pods.length > 0) {
+    pods = [
+      {
+        id: "natural-language",
+        title: { en: "Natural-language interpretation", es: "Interpretación en lenguaje natural" },
+        text: interpretation,
+      },
+      ...pods,
+    ];
+  }
+  return {
+    ...result,
+    interpretation,
+    ...(alternatives.length > 0 ? { alternatives } : {}),
+    ...(pods !== undefined ? { pods } : {}),
+  };
+}
+
+function shouldTryNaturalLanguage(result: CalcResult | null): boolean {
+  if (result === null) return true;
+  if (result.ok) return false;
+  return result.code !== "empty" && result.code !== "too-long";
+}
+
 export function evaluateQuery(raw: string, opts?: CalcOptions): CalcResult {
   try {
     if (typeof raw !== "string") {
@@ -181,50 +274,21 @@ export function evaluateQuery(raw: string, opts?: CalcOptions): CalcResult {
       );
     }
 
-    const proof = safeCall(solveProof, q);
-    if (proof) return proof;
-
-    const cpu = safeCall(solveCpu, q);
-    if (cpu) return cpu;
-
-    const qutrit = safeCall(solveQutrit, q);
-    if (qutrit) return qutrit;
-
-    const ternary = safeCall(solveTernary, q);
-    if (ternary) return ternary;
-
-    // Existing algebra/arithmetic succeeds on the original query first so new
-    // domains cannot swallow queries it already owns (e.g. sqrt(2)).
-    const algebra = safeAlgebra(q);
-    if (algebra?.ok) return algebra;
-
-    const functions = functionsResult(q, opts);
-    if (functions) return functions;
-
-    if (!isCalculusQuery(q)) {
-      const trig = safeCall(solveTrig, q, opts);
-      if (trig) return trig;
+    const primary = dispatchQuery(q, opts);
+    if (!shouldTryNaturalLanguage(primary)) {
+      return primary ?? unknown(q);
     }
 
-    const calculus = safeCall(solveCalculus, q, opts);
-    if (calculus) return calculus;
-
-    const conics = safeCall(solveConics, q, opts);
-    if (conics) return conics;
-
-    const geometry = safeCall(solveGeometry, q, opts);
-    if (geometry) return geometry;
-
-    const plot = safeCall(solvePlot, q, opts);
-    if (plot) return plot;
-
-    if (algebra) {
-      if (!algebra.ok && algebra.code === "syntax" && looksLikePlainProse(q)) {
-        return unknown(q);
+    const nl = translateNaturalLanguage(q);
+    if (nl.changed && nl.formal.trim().length > 0) {
+      const formal = normalizeQuery(nl.formal);
+      if (formal.length > 0 && formal !== q) {
+        const translated = dispatchQuery(formal, opts);
+        if (translated) return withNaturalLanguage(translated, nl);
       }
-      return algebra;
     }
 
+    if (primary) return primary;
     return unknown(q);
   } catch {
     return calcError(

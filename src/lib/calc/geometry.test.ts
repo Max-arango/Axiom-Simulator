@@ -8,6 +8,20 @@ function ok(q: string) {
   return r;
 }
 
+describe("solveGeometry localization", () => {
+  it("localizes table rows and result pods for Spanish without English connectors", () => {
+    const r = ok("line through (1,2) and (3,6)");
+    const table = r.pods?.find((p) => p.id === "properties")?.table;
+    const esRows = (table?.localizedRows ?? []).flat().map((cell) => cell.es);
+    const joined = esRows.join(" | ");
+    expect(joined).toContain("Ecuación");
+    expect(joined).not.toContain("Equation");
+    expect(joined).not.toContain("/");
+    const pod = r.pods?.find((p) => p.id === "result");
+    expect(pod?.text?.es).not.toContain(" and ");
+  });
+});
+
 describe("solveGeometry distance", () => {
   it("distance between (1,2) and (4,6) = 5", () => {
     const r = ok("distance between (1,2) and (4,6)");
